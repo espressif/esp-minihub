@@ -844,12 +844,14 @@ static const char *const kFkbLowerMap[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
     "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
     "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "\n",
+    "z", "x", "c", "v", "b", "n", "m", "\n",
     "1#", "_", "-", ".", ",", ":", "/", "@", " ", LV_SYMBOL_OK, ""
 };
 static const char *const kFkbUpperMap[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
     "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
     "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
+    "Z", "X", "C", "V", "B", "N", "M", "\n",
     "1#", "_", "-", ".", ",", ":", "/", "@", " ", LV_SYMBOL_OK, ""
 };
 static const char *const kFkbSymbolMap[] = {
@@ -858,7 +860,8 @@ static const char *const kFkbSymbolMap[] = {
     "abc", ")", "<", ">", "[", "]", "{", "}", "\\", "|", "~", "\n",
     "_", "-", ".", ",", ":", "/", "@", " ", LV_SYMBOL_OK, ""
 };
-/* Equal-width buttons; LVGL copies only btn_cnt entries from this array. */
+/* Equal-width buttons; LVGL copies only btn_cnt entries from this array.
+ * Lower/upper maps peak at 48 buttons (11+10+10+7+10). */
 static const lv_buttonmatrix_ctrl_t kFkbCtrl[48] = {};
 
 static uint32_t fkb_item_selector(lv_state_t state)
@@ -1162,9 +1165,9 @@ static void floating_keyboard_init()
     const lv_coord_t sw = (lv_coord_t)lv_display_get_horizontal_resolution(disp);
     const lv_coord_t sh = (lv_coord_t)lv_display_get_vertical_resolution(disp);
     const lv_coord_t w = sw - 120;
-    /* Four key rows + a 24px drag bar need ~230px. The old 220px panel left
-     * the last row clipped by the panel's own bounds. */
-    const lv_coord_t h = 248;
+    /* Five letter/number rows + a 24px drag bar. Prior 248px was sized for
+     * four rows and clipped the bottom once zxcv was restored. */
+    const lv_coord_t h = 300;
     constexpr lv_coord_t kTopBarH = 30;
 
     s_fkb_panel = lv_obj_create(top);
@@ -1221,7 +1224,7 @@ static void floating_keyboard_init()
     lv_obj_set_align(s_fkb_keyboard, LV_ALIGN_TOP_LEFT);
     lv_obj_set_size(s_fkb_keyboard, w - 8, h - kTopBarH - 6);
     lv_obj_set_pos(s_fkb_keyboard, 4, kTopBarH);
-    /* Theme padding squeezes four rows into too little height; the bottom row
+    /* Theme padding squeezes five rows into too little height; the bottom row
      * then falls outside the widget and gets clipped. */
     lv_obj_remove_flag(s_fkb_keyboard, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_all(s_fkb_keyboard, 0, 0);
