@@ -198,7 +198,8 @@ class ContractStructureTest(unittest.TestCase):
             )
             text = out.read_text(encoding="utf-8")
         c = load_contract()
-        self.assertIn("#define LCD_COUNT_DEVICE_SLOTS 12", text)
+        self.assertIn(
+            f'#define LCD_COUNT_DEVICE_SLOTS {c["counts"]["device_slots"]}', text)
         for key, val in c["views"].items():
             self.assertIn(f'#define LCD_VIEW_{key} "{val}"', text)
 
@@ -316,6 +317,35 @@ class NoBareLiteralsTest(unittest.TestCase):
         self.assertNotIn("constexpr int kOverviewDeviceSlots = 12;", src)
 
 
+class FilterChipTemplateTest(unittest.TestCase):
+    def test_contract_declares_the_filter_chip_template(self):
+        c = load_contract()
+        spec = c["templates"]["FILTER_ADAPTER_CHIP"]
+        self.assertEqual(spec["template_id"], "filter_chip")
+        self.assertEqual(
+            spec["parent"],
+            "/overview/overview_main/overview_toolbar/filter_row")
+        self.assertEqual(spec["children"], ["lbl"])
+        self.assertEqual(spec["action"], "filter_adapter")
+        self.assertEqual(c["actions"]["FILTER_ADAPTER"], "filter_adapter")
+        self.assertEqual(c["enums"]["filters"], ["filter_all"])
+
+    def test_overview_json_has_no_static_auth_matter_chips(self):
+        paths, templates, actions = view_paths()
+        self.assertIn("filter_chip", templates)
+        self.assertIn("filter_adapter", actions)
+        self.assertNotIn("filter_auth", actions)
+        self.assertNotIn("filter_matter", actions)
+        stale = [p for p in paths if p.endswith("/filter_auth") or p.endswith("/filter_matter")]
+        self.assertEqual([], stale)
+
+    def test_cpp_instantiates_adapter_chips(self):
+        src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
+        self.assertIn("LCD_TEMPLATE_FILTER_ADAPTER_CHIP_ID", src)
+        self.assertIn("LCD_ACTION_FILTER_ADAPTER", src)
+        self.assertIn("LCD_COUNT_ADAPTER_FILTER_SLOTS", src)
+
+
 class DeviceTemplateTest(unittest.TestCase):
     def test_contract_declares_the_device_card_template(self):
         c = load_contract()
@@ -373,7 +403,7 @@ class DeviceTemplateTest(unittest.TestCase):
         spec = c["templates"]["DEVICE_PARAM_ROW"]
         self.assertEqual(spec["template_id"], "device_param_row")
         self.assertEqual(spec["count_key"], "param_slots")
-        self.assertEqual(c["counts"]["param_slots"], 8)
+        self.assertEqual(c["counts"]["param_slots"], 16)
         self.assertEqual(
             spec["parent"],
             "/overview/device_detail_modal/device_detail_card/device_detail_params")

@@ -90,6 +90,15 @@ esp_err_t minihub_module_invoke_rpc(const char *module_id, const char *method,
                                     const cJSON *params, cJSON **out);
 
 /**
+ * @brief Web console cloud-login dialog is open (or an auth RPC just started).
+ *
+ * LCD uses this to show "try again" instead of starting a second login.
+ * The flag expires on its own if the browser never sends a close.
+ */
+void minihub_module_set_cloud_login_busy(bool busy);
+bool minihub_module_cloud_login_busy(void);
+
+/**
  * @brief Whether overview / filter chips should show this adapter.
  */
 bool minihub_module_overview_adapter_visible(const char *adapter_name);
@@ -155,7 +164,8 @@ bool minihub_module_adapter_has_auth(const char *adapter_name);
 bool minihub_module_pick_auth_adapter(char *out, size_t out_len);
 
 /**
- * @brief Optional: copy ui.json string label (e.g. "login_title"); false if missing.
+ * @brief Copy a module UI string. Looks up `ui.labels[key]`, then `ui[key]`
+ *        (e.g. `filter_label`). False if missing; `out` is left unchanged.
  */
 bool minihub_module_ui_label(const char *adapter_name, const char *key,
                              char *out, size_t out_len);

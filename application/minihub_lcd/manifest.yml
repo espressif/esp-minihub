@@ -11,7 +11,7 @@
 # `_<app>_lcd` overlay whenever app.yml has the `lcd` feature, which would stack
 # an overlay on top of this already-LCD main profile.
 extends: _host_base
-store_preinstall: []
+store_preinstall: [miot_js]
 partition_table: partitions.csv
 board: esp32_s31_korvo1
 sdkconfig_features:

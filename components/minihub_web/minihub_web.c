@@ -897,6 +897,29 @@ static esp_err_t handle_api_module_rpc(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "params must be object");
     }
 
+    /* Dialog open/close. Not a plugin RPC: must not take the JS worker or the
+     * lifecycle lock, or the LCD "web is signing in" notice could not appear
+     * while login itself is still running. */
+    if (strcmp(method->valuestring, "cloud_login_ui") == 0) {
+        const cJSON *open = params ? cJSON_GetObjectItem(params, "open") : NULL;
+        minihub_module_set_cloud_login_busy(cJSON_IsTrue(open));
+        cJSON *resp = cJSON_CreateObject();
+        if (!resp) {
+            cJSON_Delete(root);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+        }
+        cJSON_AddStringToObject(resp, "result", "ok");
+        esp_err_t sent = send_json(req, resp);
+        cJSON_Delete(resp);
+        cJSON_Delete(root);
+        return sent;
+    }
+    if (strcmp(method->valuestring, "login") == 0 ||
+        strcmp(method->valuestring, "verify") == 0 ||
+        strcmp(method->valuestring, "verify_send") == 0) {
+        minihub_module_set_cloud_login_busy(true);
+    }
+
     /* With JS plugins, run the RPC on the JS worker so a long RPC (miot_js sync)
      * never stalls this single httpd task. Otherwise invoke on this task. */
 #if CONFIG_MINIHUB_JS_PLUGINS

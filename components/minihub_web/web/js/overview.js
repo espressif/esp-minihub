@@ -1305,7 +1305,15 @@ function openModuleSession(id) {
     openAuthLogin();
 }
 
+function notifyCloudLoginUi(open) {
+    if (!activeAuthModule) {
+        return;
+    }
+    moduleRpc(activeAuthModule, 'cloud_login_ui', { open: !!open }).catch(function () {});
+}
+
 function openAuthLogin() {
+    notifyCloudLoginUi(true);
     if (document.getElementById('auth-session-block').hidden) {
         document.getElementById('auth-login-hint').textContent = '';
     }
@@ -1324,6 +1332,7 @@ function closeAuthLogin() {
     if (activeAuthModule) {
         saveAuthDraft(activeAuthModule, document.getElementById('auth-session-block').hidden ? 'login' : 'session');
     }
+    notifyCloudLoginUi(false);
     document.getElementById('auth-login-modal').hidden = true;
 }
 

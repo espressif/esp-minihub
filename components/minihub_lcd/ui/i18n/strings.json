@@ -114,6 +114,98 @@
       "zh": "请用手机浏览器访问 %s 进行登录",
       "en": "Open %s in a phone browser to sign in"
     },
+    "auth_username": {
+      "zh": "账号",
+      "en": "Account"
+    },
+    "auth_password": {
+      "zh": "密码",
+      "en": "Password"
+    },
+    "auth_show_password": {
+      "zh": "显示",
+      "en": "Show"
+    },
+    "auth_hide_password": {
+      "zh": "隐藏",
+      "en": "Hide"
+    },
+    "auth_choose_home": {
+      "zh": "选择家庭",
+      "en": "Choose a home"
+    },
+    "auth_syncing": {
+      "zh": "正在同步设备…",
+      "en": "Syncing devices…"
+    },
+    "auth_no_homes": {
+      "zh": "没有可同步的家庭",
+      "en": "No homes to sync"
+    },
+    "auth_web_login_busy": {
+      "zh": "网页正在登录，请稍后再试",
+      "en": "The web console is signing in. Try again in a moment."
+    },
+    "auth_captcha": {
+      "zh": "图形验证码",
+      "en": "Captcha"
+    },
+    "auth_send_code": {
+      "zh": "发送验证码",
+      "en": "Send code"
+    },
+    "auth_refresh_captcha": {
+      "zh": "刷新",
+      "en": "Refresh"
+    },
+    "auth_ticket": {
+      "zh": "短信验证码",
+      "en": "SMS code"
+    },
+    "auth_cancel": {
+      "zh": "取消",
+      "en": "Cancel"
+    },
+    "auth_credentials_required": {
+      "zh": "请输入账号和密码",
+      "en": "Enter account and password"
+    },
+    "auth_signing_in": {
+      "zh": "正在登录…",
+      "en": "Signing in…"
+    },
+    "auth_sending_code": {
+      "zh": "正在发送验证码…",
+      "en": "Sending code…"
+    },
+    "auth_verifying": {
+      "zh": "正在验证…",
+      "en": "Verifying…"
+    },
+    "auth_captcha_then_send": {
+      "zh": "请输入图形验证码后发送短信",
+      "en": "Enter the captcha, then send the SMS code"
+    },
+    "auth_sms_sent_fill": {
+      "zh": "短信已发送，请填写验证码",
+      "en": "SMS sent. Enter the code"
+    },
+    "auth_login_failed": {
+      "zh": "登录失败",
+      "en": "Sign-in failed"
+    },
+    "auth_icode_required": {
+      "zh": "请输入图形验证码",
+      "en": "Enter the captcha"
+    },
+    "auth_ticket_required": {
+      "zh": "请输入短信验证码",
+      "en": "Enter the SMS code"
+    },
+    "auth_captcha_load_failed": {
+      "zh": "验证码图片加载失败",
+      "en": "Could not load captcha image"
+    },
     "filter_all": {
       "zh": "全部",
       "en": "All"
@@ -827,6 +919,26 @@
     "detail_info_hw": {
       "zh": "硬件版本",
       "en": "Hardware"
+    },
+    "detail_playing_state": {
+      "zh": "播放",
+      "en": "Playback"
+    },
+    "detail_btn_play": {
+      "zh": "播放",
+      "en": "Play"
+    },
+    "detail_btn_pause": {
+      "zh": "暂停",
+      "en": "Pause"
+    },
+    "detail_btn_mute": {
+      "zh": "静音",
+      "en": "Mute"
+    },
+    "detail_btn_unmute": {
+      "zh": "取消静音",
+      "en": "Unmute"
     },
     "detail_unknown": {
       "zh": "未知",

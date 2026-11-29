@@ -566,14 +566,14 @@
               "id": "filter_row",
               "layout": {
                 "type": "flex",
-                "flexFlow": "row",
+                "flexFlow": "rowWrap",
                 "mainAlign": "start",
                 "crossAlign": "center",
                 "gap": "6dp"
               },
               "placement": {
                 "width": "100%",
-                "height": "32dp"
+                "height": "wrap"
               },
               "children": [
                 {
@@ -592,10 +592,11 @@
                   "style": {
                     "bgColor": "#6366f1",
                     "borderWidth": "1dp",
-                    "borderColor": "#6366f1"
+                    "borderColor": "#6366f1",
+                    "radius": "16dp"
                   },
                   "placement": {
-                    "width": "56dp",
+                    "width": "wrap",
                     "height": "32dp"
                   },
                   "children": [
@@ -614,99 +615,8 @@
                       },
                       "style": {
                         "textColor": "#eef2ff",
-                        "fontSize": "11sp"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "button",
-                  "id": "filter_auth",
-                  "commonProps": {
-                    "hidden": true
-                  },
-                  "events": [
-                    {
-                      "type": "clicked",
-                      "action": "filter_auth"
-                    }
-                  ],
-                  "bindings": {
-                    "style.bgColor": "chip.bg",
-                    "style.borderColor": "chip.border"
-                  },
-                  "style": {
-                    "bgColor": "#1a2238",
-                    "borderWidth": "1dp",
-                    "borderColor": "#243049"
-                  },
-                  "placement": {
-                    "width": "72dp",
-                    "height": "32dp"
-                  },
-                  "children": [
-                    {
-                      "type": "label",
-                      "id": "filter_auth_lbl",
-                      "bindings": {
-                        "style.textColor": "chip.text"
-                      },
-                      "labelProps": {
-                        "text": "${constant.strings.auth_cloud}"
-                      },
-                      "placement": {
-                        "mode": "relative",
-                        "align": "center"
-                      },
-                      "style": {
-                        "textColor": "#8b9bb4",
-                        "fontSize": "11sp"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "button",
-                  "id": "filter_matter",
-                  "commonProps": {
-                    "hidden": true
-                  },
-                  "events": [
-                    {
-                      "type": "clicked",
-                      "action": "filter_matter"
-                    }
-                  ],
-                  "bindings": {
-                    "style.bgColor": "chip.bg",
-                    "style.borderColor": "chip.border"
-                  },
-                  "style": {
-                    "bgColor": "#1a2238",
-                    "borderWidth": "1dp",
-                    "borderColor": "#243049"
-                  },
-                  "placement": {
-                    "width": "72dp",
-                    "height": "32dp"
-                  },
-                  "children": [
-                    {
-                      "type": "label",
-                      "id": "filter_matter_lbl",
-                      "bindings": {
-                        "style.textColor": "chip.text"
-                      },
-                      "labelProps": {
-                        "text": "${constant.strings.matter_section}"
-                      },
-                      "placement": {
-                        "mode": "relative",
-                        "align": "center"
-                      },
-                      "style": {
-                        "textColor": "#8b9bb4",
-                        "fontSize": "11sp"
+                        "fontSize": "11sp",
+                        "padding": "8dp"
                       }
                     }
                   ]
@@ -738,7 +648,7 @@
                     "text": "${constant.strings.auth_cloud}"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "wrap"
                   },
                   "style": {
                     "textColor": "#eef2ff",
@@ -1166,10 +1076,10 @@
           "id": "auth_cta",
           "layout": {
             "type": "flex",
-            "flexFlow": "row",
-            "mainAlign": "spaceBetween",
+            "flexFlow": "column",
+            "mainAlign": "center",
             "crossAlign": "center",
-            "gap": "8dp"
+            "gap": "10dp"
           },
           "commonProps": {
             "hidden": true
@@ -1177,9 +1087,13 @@
           "style": {
             "bgColor": "#151c2f",
             "borderWidth": "1dp",
-            "borderColor": "#243049",
-            "padding": "8dp",
-            "radius": "8dp"
+            "borderColor": "#818cf8",
+            "padding": "20dp",
+            "radius": "12dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap"
           },
           "children": [
             {
@@ -1189,11 +1103,27 @@
                 "text": "${constant.strings.auth_cta}"
               },
               "placement": {
-                "flexGrow": 1
+                "width": "100%"
+              },
+              "style": {
+                "textColor": "#eef2ff",
+                "fontSize": "16sp",
+                "textAlign": "center"
+              }
+            },
+            {
+              "type": "label",
+              "id": "auth_cta_body",
+              "labelProps": {
+                "text": ""
+              },
+              "placement": {
+                "width": "100%"
               },
               "style": {
                 "textColor": "#8b9bb4",
-                "fontSize": "11sp"
+                "fontSize": "12sp",
+                "textAlign": "center"
               }
             },
             {
@@ -1211,8 +1141,8 @@
                 "borderColor": "#6366f1"
               },
               "placement": {
-                "width": "88dp",
-                "height": "32dp"
+                "width": "140dp",
+                "height": "36dp"
               },
               "children": [
                 {
@@ -1227,7 +1157,7 @@
                   },
                   "style": {
                     "textColor": "#eef2ff",
-                    "fontSize": "11sp"
+                    "fontSize": "13sp"
                   }
                 }
               ]
@@ -1480,7 +1410,7 @@
                 "flexFlow": "column",
                 "mainAlign": "start",
                 "crossAlign": "stretch",
-                "gap": "8dp"
+                "gap": "10dp"
               },
               "placement": {
                 "width": "708dp",

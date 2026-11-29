@@ -3,13 +3,14 @@
   "root_version": "0.2.0",
   "flow_id": "main",
   "counts": {
-    "device_slots": 12,
-    "param_slots": 8,
+    "device_slots": 256,
+    "param_slots": 16,
     "store_rows": 4,
     "store_avail_rows": 4,
     "store_row_slots": 4,
     "rule_slots": 16,
-    "scene_slots": 16
+    "scene_slots": 16,
+    "adapter_filter_slots": 12
   },
   "enums": {
     "screens": [
@@ -44,9 +45,7 @@
       "tab_installed"
     ],
     "filters": [
-      "filter_all",
-      "filter_auth",
-      "filter_matter"
+      "filter_all"
     ],
     "confirm_screens": [
       "config",
@@ -79,8 +78,11 @@
     "AUTH_BTN_LOGIN": "/overview/overview_main/overview_toolbar/auth_bar/auth_btn_login",
     "AUTH_BTN_SYNC": "/overview/overview_main/overview_toolbar/auth_bar/auth_btn_sync",
     "AUTH_BTN_LOGOUT": "/overview/overview_main/overview_toolbar/auth_bar/auth_btn_logout",
-    "AUTH_FILTER_LABEL": "/overview/overview_main/overview_toolbar/filter_row/filter_auth/filter_auth_lbl",
     "AUTH_CTA": "/overview/overview_main/auth_cta",
+    "AUTH_CTA_TEXT": "/overview/overview_main/auth_cta/auth_cta_text",
+    "AUTH_CTA_BODY": "/overview/overview_main/auth_cta/auth_cta_body",
+    "AUTH_CTA_SYNC": "/overview/overview_main/auth_cta/auth_cta_sync",
+    "AUTH_CTA_SYNC_LBL": "/overview/overview_main/auth_cta/auth_cta_sync/auth_cta_sync_lbl",
     "DEVICE_LIST": "/overview/overview_main/device_list",
     "MAP_IMAGE": "/map/map_main/map_canvas_wrap/map_image",
     "MAP_STATUS": "/map/map_main/map_canvas_wrap/map_status",
@@ -139,8 +141,6 @@
     "SYSTEM_LANG": "/system/system_main/sys_grid/sys_lang_row/sys_lang_val",
     "SYSTEM_LANG_HINT": "/system/system_main/sys_grid/sys_lang_row/sys_lang_hint",
     "STORE_MODAL_DESC": "/store/store_modal/store_modal_card/store_modal_desc",
-    "FILTER_AUTH_BTN": "/overview/overview_main/overview_toolbar/filter_row/filter_auth",
-    "FILTER_MATTER_BTN": "/overview/overview_main/overview_toolbar/filter_row/filter_matter",
     "MATTER_BAR": "/overview/overview_main/overview_toolbar/matter_bar",
     "MATTER_STATUS": "/overview/overview_main/overview_toolbar/matter_bar/matter_status",
     "MATTER_ADD_BTN": "/overview/overview_main/overview_toolbar/matter_bar/matter_add_btn",
@@ -478,8 +478,7 @@
     "SYSTEM_ADAPTER_BLE_MESH": "system_adapter_ble_mesh",
     "SYSTEM_ADAPTER_MODBUS": "system_adapter_modbus",
     "FILTER_ALL": "filter_all",
-    "FILTER_AUTH": "filter_auth",
-    "FILTER_MATTER": "filter_matter",
+    "FILTER_ADAPTER": "filter_adapter",
     "AUTH_LOGIN": "auth_login",
     "AUTH_SYNC": "auth_sync",
     "AUTH_LOGOUT": "auth_logout",
@@ -677,7 +676,6 @@
     "detail.meta",
     "detail.title",
     "param.btn_text",
-    "param.checked",
     "param.dd_options",
     "param.dd_selected",
     "param.label",
@@ -686,6 +684,8 @@
     "param.sl_min",
     "param.sl_text",
     "param.sl_value",
+    "param.sw_bg",
+    "param.sw_text",
     "chip.border",
     "chip.text",
     "form.devices",
@@ -708,6 +708,17 @@
     "wifi.ssid"
   ],
   "templates": {
+    "FILTER_ADAPTER_CHIP": {
+      "template_id": "filter_chip",
+      "parent": "/overview/overview_main/overview_toolbar/filter_row",
+      "instance_format": "ad_%d",
+      "instance_prefix": "ad_",
+      "count_key": "adapter_filter_slots",
+      "children": [
+        "lbl"
+      ],
+      "action": "filter_adapter"
+    },
     "DEVICE_CARD": {
       "template_id": "device_card",
       "parent": "/overview/overview_main/device_list",
@@ -735,6 +746,7 @@
       "children": [
         "label",
         "sw",
+        "sw_lbl",
         "sl_wrap",
         "sl",
         "sl_val",
