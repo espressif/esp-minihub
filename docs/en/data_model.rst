@@ -399,7 +399,10 @@ A rule reads parameters, not the UI. ``when.parameter`` names a parameter (for e
 without ``parameter`` the rule compares the point summary ``value``. Either way a rule
 fires on a **change** into the matching state, not while the value sits there. A
 ``command`` action in ``then`` changes state, so a rule goes through the adapter too
-and never writes ``props.params`` directly.
+and never writes ``props.params`` directly. Web and LCD editors derive the available
+``then`` commands from the type catalog plus the live ``props.params`` of that point
+(writable params become ``set`` + ``parameter``; ``power`` yields ``turn_on`` /
+``turn_off`` / ``toggle``); they do not keep a hard-coded per-type command table.
 
 Scenes (``scenes.json``)
 ------------------------

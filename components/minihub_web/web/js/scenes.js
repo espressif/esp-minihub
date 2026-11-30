@@ -252,22 +252,23 @@ function scenesActRow(act, si, aj) {
     const pid = act.point_id || '';
     const type = (rulesFindPoint(pid) || {}).type || '';
     let cmd = act.cmd || '';
+    const def = pid ? rulesCmdDefFor(cmd, type, pid, act) : null;
     if (!pid) {
         cmd = '';
-    } else if (cmd && rulesCmdDefFor(cmd, type) == null) {
-        /* Drop stale defaults (e.g. turn_on on a speaker) instead of painting
-         * an orphan option. */
+    } else if (cmd && !def) {
+        /* Drop stale defaults (e.g. turn_on on a speaker). */
         cmd = '';
     }
+    const selectKey = def ? (def.key || def.cmd) : cmd;
     let h = '<div class="rule-then-row" data-step="' + si + '" data-act="' + aj + '"><div class="rule-then-fields">';
-    h += '<div><label>' + t('scenes.field_point') + '</label>' +
+    h += '<div class="rule-ed-device"><label>' + t('scenes.field_point') + '</label>' +
         rulesSelectHtml('sc-step-' + si + '-act-' + aj + '-pid', rulesDeviceOptionsHtml(pid), 'scenesEditOnDeviceChange(' + si + ',' + aj + ')') + '</div>';
+    h += '<div class="rule-ed-nested rule-ed-nested-cmd">';
     h += '<div><label>' + t('scenes.field_cmd') + '</label>' +
         '<select id="sc-step-' + si + '-act-' + aj + '-cmd" onchange="scenesEditOnCmdChange(' + si + ',' + aj + ')">' +
-        rulesCmdOptionsHtml(pid, type, cmd) + '</select></div>';
-    const def = cmd ? rulesCmdDefFor(cmd, type) : null;
+        rulesCmdOptionsHtml(pid, type, selectKey, act) + '</select></div>';
     if (def && def.value) {
-        const curVal = (def.param && act.params && act.params[def.param] != null) ? act.params[def.param] : '';
+        const curVal = rulesActionParamValue(act, def.param);
         const rng = rulesActionValueRange(pid, def.param, def);
         const unit = rng.unit ? ' (' + rng.unit + ')' : '';
         const min = (rng.min != null) ? ' min="' + rng.min + '"' : '';
@@ -278,6 +279,7 @@ function scenesActRow(act, si, aj) {
             '" oninput="rulesClampInput(this,\'max\');scenesEditOnValueInput(' + si + ',' + aj + ')" onchange="rulesClampInput(this);scenesEditOnValueInput(' + si + ',' + aj + ')" />' +
             '<span class="rule-ed-unit">' + esc(rng.unit || '') + '</span></div></div>';
     }
+    h += '</div>';
     h += '</div><div style="text-align:right;margin-top:2px"><button class="btn-sm bad scenes-rm" type="button" onclick="scenesEditRmAction(' + si + ',' + aj + ')" title="' + t('scenes.delete') + '">×</button></div>';
     h += '</div>';
     return h;
@@ -370,8 +372,16 @@ function scenesEditOnCmdChange(si, aj) {
     const el = document.getElementById('sc-step-' + si + '-act-' + aj + '-cmd');
     if (el) {
         const a = _scEdit.steps[si].actions[aj];
-        a.cmd = el.value;
+        const pid = a.point_id;
+        const type = (rulesFindPoint(pid) || {}).type || '';
+        const def = rulesCmdDefFor(el.value, type, pid, null);
+        a.cmd = def ? def.cmd : el.value;
         a.params = null;
+        if (def && def.param) {
+            a._ruleKey = def.key || def.cmd;
+        } else {
+            delete a._ruleKey;
+        }
     }
     scenesEditPaintSteps();
 }
@@ -381,15 +391,16 @@ function scenesEditOnValueInput(si, aj) {
     const a = _scEdit.steps[si].actions[aj];
     const pid = a.point_id;
     const type = (rulesFindPoint(pid) || {}).type || '';
-    const def = rulesCmdDefFor(a.cmd, type);
-    if (!def) return;
+    const def = rulesCmdDefFor(a._ruleKey || a.cmd, type, pid, a);
+    if (!def || !def.param) return;
     const rng = rulesActionValueRange(pid, def.param, def);
     const v = rulesClampValue(rng, el.value);
     if (v === '' || v == null) {
-        if (a.params) delete a.params[def.param];
+        a.params = null;
     } else {
         const val = (def.min != null || rng.min != null) ? Number(v) : v;
-        a.params = a.params || {};
+        a.cmd = def.cmd;
+        a.params = { parameter: def.param, value: val };
         a.params[def.param] = val;
     }
 }
@@ -459,21 +470,25 @@ function scenesEditSyncModel() {
             const cmdEl = document.getElementById('sc-step-' + si + '-act-' + aj + '-cmd');
             const valEl = document.getElementById('sc-step-' + si + '-act-' + aj + '-value');
             if (pidEl) a.point_id = pidEl.value;
-            if (cmdEl) a.cmd = cmdEl.value;
-            if (valEl) {
-                const type = (rulesFindPoint(a.point_id) || {}).type || '';
-                const def = rulesCmdDefFor(a.cmd, type);
-                if (def && def.param) {
-                    const rng = rulesActionValueRange(a.point_id, def.param, def);
-                    const v = rulesClampValue(rng, valEl.value);
-                    if (v === '' || v == null) {
-                        if (a.params) delete a.params[def.param];
-                    } else {
-                        const val = (def.min != null || rng.min != null) ? Number(v) : v;
-                        a.params = a.params || {};
-                        a.params[def.param] = val;
-                    }
+            const type = (rulesFindPoint(a.point_id) || {}).type || '';
+            const def = cmdEl
+                ? rulesCmdDefFor(cmdEl.value, type, a.point_id, null)
+                : null;
+            if (cmdEl) {
+                a.cmd = def ? def.cmd : cmdEl.value;
+            }
+            if (valEl && def && def.param) {
+                const rng = rulesActionValueRange(a.point_id, def.param, def);
+                const v = rulesClampValue(rng, valEl.value);
+                if (v === '' || v == null) {
+                    a.params = null;
+                } else {
+                    const val = (def.min != null || rng.min != null) ? Number(v) : v;
+                    a.params = { parameter: def.param, value: val };
+                    a.params[def.param] = val;
                 }
+            } else if (def && !def.value) {
+                a.params = null;
             }
         });
     });

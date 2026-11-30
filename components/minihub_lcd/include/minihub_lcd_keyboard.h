@@ -26,6 +26,13 @@ void minihub_lcd_floating_keyboard_watch(lv_obj_t *root);
  */
 void minihub_lcd_floating_keyboard_hide(void);
 
+/**
+ * @brief Show a blinking caret only on @p active (NULL = hide every caret).
+ *
+ * Walks the active screen and the top layer (login overlay textareas live there).
+ */
+void minihub_lcd_floating_keyboard_set_cursors(lv_obj_t *active);
+
 #ifdef __cplusplus
 }
 #endif

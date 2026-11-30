@@ -603,129 +603,61 @@ function rulesClampInput(el, which) {
     if (String(c) !== raw) el.value = String(c);
 }
 
-// Per device-type action commands. `value:true` means the command needs a
-// parameter value; `param` is the key the adapter expects inside `params`
-// (e.g. set_brightness -> params.brightness). For params that exist in the
-// device-widget catalog (hue, brightness, cct, position, volume, ...) the range,
-// unit and numeric type are resolved from the catalog by rulesActionValueRange, so
-// they need not be repeated here. `min`/`max`/`unit` are only required when the
-// COMMAND's accepted range differs from the catalog property range — e.g.
-// set_temperature uses 16-30 while the `temperature` property is a -40..125 sensor.
-const RULE_TYPE_CMDS = {
-    light: [
-        { cmd: 'turn_on', labelKey: 'rules.opt_on' },
-        { cmd: 'turn_off', labelKey: 'rules.opt_off' },
-        { cmd: 'toggle', labelKey: 'rules.opt_toggle' },
-        { cmd: 'set_brightness', labelKey: 'rules.set_brightness', value: true, param: 'brightness', unit: '%', min: 1, max: 100 },
-        { cmd: 'set_color_temp', labelKey: 'rules.set_color_temp', value: true, param: 'cct', unit: 'K', min: 2700, max: 6500 },
-        { cmd: 'set_color', labelKey: 'rules.set_color', value: true, param: 'hue' }
-    ],
-    switch: [
-        { cmd: 'turn_on', labelKey: 'rules.opt_on' },
-        { cmd: 'turn_off', labelKey: 'rules.opt_off' },
-        { cmd: 'toggle', labelKey: 'rules.opt_toggle' }
-    ],
-    plug: [
-        { cmd: 'turn_on', labelKey: 'rules.opt_on' },
-        { cmd: 'turn_off', labelKey: 'rules.opt_off' },
-        { cmd: 'toggle', labelKey: 'rules.opt_toggle' }
-    ],
-    cover: [
-        { cmd: 'open', labelKey: 'rules.opt_open' },
-        { cmd: 'close', labelKey: 'rules.opt_close' },
-        { cmd: 'stop', labelKey: 'rules.opt_stop' },
-        { cmd: 'set_position', labelKey: 'rules.set_position', value: true, param: 'position', unit: '%', min: 0, max: 100 }
-    ],
-    curtain: [
-        { cmd: 'open', labelKey: 'rules.opt_open' },
-        { cmd: 'close', labelKey: 'rules.opt_close' },
-        { cmd: 'stop', labelKey: 'rules.opt_stop' },
-        { cmd: 'set_position', labelKey: 'rules.set_position', value: true, param: 'position', unit: '%', min: 0, max: 100 }
-    ],
-    airer: [
-        { cmd: 'open', labelKey: 'rules.opt_open' },
-        { cmd: 'close', labelKey: 'rules.opt_close' },
-        { cmd: 'stop', labelKey: 'rules.opt_stop' },
-        { cmd: 'set_position', labelKey: 'rules.set_position', value: true, param: 'position', unit: '%', min: 0, max: 100 }
-    ],
-    air_conditioner: [
-        { cmd: 'turn_on', labelKey: 'rules.opt_on' },
-        { cmd: 'turn_off', labelKey: 'rules.opt_off' },
-        { cmd: 'set_temperature', labelKey: 'rules.set_temperature', value: true, param: 'temperature', unit: '°C', min: 16, max: 30 },
-        { cmd: 'set_mode', labelKey: 'rules.set_mode', value: true, param: 'mode' },
-        { cmd: 'set_fan_level', labelKey: 'rules.set_fan_level', value: true, param: 'fan_level' }
-    ],
-    fan: [
-        { cmd: 'turn_on', labelKey: 'rules.opt_on' },
-        { cmd: 'turn_off', labelKey: 'rules.opt_off' },
-        { cmd: 'toggle', labelKey: 'rules.opt_toggle' },
-        { cmd: 'set_fan_level', labelKey: 'rules.set_fan_level', value: true, param: 'fan_level' }
-    ],
-    speaker: [
-        /* No turn_on/turn_off: speakers have no power switch. */
-        { cmd: 'set_volume', labelKey: 'rules.set_volume', value: true, param: 'volume', unit: '%', min: 0, max: 100 },
-        { cmd: 'play_prev', labelKey: 'rules.play_prev' },
-        { cmd: 'play_pause', labelKey: 'rules.play_pause' },
-        { cmd: 'play_resume', labelKey: 'rules.play_resume' },
-        { cmd: 'play_next', labelKey: 'rules.play_next' },
-        { cmd: 'mute', labelKey: 'rules.mute' },
-        { cmd: 'unmute', labelKey: 'rules.unmute' }
-    ],
-    television: [
-        { cmd: 'set_volume', labelKey: 'rules.set_volume', value: true, param: 'volume', unit: '%', min: 0, max: 100 }
-    ]
-};
-
-/* Labels must be resolved at render time (not baked into the table above): the
- * i18n dictionaries load asynchronously, so a module-scope t() call runs before
- * `strings`/`base` are populated and would freeze every label as a raw key. */
+/* Labels must be resolved at render time: i18n loads asynchronously. */
 function rulesCmdLabel(d) {
     if (!d) return '';
     return d.labelKey ? t(d.labelKey) : (d.label || d.cmd || '');
 }
 
+/** Cover/airer fallback when catalog is missing (rare). Prefer dwDeriveRuleActions. */
+const RULE_COVER_CMDS = [
+    { key: 'open', cmd: 'open', labelKey: 'rules.opt_open' },
+    { key: 'close', cmd: 'close', labelKey: 'rules.opt_close' },
+    { key: 'stop', cmd: 'stop', labelKey: 'rules.opt_stop' }
+];
+
 function rulesCmdDefsForType(type) {
-    if (type && RULE_TYPE_CMDS[type]) return RULE_TYPE_CMDS[type];
-    /* Unknown / sensor types (binary_sensor, smoke, motion, ...) expose no
-     * settable commands, so they must not be offered as rule/scene actions
-     * (issue #12). The old fallback handed every device turn_on/off/toggle. */
+    if (type === 'cover' || type === 'curtain' || type === 'airer') {
+        return RULE_COVER_CMDS.slice();
+    }
     return [];
 }
 
-/* A command that writes a parameter is offered only when this device actually
- * has that parameter. On/off/toggle stay. color_temp and hue are the old keys
- * for cct and color. */
-function rulesParamPresent(live, name) {
-    if (!live || !name) return false;
-    if (live[name]) return true;
-    if (name === 'cct' || name === 'color_temp') return !!(live.cct || live.color_temp);
-    if (name === 'color' || name === 'hue') return !!(live.color || live.hue);
-    return false;
-}
-
 function rulesCmdDefsForPoint(pid, type) {
-    const defs = rulesCmdDefsForType(type);
-    if (!pid) return defs;
-    const live = rulesLiveParams(pid);
-    if (!live || !Object.keys(live).length) return defs;
-    return defs.filter(function (d) {
-        if (!d || !d.param) return true;
-        return rulesParamPresent(live, d.param);
-    });
+    if (typeof dwRuleActionsForPoint === 'function') {
+        if (typeof dwCatalog !== 'undefined' && dwCatalog && !dwRuleCatalog) {
+            dwRuleCatalog = dwCatalog;
+        }
+        const derived = dwRuleActionsForPoint(pid, type, pts || []);
+        if (derived && derived.length) return derived;
+    }
+    /* No live writable params: cover types still get open/close/stop. */
+    return rulesCmdDefsForType(type);
 }
 
 function rulesActionParamValue(act, param) {
     if (!act || !act.params || !param) return '';
-    if (act.params[param] != null) return act.params[param];
-    if (param === 'cct' && act.params.color_temp != null) return act.params.color_temp;
-    if (param === 'color' && act.params.hue != null) return act.params.hue;
+    const p = act.params;
+    if (p[param] != null) return p[param];
+    if (p.value != null && (p.parameter === param || p.param === param)) return p.value;
+    if (param === 'cct' && p.color_temp != null) return p.color_temp;
+    if (param === 'hue' && p.color != null) return p.color;
     return '';
 }
 
-function rulesCmdDefFor(cmd, type) {
-    return rulesCmdDefsForType(type).find(function(d) {
-        return d.cmd === cmd;
-    }) || null;
+function rulesCmdDefFor(cmdOrKey, type, pid, act) {
+    const defs = pid ? rulesCmdDefsForPoint(pid, type) : rulesCmdDefsForType(type);
+    if (act && typeof dwRuleActionMatch === 'function') {
+        const hit = dwRuleActionMatch(defs, act);
+        if (hit) return hit;
+    }
+    const key = String(cmdOrKey || '');
+    for (let i = 0; i < defs.length; i++) {
+        const d = defs[i];
+        if (!d) continue;
+        if (d.key === key || d.cmd === key) return d;
+    }
+    return null;
 }
 
 /* Range/unit/numeric for a command's value input. These come from the SELECTED
@@ -937,7 +869,10 @@ function rulesParamMeta(pointId, parameter) {
         max: live.max != null ? live.max : (style.max != null ? style.max : null),
         step: live.step != null ? live.step : (style.step != null ? style.step : null),
         unit: live.unit != null ? live.unit : (style.unit || ''),
-        options: Array.isArray(style.options) ? style.options : []
+        /* Instance Spec value-list overrides catalog dropdown options. */
+        options: (Array.isArray(live.options) && live.options.length)
+            ? live.options
+            : (Array.isArray(style.options) ? style.options : [])
     };
 }
 
@@ -990,15 +925,23 @@ function rulesDeviceOptionsHtml(selected) {
     }).join('');
 }
 
-/** Command <option> list for a THEN/scene action. No device → placeholder only.
- *  A cmd that is not legal for the selected type is dropped (no orphan turn_on). */
-function rulesCmdOptionsHtml(pid, type, cmd) {
+/** Command <option> list for a THEN/scene action. Option values use action `key`
+ *  (unique for many `set:<param>` rows). `selectedKey` is the key or legacy cmd. */
+function rulesCmdOptionsHtml(pid, type, selectedKey, act) {
     const defs = pid ? rulesCmdDefsForPoint(pid, type) : [];
-    let effective = cmd || '';
-    if (!pid) {
-        effective = '';
-    } else if (effective && !defs.some(function (d) { return d.cmd === effective; })) {
-        effective = '';
+    let effective = '';
+    if (pid && defs.length) {
+        const match = (act && typeof dwRuleActionMatch === 'function')
+            ? dwRuleActionMatch(defs, act)
+            : null;
+        if (match) {
+            effective = match.key || match.cmd;
+        } else if (selectedKey) {
+            const hit = defs.find(function (d) {
+                return d.key === selectedKey || d.cmd === selectedKey;
+            });
+            effective = hit ? (hit.key || hit.cmd) : '';
+        }
     }
     let html = '<option value=""' + (!effective ? ' selected' : '') + '>' +
         esc(t('rules.pick_cmd')) + '</option>';
@@ -1010,7 +953,8 @@ function rulesCmdOptionsHtml(pid, type, cmd) {
         return html;
     }
     return html + defs.map(function (d) {
-        return '<option value="' + escAttr(d.cmd) + '"' + (d.cmd === effective ? ' selected' : '') + '>' +
+        const k = d.key || d.cmd;
+        return '<option value="' + escAttr(k) + '"' + (k === effective ? ' selected' : '') + '>' +
             esc(rulesCmdLabel(d)) + '</option>';
     }).join('');
 }
@@ -1088,14 +1032,24 @@ function rulesPointCondFields(prefix, cond, onDevChange, onParamChange) {
     const value = rulesCondValue(c);
     const meta = (pointId && parameter) ? rulesParamMeta(pointId, parameter) : null;
     const boolOnly = !!(meta && (meta.widget === 'toggle' || meta.widget === 'bool' || parameter === 'power'));
-    return '<div class="row2">' +
-        '<div><label>' + t('rules.field_device') + '</label>' + rulesSelectHtml(prefix + '-dev', rulesDeviceOptionsHtml(pointId), onDevChange) + '</div>' +
-        '<div><label>' + t('rules.field_parameter') + '</label>' + rulesSelectHtml(prefix + '-param', rulesParamOptionsHtml(pointId, parameter), onParamChange) + '</div>' +
+    return '<div class="rule-ed-device">' +
+        '<label>' + t('rules.field_device') + '</label>' +
+        rulesSelectHtml(prefix + '-dev', rulesDeviceOptionsHtml(pointId), onDevChange) +
+        '</div>' +
+        '<div class="rule-ed-nested">' +
+        '<div><label>' + t('rules.field_parameter') + '</label>' +
+        rulesSelectHtml(prefix + '-param', rulesParamOptionsHtml(pointId, parameter), onParamChange) +
         '</div>' +
         '<div class="row2 rule-ed-opval">' +
-        '<div><label>' + t('rules.field_condition') + '</label>' + rulesSelectHtml(prefix + '-op', rulesOpOptionsHtml(op, boolOnly)) + '</div>' +
-        '<div><label>' + t('rules.field_value') + '</label><div class="rule-ed-val">' + rulesValueInputHtml(prefix + '-val', pointId, parameter, value) + (meta && meta.min != null && meta.max != null ? '<span class="rule-ed-range">' + esc(meta.min + '–' + meta.max + (meta.unit || '')) + '</span>' : '') + '</div></div>' +
-        '</div>';
+        '<div><label>' + t('rules.field_condition') + '</label>' +
+        rulesSelectHtml(prefix + '-op', rulesOpOptionsHtml(op, boolOnly)) + '</div>' +
+        '<div><label>' + t('rules.field_value') + '</label><div class="rule-ed-val">' +
+        rulesValueInputHtml(prefix + '-val', pointId, parameter, value) +
+        (meta && meta.min != null && meta.max != null
+            ? '<span class="rule-ed-range">' + esc(meta.min + '–' + meta.max + (meta.unit || '')) + '</span>'
+            : '') +
+        '</div></div>' +
+        '</div></div>';
 }
 
 function rulesCollectPointCond(prefix) {
@@ -1280,20 +1234,21 @@ function rulesEditActionHtml(si, aj, a) {
         const pid = act.point_id || '';
         const type = (rulesFindPoint(pid) || {}).type || '';
         let cmd = act.cmd || '';
+        const active = pid ? rulesCmdDefFor(cmd, type, pid, act) : null;
         if (!pid) {
             cmd = '';
-        } else if (cmd && rulesCmdDefFor(cmd, type) == null) {
-            /* Stale default (e.g. turn_on on a speaker) — drop it; do not paint
-             * an orphan option. The user picks from the type's real list. */
+        } else if (cmd && !active) {
+            /* Stale default (e.g. turn_on on a speaker) — drop it. */
             cmd = '';
         }
-        html += '<div><label>' + t('rules.target_device') + '</label>' +
+        const selectKey = active ? (active.key || active.cmd) : cmd;
+        html += '<div class="rule-ed-device"><label>' + t('rules.target_device') + '</label>' +
             rulesSelectHtml('re-step-' + idx + '-act-' + j + '-pid', rulesDeviceOptionsHtml(pid),
                 'rulesEditOnDeviceChange(' + idx + ',' + j + ')') + '</div>';
+        html += '<div class="rule-ed-nested rule-ed-nested-cmd">';
         html += '<div><label>' + t('rules.field_cmd') + '</label>' +
             '<select id="re-step-' + idx + '-act-' + j + '-cmd" onchange="rulesEditRerenderThen()">' +
-            rulesCmdOptionsHtml(pid, type, cmd) + '</select></div>';
-        const active = cmd ? rulesCmdDefFor(cmd, type) : null;
+            rulesCmdOptionsHtml(pid, type, selectKey, act) + '</select></div>';
         if (active && active.value) {
             const curVal = rulesActionParamValue(act, active.param);
             /* Resolved exactly like the WHEN row: the device picked in this row
@@ -1312,6 +1267,7 @@ function rulesEditActionHtml(si, aj, a) {
                 '" oninput="rulesClampInput(this,\'max\')" onchange="rulesClampInput(this)" />' +
                 rngHint + '</div></div>';
         }
+        html += '</div>';
     } else if (typ === 'command_by_type') {
         const cmd = act.cmd || 'turn_on';
         const types = act.types || 'light,switch';
@@ -1484,34 +1440,34 @@ function rulesEditCollectThen() {
                 const pidEl = document.getElementById('re-step-' + si + '-act-' + j + '-pid');
                 const cmdEl = document.getElementById('re-step-' + si + '-act-' + j + '-cmd');
                 const pid = ((pidEl && pidEl.value) || '').trim();
-                const cmd = ((cmdEl && cmdEl.value) || '').trim();
-                const entry = { type: 'command', point_id: pid, cmd: cmd };
+                const key = ((cmdEl && cmdEl.value) || '').trim();
                 const type = (rulesFindPoint(pid) || {}).type || '';
-                const def = rulesCmdDefFor(cmd, type);
+                const def = rulesCmdDefFor(key, type, pid, null);
+                const entry = {
+                    type: 'command',
+                    point_id: pid,
+                    cmd: def ? def.cmd : key
+                };
                 if (def && def.value && def.param) {
                     const vEl = document.getElementById('re-step-' + si + '-act-' + j + '-value');
                     const v = ((vEl && vEl.value) || '').trim();
                     if (v !== '') {
-                        /* Same range the row rendered, so save-time clamping
-                         * matches what the user saw. */
                         const rng = rulesActionValueRange(pid, def.param, def);
-                        /* Whether the value is a number follows the resolved range
-                         * (catalog hue is type Int / unit °), with the command def's
-                         * kind as a fallback; only the bounds come from the device. */
                         const numeric = rng.numeric;
+                        let outVal = v;
                         if (numeric) {
-                            let n = parseInt(v, 10);
+                            let n = parseFloat(v);
                             if (isNaN(n)) n = 0;
                             if (rng.min != null) n = Math.max(rng.min, n);
                             if (rng.max != null) n = Math.min(rng.max, n);
-                            const params = {};
-                            params[def.param] = n;
-                            entry.params = params;
-                        } else {
-                            const params = {};
-                            params[def.param] = v;
-                            entry.params = params;
+                            outVal = n;
                         }
+                        /* Canonical set: parameter + value (+ named key for adapters). */
+                        entry.params = {
+                            parameter: def.param,
+                            value: outVal
+                        };
+                        entry.params[def.param] = outVal;
                     }
                 }
                 actions.push(entry);

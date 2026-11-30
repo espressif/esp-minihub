@@ -41,6 +41,25 @@ LCD_EXTRA_CHARS = (
     "未已点击拉取云端设备控制器就绪添加用户"
 )
 
+# Rare Hanzi that show up in cloud device / room names but are outside GB2312
+# level-1 (the default subset). Add here when a name shows as tofu on LCD.
+LCD_EXTRA_HANZI = "璞"
+
+# Units / symbols FreeType must draw (ASCII extras alone miss these).
+# Keep Hanzi out of this string — rare names go in LCD_EXTRA_HANZI.
+LCD_EXTRA_SYMBOLS = (
+    # units / measures
+    "°℃℉%‰Ωµμ²³㎡"
+    # math / compare
+    "±×÷≤≥≠≈"
+    # dashes / dots / quotes
+    "–—…·•“”‘’"
+    # CJK punctuation / brackets
+    "、。：「」【】《》！？，；（）"
+    # arrows / UI marks
+    "←→↑↓✓"
+)
+
 
 def collect_cpp_chars(path: pathlib.Path, chars: set[str]) -> None:
     if not path.is_file():
@@ -84,6 +103,14 @@ def collect_ui_chars() -> set[str]:
         collect_cpp_chars(path, chars)
 
     chars.update(LCD_EXTRA_CHARS)
+    chars.update(LCD_EXTRA_HANZI)
+    chars.update(LCD_EXTRA_SYMBOLS)
+
+    # parameters.csv unit / label columns (e.g. °C) must stay glyph-covered.
+    params_csv = ROOT / "components" / "minihub_device_widget" / "model" / "parameters.csv"
+    if params_csv.is_file():
+        for line in params_csv.read_text(encoding="utf-8").splitlines()[1:]:
+            chars.update(line)
 
     config_dir = ROOT / "configs"
     if config_dir.is_dir():

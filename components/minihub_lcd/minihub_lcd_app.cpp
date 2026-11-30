@@ -573,21 +573,25 @@ static void floating_keyboard_cursor_walk(lv_obj_t *obj, lv_obj_t *active)
     }
     if (lv_obj_check_type(obj, &lv_textarea_class)) {
         const bool on = (obj == active);
-        /* A textarea starts with cursor.show=1 and a blink animation, and
-         * LV_EVENT_FOCUSED with anim_duration 0 forces the caret on and still.
-         * That is the bar sitting in Wi-Fi name/password before anyone taps
-         * them, and the same event scrolls the system page down to those
-         * fields. Idle fields get no caret. The pressed field keeps a blink. */
+        /* Exactly one caret. Idle: show=0. Active: blink via LVGL's
+         * start_cursor_blink (triggered by FOCUSED). Clear FOCUSED on every
+         * other field so LVGL does not keep two blink anims alive. */
         lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
         auto *ta = reinterpret_cast<lv_textarea_t *>(obj);
         lv_anim_delete(obj, nullptr);
         if (on) {
-            lv_obj_set_style_anim_duration(obj, 400, LV_PART_CURSOR);
+            if (lv_obj_get_style_anim_duration(obj, LV_PART_CURSOR) == 0) {
+                lv_obj_set_style_anim_duration(obj, 400, LV_PART_CURSOR);
+            }
+            lv_obj_add_state(obj, LV_STATE_FOCUSED);
+            ta->cursor.show = 1;
+            /* Private start_cursor_blink() — only reachable via this event. */
             lv_obj_send_event(obj, LV_EVENT_FOCUSED, nullptr);
         } else {
+            lv_obj_remove_state(obj, LV_STATE_FOCUSED);
             ta->cursor.show = 0;
-            lv_obj_invalidate(obj);
         }
+        lv_obj_invalidate(obj);
     }
     const uint32_t n = lv_obj_get_child_cnt(obj);
     for (uint32_t i = 0; i < n; i++) {
@@ -739,6 +743,13 @@ static void floating_keyboard_show(lv_obj_t *ta)
              scroller = lv_obj_get_parent(scroller)) {
             if (lv_obj_has_flag(scroller, LV_OBJ_FLAG_SCROLLABLE)) {
                 lv_obj_scroll_by(scroller, 0, -delta, LV_ANIM_OFF);
+                /* Do not scroll the focused field entirely off the top — the
+                 * miot login overlay used to vanish this way on 480px height. */
+                lv_area_t after{};
+                lv_obj_get_coords(ta, &after);
+                if (after.y1 < 8) {
+                    lv_obj_scroll_by(scroller, 0, (lv_coord_t)(8 - after.y1), LV_ANIM_OFF);
+                }
                 break;
             }
         }
@@ -863,6 +874,11 @@ static void floating_keyboard_watch(lv_obj_t *obj)
     for (uint32_t i = 0; i < n; i++) {
         floating_keyboard_watch(lv_obj_get_child(obj, i));
     }
+}
+
+extern "C" void minihub_lcd_floating_keyboard_set_cursors(lv_obj_t *active)
+{
+    floating_keyboard_set_cursors(active);
 }
 
 extern "C" void minihub_lcd_floating_keyboard_hide(void)
@@ -3527,7 +3543,8 @@ static void merge_instance_style(cJSON *style, const cJSON *entry)
     if (!cJSON_IsObject(style) || !cJSON_IsObject(entry)) {
         return;
     }
-    static const char *keys[] = {"min", "max", "step", "unit", "access", "ui_element"};
+    static const char *keys[] = {"min", "max", "step", "unit", "access", "ui_element",
+                                 "options"};
     for (const char *key : keys) {
         const cJSON *v = cJSON_GetObjectItem(entry, key);
         if (!v) {
@@ -4214,28 +4231,41 @@ void handle_device_tap(int slot)
 
 void handle_device_power(int slot)
 {
-    if (slot < 0 || static_cast<size_t>(slot) >= s_overview_filtered.size()) {
-        return;
-    }
-    const minihub_point_t &pt = s_overview_filtered[static_cast<size_t>(slot)];
-    if (!point_allows_power_control(pt)) {
-        return;
-    }
-    if (!pt.online) {
-        ESP_LOGW(TAG, "device power slot %d ignored (offline)", slot);
+    /* Keep LVGL lock off the cloud/js path — invoke can block for seconds when
+     * DNS/HTTP stalls, and holding the lock freezes touch for that whole time. */
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (slot < 0 || static_cast<size_t>(slot) >= s_overview_filtered.size()) {
+            return;
+        }
+        const minihub_point_t &pt = s_overview_filtered[static_cast<size_t>(slot)];
+        if (!point_allows_power_control(pt)) {
+            return;
+        }
+        if (!pt.online) {
+            ESP_LOGW(TAG, "device power slot %d ignored (offline)", slot);
+            return;
+        }
+        strncpy(point_id, pt.point_id, sizeof(point_id) - 1);
+        allow = true;
+    });
+    if (!allow) {
         return;
     }
     minihub_command_t command{};
-    strncpy(command.point_id, pt.point_id, sizeof(command.point_id) - 1);
+    strncpy(command.point_id, point_id, sizeof(command.point_id) - 1);
     strncpy(command.cmd, "toggle", sizeof(command.cmd) - 1);
     esp_err_t err = minihub_command_invoke(&command);
-    ESP_LOGI(TAG, "toggle %s: %s", pt.point_id, esp_err_to_name(err));
+    ESP_LOGI(TAG, "toggle %s: %s", point_id, esp_err_to_name(err));
     if (err == ESP_OK) {
-        refresh_overview();
-        if (s_detail_point_id[0]) {
-            refresh_device_detail();
-        }
-        request_display_refresh();
+        with_lvgl_lock([]() {
+            refresh_overview();
+            if (s_detail_point_id[0]) {
+                refresh_device_detail();
+            }
+            request_display_refresh();
+        });
     }
 }
 
@@ -4246,122 +4276,169 @@ static void handle_device_detail_close()
 
 static void handle_device_param_toggle(int slot)
 {
-    if (s_detail_binding) {
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    char param[64] = {};
+    bool checked = false;
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (s_detail_binding || slot < 0 || slot >= s_detail_param_count ||
+            !s_detail_point_id[0]) {
+            return;
+        }
+        DetailParamSlot &ps = s_detail_params[slot];
+        if (ps.kind != DetailParamKind::Toggle || !ps.name[0]) {
+            return;
+        }
+        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
+        if (!pt || !pt->online) {
+            return;
+        }
+        strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
+        strncpy(param, ps.name, sizeof(param) - 1);
+        checked = !ps.toggle_on;
+        allow = true;
+    });
+    if (!allow) {
         return;
     }
-    if (slot < 0 || slot >= s_detail_param_count || !s_detail_point_id[0]) {
-        return;
-    }
-    DetailParamSlot &ps = s_detail_params[slot];
-    if (ps.kind != DetailParamKind::Toggle || !ps.name[0]) {
-        return;
-    }
-    minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-    if (!pt || !pt->online) {
-        return;
-    }
-    const bool checked = !ps.toggle_on;
     cJSON *val = cJSON_CreateBool(checked);
-    esp_err_t err = detail_invoke_set(s_detail_point_id, ps.name, val);
+    esp_err_t err = detail_invoke_set(point_id, param, val);
     cJSON_Delete(val);
-    ESP_LOGI(TAG, "detail toggle %s.%s -> %d: %s", s_detail_point_id, ps.name,
-             checked ? 1 : 0, esp_err_to_name(err));
+    ESP_LOGI(TAG, "detail toggle %s.%s -> %d: %s", point_id, param, checked ? 1 : 0,
+             esp_err_to_name(err));
     if (err == ESP_OK) {
-        ps.toggle_on = checked;
-        refresh_overview();
-        refresh_device_detail();
+        with_lvgl_lock([slot, checked]() {
+            if (slot >= 0 && slot < s_detail_param_count) {
+                s_detail_params[slot].toggle_on = checked;
+            }
+            refresh_overview();
+            refresh_device_detail();
+        });
     }
 }
 
 static void handle_device_param_slider(int slot, int value)
 {
-    if (s_detail_binding) {
-        return;
-    }
-    if (slot < 0 || slot >= s_detail_param_count || !s_detail_point_id[0]) {
-        return;
-    }
-    const DetailParamSlot &ps = s_detail_params[slot];
-    if (ps.kind != DetailParamKind::Slider || !ps.name[0]) {
-        return;
-    }
-    minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-    if (!pt || !pt->online) {
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    char param[64] = {};
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (s_detail_binding || slot < 0 || slot >= s_detail_param_count ||
+            !s_detail_point_id[0]) {
+            return;
+        }
+        const DetailParamSlot &ps = s_detail_params[slot];
+        if (ps.kind != DetailParamKind::Slider || !ps.name[0]) {
+            return;
+        }
+        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
+        if (!pt || !pt->online) {
+            return;
+        }
+        strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
+        strncpy(param, ps.name, sizeof(param) - 1);
+        allow = true;
+    });
+    if (!allow) {
         return;
     }
     cJSON *val = cJSON_CreateNumber(value);
-    esp_err_t err = detail_invoke_set(s_detail_point_id, ps.name, val);
+    esp_err_t err = detail_invoke_set(point_id, param, val);
     cJSON_Delete(val);
-    ESP_LOGI(TAG, "detail slider %s.%s -> %d: %s", s_detail_point_id, ps.name, value,
+    ESP_LOGI(TAG, "detail slider %s.%s -> %d: %s", point_id, param, value,
              esp_err_to_name(err));
     if (err == ESP_OK) {
-        refresh_overview();
-        refresh_device_detail();
+        with_lvgl_lock([]() {
+            refresh_overview();
+            refresh_device_detail();
+        });
     }
 }
 
 static void handle_device_param_dropdown(int slot, int selected)
 {
-    if (s_detail_binding) {
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    char param[64] = {};
+    std::string opt;
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (s_detail_binding || slot < 0 || slot >= s_detail_param_count ||
+            !s_detail_point_id[0]) {
+            return;
+        }
+        const DetailParamSlot &ps = s_detail_params[slot];
+        if (ps.kind != DetailParamKind::Dropdown || !ps.name[0]) {
+            return;
+        }
+        if (selected < 0 || static_cast<size_t>(selected) >= ps.option_values.size()) {
+            return;
+        }
+        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
+        if (!pt || !pt->online) {
+            return;
+        }
+        strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
+        strncpy(param, ps.name, sizeof(param) - 1);
+        opt = ps.option_values[static_cast<size_t>(selected)];
+        allow = true;
+    });
+    if (!allow) {
         return;
     }
-    if (slot < 0 || slot >= s_detail_param_count || !s_detail_point_id[0]) {
-        return;
-    }
-    const DetailParamSlot &ps = s_detail_params[slot];
-    if (ps.kind != DetailParamKind::Dropdown || !ps.name[0]) {
-        return;
-    }
-    if (selected < 0 || static_cast<size_t>(selected) >= ps.option_values.size()) {
-        return;
-    }
-    minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-    if (!pt || !pt->online) {
-        return;
-    }
-    cJSON *val = cJSON_CreateString(ps.option_values[static_cast<size_t>(selected)].c_str());
-    esp_err_t err = detail_invoke_set(s_detail_point_id, ps.name, val);
+    cJSON *val = cJSON_CreateString(opt.c_str());
+    esp_err_t err = detail_invoke_set(point_id, param, val);
     cJSON_Delete(val);
     if (err == ESP_OK) {
-        refresh_overview();
-        refresh_device_detail();
+        with_lvgl_lock([]() {
+            refresh_overview();
+            refresh_device_detail();
+        });
     }
 }
 
 static void handle_device_param_button(int slot)
 {
-    if (slot < 0 || slot >= s_detail_param_count || !s_detail_point_id[0]) {
-        return;
-    }
-    const DetailParamSlot &ps = s_detail_params[slot];
-    if (ps.kind != DetailParamKind::Button || !ps.name[0]) {
-        return;
-    }
-    minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-    if (!pt || !pt->online) {
-        return;
-    }
     minihub_command_t command{};
-    strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
-    /* Combined media buttons: pick the command from live state (Web parity). */
-    if (strcmp(ps.name, "play_pause") == 0 || strcmp(ps.name, "play_resume") == 0) {
-        const char *playing = point_param_value(*pt, "playing");
-        const bool is_playing = playing && value_is_on(playing);
-        strncpy(command.cmd, is_playing ? "play_pause" : "play_resume",
-                sizeof(command.cmd) - 1);
-    } else if (strcmp(ps.name, "mute") == 0 || strcmp(ps.name, "unmute") == 0) {
-        const char *muted = point_param_value(*pt, "muted");
-        const bool is_muted = muted && value_is_on(muted);
-        strncpy(command.cmd, is_muted ? "unmute" : "mute", sizeof(command.cmd) - 1);
-    } else {
-        strncpy(command.cmd, ps.name, sizeof(command.cmd) - 1);
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (slot < 0 || slot >= s_detail_param_count || !s_detail_point_id[0]) {
+            return;
+        }
+        const DetailParamSlot &ps = s_detail_params[slot];
+        if (ps.kind != DetailParamKind::Button || !ps.name[0]) {
+            return;
+        }
+        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
+        if (!pt || !pt->online) {
+            return;
+        }
+        strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
+        /* Combined media buttons: pick the command from live state (Web parity). */
+        if (strcmp(ps.name, "play_pause") == 0 || strcmp(ps.name, "play_resume") == 0) {
+            const char *playing = point_param_value(*pt, "playing");
+            const bool is_playing = playing && value_is_on(playing);
+            strncpy(command.cmd, is_playing ? "play_pause" : "play_resume",
+                    sizeof(command.cmd) - 1);
+        } else if (strcmp(ps.name, "mute") == 0 || strcmp(ps.name, "unmute") == 0) {
+            const char *muted = point_param_value(*pt, "muted");
+            const bool is_muted = muted && value_is_on(muted);
+            strncpy(command.cmd, is_muted ? "unmute" : "mute", sizeof(command.cmd) - 1);
+        } else {
+            strncpy(command.cmd, ps.name, sizeof(command.cmd) - 1);
+        }
+        allow = true;
+    });
+    if (!allow) {
+        return;
     }
     esp_err_t err = minihub_command_invoke(&command);
-    ESP_LOGI(TAG, "detail button %s %s: %s", s_detail_point_id, command.cmd,
+    ESP_LOGI(TAG, "detail button %s %s: %s", command.point_id, command.cmd,
              esp_err_to_name(err));
     if (err == ESP_OK) {
-        refresh_overview();
-        refresh_device_detail();
+        with_lvgl_lock([]() {
+            refresh_overview();
+            refresh_device_detail();
+        });
     }
 }
 
@@ -4649,12 +4726,8 @@ void refresh_scenes()
 /* ----------------------------------------------------------------------------
  * Rule / scene creation form.
  *
- * The Web console edits a rule as WHEN / AND IF / THEN and a scene as a list of
- * steps. The LCD mirrors that structure in one scrollable form: device choices
- * come from the point registry through a dropdown binding, while parameter /
- * operator / value use the engine defaults (feature parity, degraded
- * interaction). Names are typed through the shared floating keyboard, so the
- * OK / Cancel row always stays reachable on the 480px display.
+ * Aligns with the Web console: WHEN / AND IF pick parameter + op + value;
+ * THEN picks catalog-derived actions (set+parameter / turn_on / media buttons).
  * -------------------------------------------------------------------------- */
 
 static void wire_action(const char *action, void (*handler)());
@@ -4664,7 +4737,22 @@ enum class FormTarget { None, Rule, Scene };
 struct DeviceChoice {
     char point_id[MINIHUB_POINT_ID_MAX];
     char name[48];
+    char type[32];
     char meta[64];
+};
+
+struct FormActionDef {
+    char key[48];
+    char cmd[32];
+    char param[32];
+    bool needs_value = false;
+    char label[48];
+};
+
+struct FormParamOpt {
+    char name[32];
+    char label[48];
+    bool boolish = false;
 };
 
 struct FormState {
@@ -4672,26 +4760,38 @@ struct FormState {
     std::string name;
     bool enabled = true;
     int when = 0;
-    int if_dev = 0;     /* 0 = no extra condition; 1..n = s_form_devices[n-1] */
-    int if_value = 0;   /* 0 = on, 1 = off */
+    int when_param = 0;
+    int when_op = 0;
+    std::string when_value;
+    int if_dev = 0; /* 0 = none; 1..n = device */
+    int if_param = 0;
+    int if_op = 0;
+    std::string if_value;
     int then_dev = 0;
-    int cmd = 0;        /* 0 = turn_on, 1 = turn_off */
-    int when_type = 0;  /* 0 = device, 1 = daily, 2 = once */
+    int then_cmd = 0;
+    std::string then_value;
+    int when_type = 0; /* 0 = device, 1 = daily, 2 = once */
     std::string when_time;
 };
 
 static FormState s_form;
 static std::vector<DeviceChoice> s_form_devices;
-/* Same ceiling as overview cards (ui_contract device_slots → LCD_COUNT_DEVICE_SLOTS). */
+static std::vector<FormParamOpt> s_form_when_params;
+static std::vector<FormParamOpt> s_form_if_params;
+static std::vector<FormActionDef> s_form_then_actions;
 static constexpr size_t kFormMaxDevices = static_cast<size_t>(LCD_COUNT_DEVICE_SLOTS);
 
 enum FormField {
     kFormWhen = 1,
     kFormIfDev,
-    kFormCond,
+    kFormCond, /* legacy; unused */
     kFormThenDev,
     kFormCmd,
     kFormWhenType,
+    kFormWhenParam,
+    kFormWhenOp,
+    kFormIfParam,
+    kFormIfOp,
 };
 
 static const char *form_screen()
@@ -4736,6 +4836,7 @@ static void form_build_devices()
             DeviceChoice item{};
             strncpy(item.point_id, pt.point_id, sizeof(item.point_id) - 1);
             strncpy(item.name, point_display_name(pt), sizeof(item.name) - 1);
+            strncpy(item.type, pt.type, sizeof(item.type) - 1);
             snprintf(item.meta, sizeof(item.meta), "%s · %s", pt.type, pt.adapter);
             s_form_devices.push_back(item);
         }
@@ -4743,12 +4844,377 @@ static void form_build_devices()
     }
 }
 
-static const DeviceChoice &form_device(int index)
+static std::string form_string_options_json(const std::vector<std::string> &labels,
+                                           const char *empty_label)
 {
-    if (index < 0 || index >= (int)s_form_devices.size()) {
-        return s_form_devices.front();   /* callers guard on empty() */
+    cJSON *arr = cJSON_CreateArray();
+    if (!arr) {
+        return "[]";
     }
-    return s_form_devices[(size_t)index];
+    if (labels.empty() && empty_label) {
+        cJSON_AddItemToArray(arr, cJSON_CreateString(empty_label));
+    }
+    for (const auto &lbl : labels) {
+        cJSON_AddItemToArray(arr, cJSON_CreateString(lbl.c_str()));
+    }
+    char *json = cJSON_PrintUnformatted(arr);
+    cJSON_Delete(arr);
+    std::string out = json ? json : "[]";
+    free(json);
+    return out;
+}
+
+static bool form_param_writable(const cJSON *entry, const cJSON *style)
+{
+    return !param_instance_readonly(entry, style);
+}
+
+static bool form_param_boolish(const cJSON *entry, const cJSON *style, const char *widget)
+{
+    if (widget && (strcmp(widget, "toggle") == 0 || strcmp(widget, "ui.toggle") == 0)) {
+        return true;
+    }
+    const cJSON *t = nullptr;
+    if (cJSON_IsObject(entry)) {
+        t = cJSON_GetObjectItem(entry, "type");
+    }
+    if (!cJSON_IsString(t) && cJSON_IsObject(style)) {
+        t = cJSON_GetObjectItem(style, "type");
+    }
+    if (cJSON_IsString(t) && t->valuestring) {
+        return strcasecmp(t->valuestring, "bool") == 0 ||
+               strcasecmp(t->valuestring, "boolean") == 0;
+    }
+    return false;
+}
+
+static void form_collect_params(const char *point_id, std::vector<FormParamOpt> &out,
+                                bool writable_only)
+{
+    out.clear();
+    minihub_point_t *pt = point_id ? minihub_point_get(point_id) : nullptr;
+    if (!pt || !pt->props) {
+        return;
+    }
+    const cJSON *params = cJSON_GetObjectItem(pt->props, "params");
+    if (!cJSON_IsObject(params)) {
+        return;
+    }
+    const minihub_device_widget_device_t *cat =
+        pt->type[0] ? minihub_device_widget_get(pt->type) : nullptr;
+    cJSON *child = nullptr;
+    cJSON_ArrayForEach(child, params) {
+        if (!child || !child->string || !child->string[0]) {
+            continue;
+        }
+        if (strcmp(child->string, "playing") == 0 || strcmp(child->string, "muted") == 0) {
+            continue;
+        }
+        if (!param_instance_visible(child)) {
+            continue;
+        }
+        const minihub_device_widget_entry_t *ce = nullptr;
+        if (cat) {
+            for (size_t i = 0; i < cat->count; i++) {
+                if (cat->entries[i].parameter &&
+                    strcmp(cat->entries[i].parameter, child->string) == 0) {
+                    ce = &cat->entries[i];
+                    break;
+                }
+            }
+        }
+        cJSON *style = parse_param_style(ce, child->string);
+        const char *widget = "";
+        if (cJSON_IsObject(style)) {
+            const cJSON *w = cJSON_GetObjectItem(style, "widget");
+            if (cJSON_IsString(w) && w->valuestring) {
+                widget = w->valuestring;
+            }
+        }
+        if (widget[0] && strstr(widget, "button")) {
+            cJSON_Delete(style);
+            continue;
+        }
+        if (writable_only && !form_param_writable(child, style)) {
+            cJSON_Delete(style);
+            continue;
+        }
+        FormParamOpt opt{};
+        strncpy(opt.name, child->string, sizeof(opt.name) - 1);
+        const std::string label = style_label(style, child->string);
+        strncpy(opt.label, label.c_str(), sizeof(opt.label) - 1);
+        opt.boolish = form_param_boolish(child, style, widget) ||
+                      strcmp(child->string, "power") == 0;
+        out.push_back(opt);
+        cJSON_Delete(style);
+    }
+}
+
+static void form_derive_actions(const char *point_id, const char *type,
+                                std::vector<FormActionDef> &out)
+{
+    out.clear();
+    std::vector<FormParamOpt> params;
+    form_collect_params(point_id, params, true);
+    bool has_power = false;
+    auto push = [&](const char *key, const char *cmd, const char *param, bool need,
+                    const char *label) {
+        FormActionDef d{};
+        strncpy(d.key, key, sizeof(d.key) - 1);
+        strncpy(d.cmd, cmd, sizeof(d.cmd) - 1);
+        if (param) {
+            strncpy(d.param, param, sizeof(d.param) - 1);
+        }
+        d.needs_value = need;
+        strncpy(d.label, label ? label : cmd, sizeof(d.label) - 1);
+        out.push_back(d);
+    };
+    for (const auto &p : params) {
+        if (strcmp(p.name, "power") == 0) {
+            has_power = true;
+            continue;
+        }
+        char key[48];
+        snprintf(key, sizeof(key), "set:%s", p.name);
+        push(key, "set", p.name, true, p.label);
+    }
+    /* Button / media one-shots: cmd equals the parameter name. */
+    minihub_point_t *pt = point_id ? minihub_point_get(point_id) : nullptr;
+    if (pt && pt->props) {
+        const cJSON *live = cJSON_GetObjectItem(pt->props, "params");
+        const minihub_device_widget_device_t *cat =
+            pt->type[0] ? minihub_device_widget_get(pt->type) : nullptr;
+        cJSON *child = nullptr;
+        if (cJSON_IsObject(live)) {
+            cJSON_ArrayForEach(child, live) {
+                if (!child || !child->string || !child->string[0] ||
+                    !param_instance_visible(child)) {
+                    continue;
+                }
+                const minihub_device_widget_entry_t *ce = nullptr;
+                if (cat) {
+                    for (size_t i = 0; i < cat->count; i++) {
+                        if (cat->entries[i].parameter &&
+                            strcmp(cat->entries[i].parameter, child->string) == 0) {
+                            ce = &cat->entries[i];
+                            break;
+                        }
+                    }
+                }
+                cJSON *style = parse_param_style(ce, child->string);
+                const char *widget = "";
+                if (cJSON_IsObject(style)) {
+                    const cJSON *w = cJSON_GetObjectItem(style, "widget");
+                    if (cJSON_IsString(w) && w->valuestring) {
+                        widget = w->valuestring;
+                    }
+                }
+                const bool is_btn = (widget[0] && strstr(widget, "button")) ||
+                                    is_media_button_param(child->string);
+                if (!is_btn || !form_param_writable(child, style)) {
+                    cJSON_Delete(style);
+                    continue;
+                }
+                const std::string label = style_label(style, child->string);
+                push(child->string, child->string, child->string, false, label.c_str());
+                cJSON_Delete(style);
+            }
+        }
+    }
+    if (has_power) {
+        push("turn_on", "turn_on", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_ON));
+        push("turn_off", "turn_off", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_OFF));
+        push("toggle", "toggle", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_TOGGLE));
+    }
+    if (type && (strcmp(type, "cover") == 0 || strcmp(type, "curtain") == 0 ||
+                 strcmp(type, "airer") == 0)) {
+        push("open", "open", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_OPEN));
+        push("close", "close", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_CLOSE));
+        push("stop", "stop", nullptr, false, lcd_tr(LCD_STR_FORM_CMD_STOP));
+    }
+}
+
+static const char *form_op_code(int idx, bool boolish)
+{
+    static const char *kAll[] = {"eq", "ne", "lt", "le", "gt", "ge"};
+    static const char *kBool[] = {"eq", "ne"};
+    if (boolish) {
+        return kBool[(idx < 0 || idx > 1) ? 0 : idx];
+    }
+    if (idx < 0 || idx > 5) {
+        return "eq";
+    }
+    return kAll[idx];
+}
+
+static std::string form_ops_json(bool boolish)
+{
+    std::vector<std::string> labels;
+    if (boolish) {
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_EQ));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_NE));
+    } else {
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_EQ));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_NE));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_LT));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_LE));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_GT));
+        labels.push_back(lcd_tr(LCD_STR_FORM_OP_GE));
+    }
+    return form_string_options_json(labels, nullptr);
+}
+
+static int form_when_dev_index()
+{
+    /* Scene WHEN dropdown prefixes "manual"; rule WHEN is 0-based devices. */
+    if (s_form.target == FormTarget::Scene) {
+        return s_form.when - 1;
+    }
+    return s_form.when;
+}
+
+static const char *form_param_name(const std::vector<FormParamOpt> &opts, int idx)
+{
+    if (idx < 0 || idx >= (int)opts.size()) {
+        return "";
+    }
+    return opts[(size_t)idx].name;
+}
+
+static bool form_param_is_boolish(const std::vector<FormParamOpt> &opts, int idx)
+{
+    if (idx < 0 || idx >= (int)opts.size()) {
+        return false;
+    }
+    return opts[(size_t)idx].boolish;
+}
+
+static void form_refresh_when_fields()
+{
+    const bool timed = (s_form.when_type != 0);
+    const int di = form_when_dev_index();
+    const bool no_dev = (di < 0 || di >= (int)s_form_devices.size());
+    const bool hide_param = timed || no_dev;
+    form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_PARAM, hide_param);
+    form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_OP, hide_param);
+    form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_VAL, hide_param);
+    if (hide_param) {
+        s_form_when_params.clear();
+        form_binding(LCD_VIEW_PATTERN_FORM_WHEN_PARAM, "form.when_params", "[]");
+        form_binding(LCD_VIEW_PATTERN_FORM_WHEN_OP, "form.ops", "[]");
+        return;
+    }
+    const char *pid = s_form_devices[(size_t)di].point_id;
+    form_collect_params(pid, s_form_when_params, false);
+    if (s_form.when_param < 0 ||
+        s_form.when_param >= (int)s_form_when_params.size()) {
+        s_form.when_param = 0;
+    }
+    std::vector<std::string> labels;
+    for (const auto &p : s_form_when_params) {
+        labels.push_back(p.label[0] ? p.label : p.name);
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_WHEN_PARAM, "form.when_params",
+                 form_string_options_json(labels, lcd_tr(LCD_STR_FORM_NO_PARAMS)));
+    form_binding(LCD_VIEW_PATTERN_FORM_WHEN_PARAM, "form.index",
+                 std::to_string(s_form.when_param));
+    const bool boolish =
+        form_param_is_boolish(s_form_when_params, s_form.when_param);
+    if (boolish && s_form.when_op > 1) {
+        s_form.when_op = 0;
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_WHEN_OP, "form.ops", form_ops_json(boolish));
+    form_binding(LCD_VIEW_PATTERN_FORM_WHEN_OP, "form.index",
+                 std::to_string(s_form.when_op));
+    if (s_form.when_value.empty()) {
+        s_form.when_value = boolish ? "on" : "";
+        form_binding(LCD_VIEW_PATTERN_FORM_WHEN_VAL, "form.when_val", s_form.when_value);
+    }
+}
+
+static void form_refresh_if_fields()
+{
+    const bool has = (s_form.if_dev > 0 &&
+                      s_form.if_dev <= (int)s_form_devices.size());
+    form_hidden(LCD_VIEW_PATTERN_FORM_IF_PARAM, !has);
+    form_hidden(LCD_VIEW_PATTERN_FORM_IF_OP, !has);
+    form_hidden(LCD_VIEW_PATTERN_FORM_IF_VAL, !has);
+    form_hidden(LCD_VIEW_PATTERN_FORM_IF_COND, true);
+    if (!has) {
+        s_form_if_params.clear();
+        form_binding(LCD_VIEW_PATTERN_FORM_IF_PARAM, "form.if_params", "[]");
+        return;
+    }
+    const char *pid = s_form_devices[(size_t)s_form.if_dev - 1].point_id;
+    form_collect_params(pid, s_form_if_params, false);
+    if (s_form.if_param < 0 || s_form.if_param >= (int)s_form_if_params.size()) {
+        s_form.if_param = 0;
+    }
+    std::vector<std::string> labels;
+    for (const auto &p : s_form_if_params) {
+        labels.push_back(p.label[0] ? p.label : p.name);
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_IF_PARAM, "form.if_params",
+                 form_string_options_json(labels, lcd_tr(LCD_STR_FORM_NO_PARAMS)));
+    form_binding(LCD_VIEW_PATTERN_FORM_IF_PARAM, "form.index",
+                 std::to_string(s_form.if_param));
+    const bool boolish = form_param_is_boolish(s_form_if_params, s_form.if_param);
+    if (boolish && s_form.if_op > 1) {
+        s_form.if_op = 0;
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_IF_OP, "form.ops", form_ops_json(boolish));
+    form_binding(LCD_VIEW_PATTERN_FORM_IF_OP, "form.index",
+                 std::to_string(s_form.if_op));
+    if (s_form.if_value.empty()) {
+        s_form.if_value = boolish ? "on" : "";
+        form_binding(LCD_VIEW_PATTERN_FORM_IF_VAL, "form.if_val", s_form.if_value);
+    }
+}
+
+static void form_refresh_then_fields()
+{
+    const char *pid = nullptr;
+    const char *type = nullptr;
+    if (s_form.then_dev >= 0 && s_form.then_dev < (int)s_form_devices.size()) {
+        pid = s_form_devices[(size_t)s_form.then_dev].point_id;
+        type = s_form_devices[(size_t)s_form.then_dev].type;
+    }
+    form_derive_actions(pid, type, s_form_then_actions);
+    if (s_form.then_cmd < 0 ||
+        s_form.then_cmd >= (int)s_form_then_actions.size()) {
+        s_form.then_cmd = 0;
+    }
+    std::vector<std::string> labels;
+    for (const auto &a : s_form_then_actions) {
+        labels.push_back(a.label[0] ? a.label : a.cmd);
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_THEN_CMD, "form.then_cmds",
+                 form_string_options_json(labels, lcd_tr(LCD_STR_FORM_NO_CMDS)));
+    form_binding(LCD_VIEW_PATTERN_FORM_THEN_CMD, "form.index",
+                 std::to_string(s_form.then_cmd));
+    const bool need =
+        !s_form_then_actions.empty() &&
+        s_form_then_actions[(size_t)s_form.then_cmd].needs_value;
+    form_hidden(LCD_VIEW_PATTERN_FORM_THEN_VAL, !need);
+    if (need && s_form.then_value.empty()) {
+        const char *param = s_form_then_actions[(size_t)s_form.then_cmd].param;
+        bool boolish = (param && strcmp(param, "power") == 0);
+        minihub_point_t *pt = pid ? minihub_point_get(pid) : nullptr;
+        if (!boolish && pt && pt->props && param && param[0]) {
+            const cJSON *params = cJSON_GetObjectItem(pt->props, "params");
+            const cJSON *ent = cJSON_IsObject(params)
+                                   ? cJSON_GetObjectItem(params, param)
+                                   : nullptr;
+            cJSON *style = parse_param_style(nullptr, param);
+            boolish = form_param_boolish(ent, style, nullptr);
+            cJSON_Delete(style);
+        }
+        if (boolish) {
+            s_form.then_value = "on";
+            form_binding(LCD_VIEW_PATTERN_FORM_THEN_VAL, "form.then_val",
+                         s_form.then_value);
+        }
+    }
 }
 
 static std::string form_options_json(const char *none_text)
@@ -4873,6 +5339,35 @@ static bool form_utc_time(const FormState &f, char *out, size_t out_len)
     return false;
 }
 
+static cJSON *form_build_then_action(const FormState &f)
+{
+    if (f.then_dev < 0 || f.then_dev >= (int)s_form_devices.size()) {
+        return nullptr;
+    }
+    std::vector<FormActionDef> actions;
+    const DeviceChoice &dev = s_form_devices[(size_t)f.then_dev];
+    form_derive_actions(dev.point_id, dev.type, actions);
+    if (actions.empty() || f.then_cmd < 0 || f.then_cmd >= (int)actions.size()) {
+        return nullptr;
+    }
+    const FormActionDef &def = actions[(size_t)f.then_cmd];
+    cJSON *act = cJSON_CreateObject();
+    if (!act) {
+        return nullptr;
+    }
+    cJSON_AddStringToObject(act, "type", "command");
+    cJSON_AddStringToObject(act, "point_id", dev.point_id);
+    cJSON_AddStringToObject(act, "cmd", def.cmd);
+    if (def.needs_value && def.param[0]) {
+        cJSON *params = cJSON_AddObjectToObject(act, "params");
+        cJSON_AddStringToObject(params, "parameter", def.param);
+        const char *val = f.then_value.empty() ? "on" : f.then_value.c_str();
+        cJSON_AddStringToObject(params, "value", val);
+        cJSON_AddStringToObject(params, def.param, val);
+    }
+    return act;
+}
+
 static void create_rule(const FormState &f, const char *name)
 {
     if (s_form_devices.empty()) {
@@ -4908,31 +5403,49 @@ static void create_rule(const FormState &f, const char *name)
         cJSON_AddStringToObject(when, "type", f.when_type == 1 ? "time" : "once");
         cJSON_AddStringToObject(when, "at", utc);
     } else {
+        /* Callers pass a 0-based device index in f.when (rule form, or scene
+         * auto-rule after normalizing away the "manual" slot). */
+        if (f.when < 0 || f.when >= (int)s_form_devices.size()) {
+            cJSON_Delete(rule);
+            return;
+        }
+        std::vector<FormParamOpt> wparams;
+        form_collect_params(s_form_devices[(size_t)f.when].point_id, wparams, false);
+        const char *param = form_param_name(wparams, f.when_param);
+        const bool boolish = form_param_is_boolish(wparams, f.when_param);
         cJSON_AddStringToObject(when, "type", "point");
-        cJSON_AddStringToObject(when, "point_id", form_device(f.when).point_id);
-        /* An empty parameter makes the engine compare the point's own summary
-         * value, so a quick-created rule is valid for a camera/sensor too. */
-        cJSON_AddStringToObject(when, "parameter", "");
-        cJSON_AddStringToObject(when, "op", "eq");
-        cJSON_AddStringToObject(when, "value", "on");
+        cJSON_AddStringToObject(when, "point_id",
+                                s_form_devices[(size_t)f.when].point_id);
+        cJSON_AddStringToObject(when, "parameter", param);
+        cJSON_AddStringToObject(when, "op", form_op_code(f.when_op, boolish));
+        const char *val = f.when_value.empty() ? (boolish ? "on" : "")
+                                               : f.when_value.c_str();
+        cJSON_AddStringToObject(when, "value", val);
     }
 
     if (f.if_dev > 0 && f.if_dev <= (int)s_form_devices.size()) {
+        std::vector<FormParamOpt> iparams;
+        const char *ipid = s_form_devices[(size_t)f.if_dev - 1].point_id;
+        form_collect_params(ipid, iparams, false);
+        const char *param = form_param_name(iparams, f.if_param);
+        const bool boolish = form_param_is_boolish(iparams, f.if_param);
         cJSON *if_arr = cJSON_AddArrayToObject(rule, "if");
         cJSON *cond = cJSON_CreateObject();
-        cJSON_AddStringToObject(cond, "point_id",
-                                s_form_devices[(size_t)f.if_dev - 1].point_id);
-        cJSON_AddStringToObject(cond, "parameter", "");
-        cJSON_AddStringToObject(cond, "op", "eq");
-        cJSON_AddStringToObject(cond, "value", f.if_value == 0 ? "on" : "off");
+        cJSON_AddStringToObject(cond, "point_id", ipid);
+        cJSON_AddStringToObject(cond, "parameter", param);
+        cJSON_AddStringToObject(cond, "op", form_op_code(f.if_op, boolish));
+        const char *val = f.if_value.empty() ? (boolish ? "on" : "")
+                                             : f.if_value.c_str();
+        cJSON_AddStringToObject(cond, "value", val);
         cJSON_AddItemToArray(if_arr, cond);
     }
 
     cJSON *then = cJSON_AddArrayToObject(rule, "then");
-    cJSON *act = cJSON_CreateObject();
-    cJSON_AddStringToObject(act, "type", "command");
-    cJSON_AddStringToObject(act, "point_id", form_device(f.then_dev).point_id);
-    cJSON_AddStringToObject(act, "cmd", f.cmd == 0 ? "turn_on" : "turn_off");
+    cJSON *act = form_build_then_action(f);
+    if (!act) {
+        cJSON_Delete(rule);
+        return;
+    }
     cJSON_AddItemToArray(then, act);
     cJSON_AddItemToArray(arr, rule);
     const esp_err_t err = minihub_config_save_rules(rules_root);
@@ -4974,9 +5487,14 @@ static void create_scene(const FormState &f, const char *name)
     cJSON *steps = cJSON_AddArrayToObject(scene, "steps");
     cJSON *step = cJSON_CreateObject();
     cJSON *acts = cJSON_AddArrayToObject(step, "actions");
-    cJSON *act = cJSON_CreateObject();
-    cJSON_AddStringToObject(act, "point_id", form_device(f.then_dev).point_id);
-    cJSON_AddStringToObject(act, "cmd", f.cmd == 0 ? "turn_on" : "turn_off");
+    cJSON *act = form_build_then_action(f);
+    if (!act) {
+        cJSON_Delete(scene);
+        return;
+    }
+    /* Scene steps omit the rules-engine "type":"command" wrapper field in Web;
+     * keep point_id/cmd/params the same either way. */
+    cJSON_DeleteItemFromObject(act, "type");
     cJSON_AddItemToArray(acts, act);
     cJSON_AddItemToArray(steps, step);
     cJSON_AddItemToArray(arr, scene);
@@ -4991,9 +5509,19 @@ static void create_scene(const FormState &f, const char *name)
     /* The scene engine is manual-only and the rule engine has no "scene" then
      * action. Make WHEN / AND IF real by emitting a rule whose `then` is the
      * very same command the scene step performs. */
-    if (f.when_type != 0 || (f.when > 0 && f.when <= (int)s_form_devices.size())) {
+    const bool has_trigger =
+        f.when_type != 0 ||
+        (f.when > 0 && f.when <= (int)s_form_devices.size());
+    if (has_trigger) {
         FormState trigger = f;
-        trigger.when = (f.when_type == 0) ? f.when - 1 : 0;
+        /* Normalize scene WHEN index (0 = manual) to rule device index. */
+        if (f.when_type == 0) {
+            trigger.when = f.when - 1;
+        }
+        /* create_rule reads when as rule-style (0-based) while target may still
+         * be Scene — force Rule so form_when_dev_index isn't used; create_rule
+         * uses f.when directly when we leave target as Rule. */
+        trigger.target = FormTarget::Rule;
         const std::string rule_name =
             std::string(name) + lcd_tr(LCD_STR_FORM_AUTO_RULE_SUFFIX);
         create_rule(trigger, rule_name.c_str());
@@ -5488,8 +6016,11 @@ static void form_apply_default_selection()
 {
     static const char *const kDropPatterns[] = {
         LCD_VIEW_PATTERN_FORM_WHEN_DEV,
+        LCD_VIEW_PATTERN_FORM_WHEN_PARAM,
+        LCD_VIEW_PATTERN_FORM_WHEN_OP,
         LCD_VIEW_PATTERN_FORM_IF_DEV,
-        LCD_VIEW_PATTERN_FORM_IF_COND,
+        LCD_VIEW_PATTERN_FORM_IF_PARAM,
+        LCD_VIEW_PATTERN_FORM_IF_OP,
         LCD_VIEW_PATTERN_FORM_THEN_DEV,
         LCD_VIEW_PATTERN_FORM_THEN_CMD,
         LCD_VIEW_PATTERN_FORM_WHEN_TYPE,
@@ -5497,6 +6028,9 @@ static void form_apply_default_selection()
     for (const char *pattern : kDropPatterns) {
         form_binding(pattern, "form.index", "0");
     }
+    form_binding(LCD_VIEW_PATTERN_FORM_WHEN_VAL, "form.when_val", "");
+    form_binding(LCD_VIEW_PATTERN_FORM_IF_VAL, "form.if_val", "");
+    form_binding(LCD_VIEW_PATTERN_FORM_THEN_VAL, "form.then_val", "");
 }
 
 static void form_open(FormTarget target)
@@ -5506,6 +6040,11 @@ static void form_open(FormTarget target)
     }
     s_form = FormState{};
     s_form.target = target;
+    /* Scene WHEN dropdown starts with "manual", so index 0 means no auto
+     * trigger; device WHEN for rules starts at the first device. */
+    if (target == FormTarget::Scene) {
+        s_form.when = 0;
+    }
     form_build_devices();
     form_binding(LCD_VIEW_PATTERN_FORM_NAME_INPUT, "form.name", "");
     form_binding(LCD_VIEW_PATTERN_FORM_WHEN_TIME, "form.when_time", "");
@@ -5513,6 +6052,9 @@ static void form_open(FormTarget target)
     form_apply_default_selection();
     form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_DEV, false);
     form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_TIME, true);
+    form_refresh_when_fields();
+    form_refresh_if_fields();
+    form_refresh_then_fields();
     form_label(LCD_VIEW_PATTERN_FORM_TITLE,
                target == FormTarget::Rule ? lcd_tr(LCD_STR_FORM_RULE_TITLE)
                                          : lcd_tr(LCD_STR_FORM_SCENE_TITLE));
@@ -5551,6 +6093,57 @@ static void handle_form_enabled()
     request_display_refresh();
 }
 
+static bool form_validate_for_save(FormState &f)
+{
+    if (f.when_type != 0) {
+        char utc[40];
+        if (!form_utc_time(f, utc, sizeof(utc))) {
+            form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_TIME_INVALID));
+            return false;
+        }
+    } else if (f.target == FormTarget::Rule ||
+               (f.target == FormTarget::Scene && f.when > 0)) {
+        const int di = (f.target == FormTarget::Scene) ? (f.when - 1) : f.when;
+        if (di < 0 || di >= (int)s_form_devices.size()) {
+            form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_PARAM));
+            return false;
+        }
+        std::vector<FormParamOpt> wparams;
+        form_collect_params(s_form_devices[(size_t)di].point_id, wparams, false);
+        if (wparams.empty() || f.when_param < 0 ||
+            f.when_param >= (int)wparams.size() || f.when_value.empty()) {
+            form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_PARAM));
+            return false;
+        }
+    }
+    if (f.if_dev > 0 && f.if_dev <= (int)s_form_devices.size()) {
+        std::vector<FormParamOpt> iparams;
+        form_collect_params(s_form_devices[(size_t)f.if_dev - 1].point_id, iparams,
+                            false);
+        if (iparams.empty() || f.if_param < 0 ||
+            f.if_param >= (int)iparams.size() || f.if_value.empty()) {
+            form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_PARAM));
+            return false;
+        }
+    }
+    std::vector<FormActionDef> actions;
+    if (f.then_dev < 0 || f.then_dev >= (int)s_form_devices.size()) {
+        form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_CMD));
+        return false;
+    }
+    form_derive_actions(s_form_devices[(size_t)f.then_dev].point_id,
+                        s_form_devices[(size_t)f.then_dev].type, actions);
+    if (actions.empty() || f.then_cmd < 0 || f.then_cmd >= (int)actions.size()) {
+        form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_CMD));
+        return false;
+    }
+    if (actions[(size_t)f.then_cmd].needs_value && f.then_value.empty()) {
+        form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_CMD));
+        return false;
+    }
+    return true;
+}
+
 static void handle_form_save()
 {
     if (s_form.target == FormTarget::None) {
@@ -5560,18 +6153,14 @@ static void handle_form_save()
         handle_form_cancel();
         return;
     }
-    if (s_form.when_type != 0) {
-        char utc[40];
-        if (!form_utc_time(s_form, utc, sizeof(utc))) {
-            form_label(LCD_VIEW_PATTERN_FORM_HINT,
-                       lcd_tr(LCD_STR_FORM_TIME_INVALID));
-            request_display_refresh();
-            return;
-        }
+    if (!form_validate_for_save(s_form)) {
+        request_display_refresh();
+        return;
     }
     const FormTarget target = s_form.target;
     const std::string name = form_chosen_name();
-    const FormState snapshot = s_form;
+    FormState snapshot = s_form;
+    /* Rule WHEN index is already 0-based; leave as-is for create_rule. */
     form_close();       /* must run before clearing the target: it derives the screen */
     if (target == FormTarget::Rule) {
         create_rule(snapshot, name.c_str());
@@ -5589,16 +6178,61 @@ static void form_pick(int field, int64_t index)
     }
     const int value = (int)index;
     switch (field) {
-    case kFormWhen:     s_form.when = value; break;
-    case kFormIfDev:    s_form.if_dev = value; break;
-    case kFormCond:     s_form.if_value = value; break;
-    case kFormThenDev:  s_form.then_dev = value; break;
-    case kFormCmd:      s_form.cmd = value; break;
+    case kFormWhen:
+        s_form.when = value;
+        s_form.when_param = 0;
+        s_form.when_op = 0;
+        s_form.when_value.clear();
+        form_refresh_when_fields();
+        request_display_refresh();
+        break;
+    case kFormWhenParam:
+        s_form.when_param = value;
+        s_form.when_op = 0;
+        s_form.when_value.clear();
+        form_refresh_when_fields();
+        request_display_refresh();
+        break;
+    case kFormWhenOp:
+        s_form.when_op = value;
+        break;
+    case kFormIfDev:
+        s_form.if_dev = value;
+        s_form.if_param = 0;
+        s_form.if_op = 0;
+        s_form.if_value.clear();
+        form_refresh_if_fields();
+        request_display_refresh();
+        break;
+    case kFormIfParam:
+        s_form.if_param = value;
+        s_form.if_op = 0;
+        s_form.if_value.clear();
+        form_refresh_if_fields();
+        request_display_refresh();
+        break;
+    case kFormIfOp:
+        s_form.if_op = value;
+        break;
+    case kFormThenDev:
+        s_form.then_dev = value;
+        s_form.then_cmd = 0;
+        s_form.then_value.clear();
+        form_refresh_then_fields();
+        request_display_refresh();
+        break;
+    case kFormCmd:
+        s_form.then_cmd = value;
+        s_form.then_value.clear();
+        form_refresh_then_fields();
+        request_display_refresh();
+        break;
     case kFormWhenType: {
         s_form.when_type = value;
         const bool timed = (value != 0);
         form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_DEV, timed);
         form_hidden(LCD_VIEW_PATTERN_FORM_WHEN_TIME, !timed);
+        form_refresh_when_fields();
         form_label(LCD_VIEW_PATTERN_FORM_HINT,
                    timed ? lcd_tr(LCD_STR_FORM_WHEN_TIME_TIP)
                          : (s_form.target == FormTarget::Scene
@@ -5607,7 +6241,8 @@ static void form_pick(int field, int64_t index)
         request_display_refresh();
         break;
     }
-    default: break;
+    default:
+        break;
     }
 }
 
@@ -5639,54 +6274,52 @@ static void wire_form()
     struct PickSpec { const char *pattern; int field; };
     static const PickSpec kPicks[] = {
         {LCD_ACTION_PATTERN_FORM_WHEN_PICK, kFormWhen},
+        {LCD_ACTION_PATTERN_FORM_WHEN_PARAM_PICK, kFormWhenParam},
+        {LCD_ACTION_PATTERN_FORM_WHEN_OP_PICK, kFormWhenOp},
         {LCD_ACTION_PATTERN_FORM_IF_PICK, kFormIfDev},
-        {LCD_ACTION_PATTERN_FORM_COND_PICK, kFormCond},
+        {LCD_ACTION_PATTERN_FORM_IF_PARAM_PICK, kFormIfParam},
+        {LCD_ACTION_PATTERN_FORM_IF_OP_PICK, kFormIfOp},
         {LCD_ACTION_PATTERN_FORM_THEN_PICK, kFormThenDev},
         {LCD_ACTION_PATTERN_FORM_CMD_PICK, kFormCmd},
         {LCD_ACTION_PATTERN_FORM_WHEN_TYPE_PICK, kFormWhenType},
     };
-    for (size_t i = 0; i < LCD_ENUM_FORM_SCREENS_N; i++) {
-        const char *screen = kFormScreens[i];
+    auto wire_form_text = [](const char *action_fmt, const char *screen,
+                             std::string FormState::*member) {
         char action[64];
-        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_FORM_NAME_CHANGED, screen);
+        snprintf(action, sizeof(action), action_fmt, screen);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
             s_lcd.document_id, action,
-            [](const gui::Event &ev) {
+            [member](const gui::Event &ev) {
                 const auto text = ev.get_string("text");
                 if (!text || !s_lcd.scheduler) {
                     return;
                 }
                 const std::string value(*text);
-                s_lcd.scheduler->post([value]() {
-                    with_lvgl_lock([value]() {
+                s_lcd.scheduler->post([member, value]() {
+                    with_lvgl_lock([member, value]() {
                         if (s_form.target != FormTarget::None) {
-                            s_form.name = value;
+                            s_form.*member = value;
                         }
                     });
                 });
             }));
+    };
+    for (size_t i = 0; i < LCD_ENUM_FORM_SCREENS_N; i++) {
+        const char *screen = kFormScreens[i];
+        char action[64];
+        wire_form_text(LCD_ACTION_PATTERN_FORM_NAME_CHANGED, screen, &FormState::name);
         for (const auto &pick : kPicks) {
             snprintf(action, sizeof(action), pick.pattern, screen);
             wire_form_value(action, pick.field);
         }
-        snprintf(action, sizeof(action),
-                 LCD_ACTION_PATTERN_FORM_WHEN_TIME_CHANGED, screen);
-        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
-            s_lcd.document_id, action,
-            [](const gui::Event &ev) {
-                const auto text = ev.get_string("text");
-                if (!text || !s_lcd.scheduler) {
-                    return;
-                }
-                const std::string value(*text);
-                s_lcd.scheduler->post([value]() {
-                    with_lvgl_lock([value]() {
-                        if (s_form.target != FormTarget::None) {
-                            s_form.when_time = value;
-                        }
-                    });
-                });
-            }));
+        wire_form_text(LCD_ACTION_PATTERN_FORM_WHEN_TIME_CHANGED, screen,
+                       &FormState::when_time);
+        wire_form_text(LCD_ACTION_PATTERN_FORM_WHEN_VAL_CHANGED, screen,
+                       &FormState::when_value);
+        wire_form_text(LCD_ACTION_PATTERN_FORM_IF_VAL_CHANGED, screen,
+                       &FormState::if_value);
+        wire_form_text(LCD_ACTION_PATTERN_FORM_THEN_VAL_CHANGED, screen,
+                       &FormState::then_value);
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_FORM_ENABLED, screen);
         wire_action(action, handle_form_enabled);
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_FORM_CANCEL, screen);
@@ -6324,6 +6957,9 @@ void handle_scene_delete(int slot)
 
 void handle_scene_tap(int slot)
 {
+    char scene_id[64] = {};
+    /* Config JSON is not LVGL state; still copy the id before invoke so a
+     * concurrent reload cannot free the string under us mid-call. */
     cJSON *scenes_root = minihub_config_get_scenes();
     cJSON *arr = scenes_root ? cJSON_GetObjectItem(scenes_root, "scenes") : nullptr;
     cJSON *scene = cJSON_IsArray(arr) ? cJSON_GetArrayItem(arr, slot) : nullptr;
@@ -6331,11 +6967,12 @@ void handle_scene_tap(int slot)
         return;
     }
     const cJSON *id = cJSON_GetObjectItem(scene, "id");
-    if (!cJSON_IsString(id) || id->valuestring[0] == '\0') {
+    if (!cJSON_IsString(id) || !id->valuestring || id->valuestring[0] == '\0') {
         return;
     }
-    const esp_err_t err = minihub_scenes_invoke(id->valuestring);
-    ESP_LOGI(TAG, "scene %s invoke: %s", id->valuestring, esp_err_to_name(err));
+    strncpy(scene_id, id->valuestring, sizeof(scene_id) - 1);
+    const esp_err_t err = minihub_scenes_invoke(scene_id);
+    ESP_LOGI(TAG, "scene %s invoke: %s", scene_id, esp_err_to_name(err));
 }
 
 const char *store_op_name(StoreOp op)
@@ -7507,9 +8144,8 @@ void wire_scene_tap()
             if (slot < 0 || slot >= LCD_COUNT_SCENE_SLOTS) {
                 return;
             }
-            s_lcd.scheduler->post([slot]() {
-                with_lvgl_lock([slot]() { handle_scene_tap(slot); });
-            });
+            /* Scene invoke may fan out device commands — do not hold LVGL. */
+            s_lcd.scheduler->post([slot]() { handle_scene_tap(slot); });
         }));
 }
 
@@ -7741,9 +8377,8 @@ void wire_device_power()
             if (slot < 0) {
                 return;
             }
-            s_lcd.scheduler->post([slot]() {
-                with_lvgl_lock([slot]() { handle_device_power(slot); });
-            });
+            /* handle_device_power takes the LVGL lock only around UI reads/refresh. */
+            s_lcd.scheduler->post([slot]() { handle_device_power(slot); });
         }));
 }
 
@@ -7762,9 +8397,7 @@ void wire_device_detail()
             if (slot < 0) {
                 return;
             }
-            s_lcd.scheduler->post([slot]() {
-                with_lvgl_lock([slot]() { handle_device_param_toggle(slot); });
-            });
+            s_lcd.scheduler->post([slot]() { handle_device_param_toggle(slot); });
         }));
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
         s_lcd.document_id, LCD_ACTION_DEVICE_PARAM_SLIDER,
@@ -7778,9 +8411,7 @@ void wire_device_detail()
                 return;
             }
             const int v = static_cast<int>(*value);
-            s_lcd.scheduler->post([slot, v]() {
-                with_lvgl_lock([slot, v]() { handle_device_param_slider(slot, v); });
-            });
+            s_lcd.scheduler->post([slot, v]() { handle_device_param_slider(slot, v); });
         }));
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
         s_lcd.document_id, LCD_ACTION_DEVICE_PARAM_DROPDOWN,
@@ -7795,9 +8426,7 @@ void wire_device_detail()
             }
             const int selected = static_cast<int>(*index);
             s_lcd.scheduler->post([slot, selected]() {
-                with_lvgl_lock([slot, selected]() {
-                    handle_device_param_dropdown(slot, selected);
-                });
+                handle_device_param_dropdown(slot, selected);
             });
         }));
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -7807,9 +8436,7 @@ void wire_device_detail()
             if (slot < 0) {
                 return;
             }
-            s_lcd.scheduler->post([slot]() {
-                with_lvgl_lock([slot]() { handle_device_param_button(slot); });
-            });
+            s_lcd.scheduler->post([slot]() { handle_device_param_button(slot); });
         }));
 }
 

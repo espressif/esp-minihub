@@ -138,6 +138,14 @@
       "zh": "正在同步设备…",
       "en": "Syncing devices…"
     },
+    "auth_synced_fmt": {
+      "zh": "已同步 %d 台",
+      "en": "Synced %d devices"
+    },
+    "auth_sync_failed": {
+      "zh": "同步失败",
+      "en": "Sync failed"
+    },
     "auth_no_homes": {
       "zh": "没有可同步的家庭",
       "en": "No homes to sync"
@@ -1132,6 +1140,60 @@
     "form_cmd_off": {
       "zh": "关闭",
       "en": "Turn off"
+    },
+    "form_cmd_toggle": {
+      "zh": "切换",
+      "en": "Toggle"
+    },
+    "form_cmd_open": {
+      "zh": "打开",
+      "en": "Open"
+    },
+    "form_cmd_close": {
+      "zh": "关闭",
+      "en": "Close"
+    },
+    "form_cmd_stop": {
+      "zh": "停止",
+      "en": "Stop"
+    },
+    "form_val_on": {
+      "zh": "开",
+      "en": "on"
+    },
+    "form_val_off": {
+      "zh": "关",
+      "en": "off"
+    },
+    "form_pick_param": {
+      "zh": "选择参数",
+      "en": "Pick parameter"
+    },
+    "form_pick_cmd": {
+      "zh": "选择动作",
+      "en": "Pick command"
+    },
+    "form_no_params": {
+      "zh": "无可用参数",
+      "en": "No parameters"
+    },
+    "form_no_cmds": {
+      "zh": "无可用动作",
+      "en": "No commands"
+    },
+    "form_op_eq": { "zh": "等于", "en": "=" },
+    "form_op_ne": { "zh": "不等于", "en": "≠" },
+    "form_op_lt": { "zh": "小于", "en": "<" },
+    "form_op_le": { "zh": "小于等于", "en": "≤" },
+    "form_op_gt": { "zh": "大于", "en": ">" },
+    "form_op_ge": { "zh": "大于等于", "en": "≥" },
+    "form_err_param": {
+      "zh": "请选择触发参数与比较值",
+      "en": "Pick a parameter and value"
+    },
+    "form_err_cmd": {
+      "zh": "请选择 THEN 动作",
+      "en": "Pick a THEN command"
     },
     "form_save": {
       "zh": "保存",

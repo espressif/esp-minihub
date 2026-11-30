@@ -384,8 +384,44 @@
         "form_screens"
       ]
     },
+    "FORM_WHEN_PARAM": {
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_param",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_WHEN_OP": {
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_op",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_WHEN_VAL": {
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_val",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_IF_DEV": {
       "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_dev",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_PARAM": {
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_OP": {
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_op",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_VAL": {
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_val",
       "args": [
         "form_screens"
       ]
@@ -404,6 +440,12 @@
     },
     "FORM_THEN_CMD": {
       "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_VAL": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_val",
       "args": [
         "form_screens"
       ]
@@ -508,7 +550,6 @@
     "MATTER_ADD": "matter_add",
     "ZIGBEE_JOIN_TOGGLE": "zigbee_join_toggle",
     "BLE_MESH_JOIN_TOGGLE": "ble_mesh_join_toggle",
-
     "WIFI_SSID_CHANGED": "wifi_ssid_changed",
     "WIFI_PASS_CHANGED": "wifi_pass_changed",
     "WIFI_PASS_SHOW_TOGGLE": "wifi_pass_show_toggle",
@@ -608,6 +649,42 @@
         "form_screens"
       ]
     },
+    "FORM_WHEN_PARAM_PICK": {
+      "format": "form_%s_when_param_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_WHEN_OP_PICK": {
+      "format": "form_%s_when_op_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_WHEN_VAL_CHANGED": {
+      "format": "form_%s_when_val_changed",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_PARAM_PICK": {
+      "format": "form_%s_if_param_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_OP_PICK": {
+      "format": "form_%s_if_op_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_VAL_CHANGED": {
+      "format": "form_%s_if_val_changed",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_THEN_PICK": {
       "format": "form_%s_then_pick",
       "args": [
@@ -616,6 +693,12 @@
     },
     "FORM_CMD_PICK": {
       "format": "form_%s_cmd_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_VAL_CHANGED": {
+      "format": "form_%s_then_val_changed",
       "args": [
         "form_screens"
       ]
@@ -692,6 +775,13 @@
     "form.index",
     "form.name",
     "form.when_time",
+    "form.when_params",
+    "form.if_params",
+    "form.ops",
+    "form.then_cmds",
+    "form.when_val",
+    "form.if_val",
+    "form.then_val",
     "lang.options",
     "lang.selected",
     "net.dns",
@@ -756,7 +846,6 @@
       ],
       "action": "device_param_toggle"
     },
-
     "RULE_ROW": {
       "template_id": "rule_row",
       "parent": "/rules/rules_main/rules_list",

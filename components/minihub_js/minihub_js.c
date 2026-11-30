@@ -1186,55 +1186,25 @@ static void js_http_host_from_url(const char *url, char *host, size_t host_len)
     host[i] = '\0';
 }
 
-static void js_http_log_dns_one(const char *label, const char *hostname)
-{
-    if (!hostname || !hostname[0]) {
-        return;
-    }
-    struct addrinfo hints = {0};
-    struct addrinfo *res = NULL;
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    const int64_t t0 = esp_timer_get_time();
-    const int gai = getaddrinfo(hostname, "443", &hints, &res);
-    const int64_t dt_ms = (esp_timer_get_time() - t0) / 1000;
-    if (gai != 0 || !res) {
-        ESP_LOGW(TAG, "http dns [%s] %s FAIL gai=%d errno=%d after %lld ms", label, hostname, gai,
-                 errno, (long long)dt_ms);
-        return;
-    }
-    char addr_str[64] = {0};
-    inet_ntop(AF_INET, &((struct sockaddr_in *)res->ai_addr)->sin_addr, addr_str, sizeof(addr_str));
-    ESP_LOGW(TAG, "http dns [%s] %s -> %s (%lld ms)", label, hostname, addr_str, (long long)dt_ms);
-    freeaddrinfo(res);
-}
-
 /**
  * @brief Log why esp_http_client_perform failed (DNS vs connect vs TLS).
  *
  * Call before cleanup/throw. Distinguishes: DNS miss, TCP unreachable, or TLS
  * stack last-error — Spec org stalls were opaque ESP_ERR_HTTP_CONNECT only.
+ * Intentionally no post-fail getaddrinfo probes (those can block for seconds
+ * when DNS is already dead).
  */
 static void js_http_log_transport_fail(const char *url, esp_err_t err, int64_t start_us)
 {
     char host[128];
     js_http_host_from_url(url, host, sizeof(host));
     const int64_t dt_ms = (esp_timer_get_time() - start_us) / 1000;
-    /* tls_code lives on esp_tls error_handle (not global); watch for a prior
-     * `esp-tls` / `esp-tls-mbedtls` line in the same failure. Here we log what
-     * we can without digging into http_client internals: err, errno, timing,
-     * heap, and a post-fail DNS probe. */
     ESP_LOGW(TAG,
              "http transport FAIL url=%s host=%s err=%s errno=%d elapsed=%lldms "
              "heap=%u spiram=%u",
              url ? url : "(null)", host[0] ? host : "(none)", esp_err_to_name(err), errno,
              (long long)dt_ms, (unsigned)heap_caps_get_free_size(MALLOC_CAP_DEFAULT),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    if (host[0]) {
-        js_http_log_dns_one("target", host);
-        /* Control: is resolver itself dead? */
-        js_http_log_dns_one("control", "dns.alidns.com");
-    }
 }
 
 static esp_err_t js_http_event_handler(esp_http_client_event_t *evt)

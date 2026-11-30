@@ -131,7 +131,7 @@ function dwCatalogIndex() {
 
 function dwLiveFromParamObj(name, ent, pointId) {
     const pr = (ent && typeof ent === 'object') ? ent : {};
-    return {
+    const out = {
         name: name,
         value: pr.value != null ? String(pr.value) : '',
         visible: !(pr.visible === false),
@@ -148,6 +148,12 @@ function dwLiveFromParamObj(name, ent, pointId) {
             ? String(pr.ui_element) : null,
         point_id: pointId
     };
+    /* Spec-driven enums (AC mode / fan) live on the instance — keep them so
+     * generic detail dropdowns are not empty when catalog options differ. */
+    if (Array.isArray(pr.options) && pr.options.length) {
+        out.options = pr.options;
+    }
+    return out;
 }
 
 function dwParamsBlobNonEmpty(paramsBlob) {
@@ -674,6 +680,46 @@ function dwFallbackCatalogParam(pname) {
     return { parameter: pname, label: pname, widget: '', style: '{}' };
 }
 
+/* Resolve a dropdown option label from instance options, then catalog
+ * parameters.csv options (zh/en via mhCatalogLang). Used by overview card
+ * summaries so enum text is not duplicated in web/i18n. */
+function dwParamOptionLabel(type, parameter, value, live) {
+    if (value == null || value === '') return '';
+    const want = String(value);
+    let opts = null;
+    if (live && Array.isArray(live.options) && live.options.length) {
+        opts = live.options;
+    } else {
+        const byType = dwCatalogIndex();
+        const cat = dwCatalogForType(byType, type);
+        let row = null;
+        if (cat && Array.isArray(cat.params)) {
+            row = cat.params.find(function (p) {
+                return p && p.parameter === parameter;
+            }) || null;
+        }
+        if (!row) row = dwFallbackCatalogParam(parameter);
+        const style = dwParseStyle(row && row.style);
+        if (Array.isArray(style.options) && style.options.length) {
+            opts = style.options;
+        }
+    }
+    if (!opts || !opts.length) return '';
+    const lang = (typeof window.mhCatalogLang === 'function')
+        ? window.mhCatalogLang() : 'zh';
+    for (let i = 0; i < opts.length; i++) {
+        const o = opts[i];
+        const ov = (o && typeof o === 'object') ? o.value : o;
+        if (String(ov) !== want) continue;
+        if (o && typeof o === 'object') {
+            const L = o.labels || {};
+            return L[lang] || L.zh || o.label || String(ov);
+        }
+        return String(o);
+    }
+    return '';
+}
+
 /* The Overview toggle and the map click are one control: the type's power.
  * The catalog says whether the type offers it and whether it is writable, so a
  * type added to model/devices.csv needs no JS edit. A type the catalog does not
@@ -930,6 +976,8 @@ function dwMergedStyle(p, live) {
     if (live.max != null) s.max = Number(live.max);
     if (live.step != null) s.step = Number(live.step);
     if (live.unit != null && live.unit !== '') s.unit = live.unit;
+    /* Instance options (e.g. AC mode/fan value-list from Spec) override catalog. */
+    if (Array.isArray(live.options) && live.options.length) s.options = live.options;
     return s;
 }
 
@@ -1203,4 +1251,223 @@ function dwTilePreview(input, vid, unit, isSpectrum) {
             dwRangePct(input.min, input.max, input.value) + '%');
     }
     dwRangePreview(vid, unit, input.value);
+}
+
+/* ---- Rule / scene action derivation (catalog + live props.params) --------
+ * Shared by rules.js / scenes.js so RULE_TYPE_CMDS is not the source of truth.
+ * Each action has a unique `key` for <select> values (cmd alone collides for
+ * many `set` params). Saved JSON uses canonical cmd + params. */
+
+const DW_COVER_TYPES = { cover: 1, curtain: 1, airer: 1 };
+
+function dwRuleNormWidget(catParam) {
+    let w = dwWidget(catParam || {});
+    return String(w || '').replace(/^ui\./, '').replace(/-/g, '_');
+}
+
+function dwRuleAccess(live, catParam) {
+    if (live && live.access != null && String(live.access) !== '') {
+        return String(live.access).toUpperCase();
+    }
+    const s = dwParseStyle(catParam && catParam.style);
+    if (s.access) return String(s.access).toUpperCase();
+    return 'RW';
+}
+
+function dwRuleIsWritable(live, catParam) {
+    const a = dwRuleAccess(live, catParam);
+    return a.indexOf('W') >= 0;
+}
+
+function dwRuleIsBoolish(live, catParam) {
+    const w = dwRuleNormWidget(catParam);
+    if (w === 'toggle') return true;
+    const s = dwParseStyle(catParam && catParam.style);
+    const t = String((live && live.type) || s.type || '').toLowerCase();
+    return t === 'bool' || t === 'boolean';
+}
+
+/**
+ * @param {string} type device type id
+ * @param {object} liveMap name -> { value, access?, visible?, ... }
+ * @param {object|null} catalogDevice { device, params: [...] } from /api/device_widgets
+ * @returns {Array<{key,cmd,param?,value?,label,labelKey?}>}
+ */
+function dwDeriveRuleActions(type, liveMap, catalogDevice) {
+    const live = liveMap && typeof liveMap === 'object' ? liveMap : {};
+    const catParams = (catalogDevice && Array.isArray(catalogDevice.params))
+        ? catalogDevice.params : [];
+    const byName = Object.create(null);
+    catParams.forEach(function (p) {
+        if (p && p.parameter) byName[p.parameter] = p;
+    });
+    const out = [];
+    const seen = Object.create(null);
+
+    function push(def) {
+        if (!def || !def.key || seen[def.key]) return;
+        seen[def.key] = true;
+        out.push(def);
+    }
+
+    const names = Object.keys(live);
+    catParams.forEach(function (p) {
+        if (p && p.parameter && names.indexOf(p.parameter) < 0) {
+            /* Instance-only filter: catalog names with no live entry stay out. */
+        }
+    });
+
+    let hasPower = false;
+    names.forEach(function (name) {
+        const lv = live[name];
+        if (!lv || lv.visible === false) return;
+        const cp = byName[name] || { parameter: name, label: name, style: '{}' };
+        if (!dwRuleIsWritable(lv, cp)) return;
+        const widget = dwRuleNormWidget(cp);
+        if (widget === 'button') {
+            push({
+                key: name,
+                cmd: name,
+                param: name,
+                label: dwLabel(cp) || name
+            });
+            return;
+        }
+        if (name === 'power' || name === DW_PRIMARY_PARAM) {
+            hasPower = true;
+            return; /* turn_on/off added below */
+        }
+        if (dwRuleIsBoolish(lv, cp)) {
+            push({
+                key: 'set:' + name,
+                cmd: 'set',
+                param: name,
+                value: true,
+                label: dwLabel(cp) || name
+            });
+            return;
+        }
+        if (name === 'playing' || name === 'muted') return;
+        push({
+            key: 'set:' + name,
+            cmd: 'set',
+            param: name,
+            value: true,
+            label: dwLabel(cp) || name
+        });
+    });
+
+    if (hasPower || (live.power && live.power.visible !== false &&
+            dwRuleIsWritable(live.power, byName.power || {}))) {
+        push({ key: 'turn_on', cmd: 'turn_on', labelKey: 'rules.opt_on' });
+        push({ key: 'turn_off', cmd: 'turn_off', labelKey: 'rules.opt_off' });
+        push({ key: 'toggle', cmd: 'toggle', labelKey: 'rules.opt_toggle' });
+    }
+
+    if (DW_COVER_TYPES[String(type || '')]) {
+        push({ key: 'open', cmd: 'open', labelKey: 'rules.opt_open' });
+        push({ key: 'close', cmd: 'close', labelKey: 'rules.opt_close' });
+        push({ key: 'stop', cmd: 'stop', labelKey: 'rules.opt_stop' });
+    }
+
+    return out;
+}
+
+/** Live params map from a point (props.params object or array). */
+function dwRuleLiveMapFromPoint(pt) {
+    const out = Object.create(null);
+    if (!pt) return out;
+    const blob = pt.props && pt.props.params;
+    if (!blob || typeof blob !== 'object') {
+        if (pt.value != null && String(pt.value) !== '') {
+            out.power = { value: String(pt.value), visible: true, access: 'RW' };
+        }
+        return out;
+    }
+    if (Array.isArray(blob)) {
+        blob.forEach(function (ent) {
+            if (!ent || !ent.name) return;
+            out[ent.name] = {
+                value: ent.value,
+                visible: ent.visible !== false,
+                access: ent.access,
+                min: ent.min,
+                max: ent.max,
+                step: ent.step,
+                unit: ent.unit,
+                type: ent.type,
+                options: ent.options
+            };
+        });
+    } else {
+        Object.keys(blob).forEach(function (name) {
+            const ent = blob[name] || {};
+            out[name] = {
+                value: ent.value,
+                visible: ent.visible !== false,
+                access: ent.access,
+                min: ent.min,
+                max: ent.max,
+                step: ent.step,
+                unit: ent.unit,
+                type: ent.type,
+                options: ent.options
+            };
+        });
+    }
+    return out;
+}
+
+function dwCatalogDeviceForType(type) {
+    if (!dwCatalog || !Array.isArray(dwCatalog.devices) || !type) return null;
+    for (let i = 0; i < dwCatalog.devices.length; i++) {
+        const d = dwCatalog.devices[i];
+        if (d && d.device === type) return d;
+    }
+    return null;
+}
+
+function dwRuleActionsForPoint(pointId, type, points) {
+    const list = points || [];
+    const pt = list.find(function (p) { return p && p.point_id === pointId; }) || null;
+    const t = type || (pt && pt.type) || '';
+    let live = dwRuleLiveMapFromPoint(pt);
+    /* Prefer the same instance map Devices uses (access / options / visibility). */
+    if (typeof dwBuildInstances === 'function' && list.length && pointId) {
+        const insts = dwBuildInstances(list);
+        const inst = insts.find(function (i) {
+            return i && (i.point_id === pointId || i.key === pointId);
+        });
+        if (inst && inst.params && Object.keys(inst.params).length) {
+            live = inst.params;
+        }
+    }
+    return dwDeriveRuleActions(t, live, dwCatalogDeviceForType(t));
+}
+
+/** Resolve which derived action matches a saved command row. */
+function dwRuleActionMatch(defs, act) {
+    const row = act || {};
+    const cmd = String(row.cmd || '');
+    const params = row.params || {};
+    const param = params.parameter || params.param ||
+        (defs || []).reduce(function (hit, d) {
+            if (hit) return hit;
+            if (d && d.param && params[d.param] != null) return d.param;
+            return '';
+        }, '');
+    const list = defs || [];
+    for (let i = 0; i < list.length; i++) {
+        const d = list[i];
+        if (!d) continue;
+        if (d.cmd === cmd && (!d.param || d.param === param ||
+                (params[d.param] != null))) {
+            return d;
+        }
+        if (d.cmd === cmd && !d.value) return d;
+    }
+    for (let j = 0; j < list.length; j++) {
+        if (list[j] && list[j].cmd === cmd && !list[j].param) return list[j];
+    }
+    return null;
 }

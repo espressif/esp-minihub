@@ -35,3 +35,17 @@ play_next,下一曲,Next track,Bool,Write,,,,,ui.button,,Next track,TRUE,,,
 mute,静音,Mute,Bool,Write,,,,,ui.button,,Mute,TRUE,,,
 unmute,解除静音,Unmute,Bool,Write,,,,,ui.button,,Unmute,TRUE,,,
 wifi_signal,WiFi 信号,WiFi signal,Int,Read,-120,0,1,dBm,ui.text,,WiFi RSSI (read-only),TRUE,,,
+mode,模式,Mode,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""cool"",""labels"":{""zh"":""制冷"",""en"":""Cool""}},{""value"":""dry"",""labels"":{""zh"":""除湿"",""en"":""Dry""}},{""value"":""heat"",""labels"":{""zh"":""制热"",""en"":""Heat""}},{""value"":""fan"",""labels"":{""zh"":""送风"",""en"":""Fan""}}]",Air conditioner / climate mode,TRUE,,,power
+target_temp,设定温度,Target temperature,Float,Read/Write,16,32,0.5,°C,ui.slider,,Air conditioner setpoint,TRUE,,,power
+fan_level,风速,Fan level,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""low"",""labels"":{""zh"":""低"",""en"":""Low""}},{""value"":""medium"",""labels"":{""zh"":""中"",""en"":""Medium""}},{""value"":""high"",""labels"":{""zh"":""高"",""en"":""High""}}]",Fan speed level,TRUE,,,power
+horizontal_swing,左右摆风,Horizontal swing,Bool,Read/Write,,,,,ui.toggle,,Horizontal louvre swing,TRUE,,,power
+vertical_swing,上下摆风,Vertical swing,Bool,Read/Write,,,,,ui.toggle,,Vertical louvre swing,TRUE,,,power
+eco,节能,ECO,Bool,Read/Write,,,,,ui.toggle,,ECO energy-saving mode,TRUE,,,power
+sleep_mode,睡眠,Sleep mode,Bool,Read/Write,,,,,ui.toggle,,Sleep mode,TRUE,,,power
+heater,辅热,Heater,Bool,Read/Write,,,,,ui.toggle,,Auxiliary heater,TRUE,,,power
+dryer,干燥,Dryer,Bool,Read/Write,,,,,ui.toggle,,Dryer / mold-prevention,TRUE,,,power
+anion,负离子,Anion,Bool,Read/Write,,,,,ui.toggle,,Anion / ionizer,TRUE,,,power
+soft_wind,柔风,Soft wind,Bool,Read/Write,,,,,ui.toggle,,Soft wind,TRUE,,,power
+uv,UV杀菌,UV,Bool,Read/Write,,,,,ui.toggle,,UV sterilization,TRUE,,,power
+un_straight_blowing,防直吹,Anti-direct blow,Bool,Read/Write,,,,,ui.toggle,,Avoid blowing directly at people,TRUE,,,power
+target_humidity,设定湿度,Target humidity,Int,Read/Write,0,100,1,%,ui.slider,,Humidity setpoint,TRUE,,,power
