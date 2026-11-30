@@ -932,6 +932,10 @@
       "zh": "播放",
       "en": "Playback"
     },
+    "detail_media_controls": {
+      "zh": "媒体",
+      "en": "Media"
+    },
     "detail_btn_play": {
       "zh": "播放",
       "en": "Play"

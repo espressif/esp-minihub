@@ -233,6 +233,7 @@
       "detail_info_sw": "软件版本",
       "detail_info_hw": "硬件版本",
       "detail_playing_state": "播放",
+      "detail_media_controls": "媒体",
       "detail_btn_play": "播放",
       "detail_btn_pause": "暂停",
       "detail_btn_mute": "静音",

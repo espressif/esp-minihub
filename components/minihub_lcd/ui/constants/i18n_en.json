@@ -233,6 +233,7 @@
       "detail_info_sw": "Software",
       "detail_info_hw": "Hardware",
       "detail_playing_state": "Playback",
+      "detail_media_controls": "Media",
       "detail_btn_play": "Play",
       "detail_btn_pause": "Pause",
       "detail_btn_mute": "Mute",

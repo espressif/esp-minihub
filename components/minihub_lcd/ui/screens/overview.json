@@ -1417,7 +1417,143 @@
                 "height": "wrap",
                 "flexGrow": 1
               },
-              "children": []
+              "children": [
+                {
+                  "type": "container",
+                  "id": "media_bar",
+                  "commonProps": {"hidden": true},
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "12dp"
+                  },
+                  "placement": {"width": "700dp", "height": "wrap"},
+                  "style": {
+                    "bgColor": "#1a2238",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "padding": "12dp",
+                    "radius": "12dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "media_bar_lbl",
+                      "labelProps": {"text": "${constant.strings.detail_media_controls}"},
+                      "placement": {"width": "140dp", "height": "wrap"},
+                      "style": {"textColor": "#94a3b8", "fontSize": "15sp"}
+                    },
+                    {
+                      "type": "container",
+                      "id": "media_btns",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "end",
+                        "crossAlign": "center",
+                        "gap": "10dp"
+                      },
+                      "placement": {"width": "wrap", "flexGrow": 1, "height": "wrap"},
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "btn_mute",
+                          "events": [{"type": "clicked", "action": "device_media_mute"}],
+                          "placement": {"width": "56dp", "height": "40dp"},
+                          "commonProps": {"hidden": true},
+                          "style": {
+                            "bgColor": "#1e293b",
+                            "borderWidth": "1dp",
+                            "borderColor": "#475569",
+                            "radius": "20dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_mute_lbl",
+                              "labelProps": {"text": ""},
+                              "bindings": {"labelProps.text": "detail.media_mute"},
+                              "placement": {"mode": "relative", "align": "center"},
+                              "style": {"textColor": "#eef2ff", "fontSize": "16sp"}
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_prev",
+                          "events": [{"type": "clicked", "action": "device_media_prev"}],
+                          "placement": {"width": "56dp", "height": "40dp"},
+                          "commonProps": {"hidden": true},
+                          "style": {
+                            "bgColor": "#1e293b",
+                            "borderWidth": "1dp",
+                            "borderColor": "#475569",
+                            "radius": "20dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_prev_lbl",
+                              "labelProps": {"text": ""},
+                              "bindings": {"labelProps.text": "detail.media_prev"},
+                              "placement": {"mode": "relative", "align": "center"},
+                              "style": {"textColor": "#eef2ff", "fontSize": "16sp"}
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_play",
+                          "events": [{"type": "clicked", "action": "device_media_play"}],
+                          "placement": {"width": "56dp", "height": "40dp"},
+                          "commonProps": {"hidden": true},
+                          "style": {
+                            "bgColor": "#1e293b",
+                            "borderWidth": "1dp",
+                            "borderColor": "#475569",
+                            "radius": "20dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_play_lbl",
+                              "labelProps": {"text": ""},
+                              "bindings": {"labelProps.text": "detail.media_play"},
+                              "placement": {"mode": "relative", "align": "center"},
+                              "style": {"textColor": "#eef2ff", "fontSize": "16sp"}
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_next",
+                          "events": [{"type": "clicked", "action": "device_media_next"}],
+                          "placement": {"width": "56dp", "height": "40dp"},
+                          "commonProps": {"hidden": true},
+                          "style": {
+                            "bgColor": "#1e293b",
+                            "borderWidth": "1dp",
+                            "borderColor": "#475569",
+                            "radius": "20dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_next_lbl",
+                              "labelProps": {"text": ""},
+                              "bindings": {"labelProps.text": "detail.media_next"},
+                              "placement": {"mode": "relative", "align": "center"},
+                              "style": {"textColor": "#eef2ff", "fontSize": "16sp"}
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
             {
               "type": "container",

@@ -3622,6 +3622,152 @@ static void apply_slider_tone(const char *row_path, const char *param_name)
     });
 }
 
+static const lv_font_t *media_symbol_font()
+{
+#if CONFIG_LV_FONT_MONTSERRAT_16
+    return &lv_font_montserrat_16;
+#elif CONFIG_LV_FONT_MONTSERRAT_14
+    return &lv_font_montserrat_14;
+#else
+    return LV_FONT_DEFAULT;
+#endif
+}
+
+/* Web uses compact icon pills for speaker media; LCD FreeType CJK has no
+ * emoji, so FontAwesome LV_SYMBOL_* + Montserrat matches that look. */
+static void apply_button_chrome_at(const char *btn_path, const char *lbl_path, bool media,
+                                   bool is_on)
+{
+    if (!s_lcd.runtime || !btn_path) {
+        return;
+    }
+    const int32_t width = media ? 56 : 148;
+    const int32_t height = media ? 40 : 36;
+    const int32_t radius = media ? 20 : 18;
+    const uint32_t bg = media ? (is_on ? 0x3b82f6u : 0x1e293bu) : 0x1d4ed8u;
+    const uint32_t border = media ? (is_on ? 0x60a5fau : 0x475569u) : 0x243049u;
+
+    auto btn_view = s_lcd.runtime->find_view(s_lcd.document_id, btn_path);
+    if (btn_view.valid()) {
+        (void)s_lcd.runtime->with_native_object(
+            btn_view, [width, height, radius, bg, border](void *native) {
+                auto *obj = static_cast<lv_obj_t *>(native);
+                if (!obj || !lv_obj_is_valid(obj)) {
+                    return;
+                }
+                lv_obj_set_size(obj, width, height);
+                lv_obj_set_style_radius(obj, radius, LV_PART_MAIN);
+                lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
+                lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+                lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
+                lv_obj_set_style_border_color(obj, lv_color_hex(border), LV_PART_MAIN);
+            });
+    }
+
+    if (!lbl_path) {
+        return;
+    }
+    auto lbl_view = s_lcd.runtime->find_view(s_lcd.document_id, lbl_path);
+    if (lbl_view.valid()) {
+        const lv_font_t *font = media ? media_symbol_font() : nullptr;
+        (void)s_lcd.runtime->with_native_object(lbl_view, [font, media](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (!obj || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            if (media && font) {
+                lv_obj_set_style_text_font(obj, font, LV_PART_MAIN);
+            }
+            lv_obj_set_style_text_color(obj, lv_color_hex(0xeef2ff), LV_PART_MAIN);
+        });
+    }
+}
+
+static void apply_detail_button_chrome(const char *row_path, bool media, bool is_on)
+{
+    if (!row_path) {
+        return;
+    }
+    char btn_path[192];
+    char lbl_path[192];
+    snprintf(btn_path, sizeof(btn_path), "%s/btn", row_path);
+    snprintf(lbl_path, sizeof(lbl_path), "%s/btn/btn_lbl", row_path);
+    apply_button_chrome_at(btn_path, lbl_path, media, is_on);
+}
+
+struct DetailMediaBar {
+    bool mute = false;
+    bool play = false;
+    bool prev = false;
+    bool next = false;
+};
+
+static DetailMediaBar s_detail_media;
+static bool value_is_on(const std::string &v);
+
+static void hide_detail_media_bar()
+{
+    s_detail_media = {};
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_BAR, true);
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_MUTE, true);
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_PREV, true);
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_PLAY, true);
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_NEXT, true);
+}
+
+static void bind_media_bar_button(const char *btn_path, const char *lbl_path,
+                                  const char *bind_key, const char *symbol, bool is_on,
+                                  bool visible)
+{
+    set_view_hidden(btn_path, !visible);
+    if (!visible || !s_lcd.runtime) {
+        return;
+    }
+    if (lbl_path && bind_key && symbol) {
+        s_lcd.runtime->set_binding_value(s_lcd.document_id, lbl_path, bind_key, symbol);
+    }
+    apply_button_chrome_at(btn_path, lbl_path, true, is_on);
+}
+
+/* Collapse mute/play/prev/next into one icon strip (Web-style pills, LCD-friendly). */
+static bool refresh_detail_media_bar(const minihub_point_t &pt, DetailMediaBar present)
+{
+    s_detail_media = present;
+    const bool any = present.mute || present.play || present.prev || present.next;
+    if (!any) {
+        hide_detail_media_bar();
+        return false;
+    }
+
+    const char *playing = point_param_value(pt, "playing");
+    const char *muted = point_param_value(pt, "muted");
+    const bool is_playing = playing && value_is_on(playing);
+    const bool is_muted = muted && value_is_on(muted);
+
+    char mute_lbl[192];
+    char prev_lbl[192];
+    char play_lbl[192];
+    char next_lbl[192];
+    snprintf(mute_lbl, sizeof(mute_lbl), "%s/btn_mute_lbl", LCD_VIEW_DEVICE_DETAIL_MEDIA_MUTE);
+    snprintf(prev_lbl, sizeof(prev_lbl), "%s/btn_prev_lbl", LCD_VIEW_DEVICE_DETAIL_MEDIA_PREV);
+    snprintf(play_lbl, sizeof(play_lbl), "%s/btn_play_lbl", LCD_VIEW_DEVICE_DETAIL_MEDIA_PLAY);
+    snprintf(next_lbl, sizeof(next_lbl), "%s/btn_next_lbl", LCD_VIEW_DEVICE_DETAIL_MEDIA_NEXT);
+
+    bind_media_bar_button(LCD_VIEW_DEVICE_DETAIL_MEDIA_MUTE, mute_lbl, "detail.media_mute",
+                          is_muted ? LV_SYMBOL_MUTE : LV_SYMBOL_VOLUME_MAX, is_muted,
+                          present.mute);
+    bind_media_bar_button(LCD_VIEW_DEVICE_DETAIL_MEDIA_PREV, prev_lbl, "detail.media_prev",
+                          LV_SYMBOL_PREV, false, present.prev);
+    bind_media_bar_button(LCD_VIEW_DEVICE_DETAIL_MEDIA_PLAY, play_lbl, "detail.media_play",
+                          is_playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY, is_playing,
+                          present.play);
+    bind_media_bar_button(LCD_VIEW_DEVICE_DETAIL_MEDIA_NEXT, next_lbl, "detail.media_next",
+                          LV_SYMBOL_NEXT, false, present.next);
+
+    set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MEDIA_BAR, false);
+    return true;
+}
+
 static bool is_media_button_param(const char *name)
 {
     return name && (strcmp(name, "mute") == 0 || strcmp(name, "unmute") == 0 ||
@@ -3808,6 +3954,7 @@ static void device_detail_close()
     s_detail_param_count = 0;
     s_detail_show_info = false;
     hide_detail_param_rows_from(0);
+    hide_detail_media_bar();
     set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MODAL, true);
     request_display_refresh();
 }
@@ -3944,6 +4091,34 @@ static void refresh_device_detail()
                          return media_param_rank(a.name.c_str()) <
                                 media_param_rank(b.name.c_str());
                      });
+
+    /* Pull speaker media commands into one icon strip; leave other params as rows. */
+    DetailMediaBar media_present{};
+    {
+        std::vector<PendingParam> rest;
+        rest.reserve(pending.size());
+        for (auto &pp : pending) {
+            if (pp.name == "mute" || pp.name == "unmute") {
+                media_present.mute = true;
+                continue;
+            }
+            if (pp.name == "play_pause" || pp.name == "play_resume") {
+                media_present.play = true;
+                continue;
+            }
+            if (pp.name == "play_prev") {
+                media_present.prev = true;
+                continue;
+            }
+            if (pp.name == "play_next") {
+                media_present.next = true;
+                continue;
+            }
+            rest.push_back(std::move(pp));
+        }
+        pending.swap(rest);
+    }
+    const bool media_bar_on = refresh_detail_media_bar(*pt, media_present);
 
     const int shown = std::min(static_cast<int>(pending.size()), kDetailParamSlots);
     for (int i = 0; i < shown; i++) {
@@ -4151,24 +4326,29 @@ static void refresh_device_detail()
             set_view_hidden(child_path, false);
         } else if (strcmp(widget, "button") == 0) {
             slot.kind = DetailParamKind::Button;
-            /* Web uses emoji; LCD FreeType CJK (minihub_sc.otf) has none, so
-             * blank buttons. Use short i18n / catalog labels instead. */
+            /* Web media controls are icon pills (▶/⏸/🔈/🔇/⏮/⏭). FreeType CJK
+             * has no emoji; Montserrat + LV_SYMBOL_* is the LCD equivalent. */
             std::string btn = label;
+            bool media = is_media_button_param(pp.name.c_str());
+            bool media_on = false;
             if (pp.name == "play_pause" || pp.name == "play_resume") {
                 const char *playing = point_param_value(*pt, "playing");
-                btn = (playing && value_is_on(playing))
-                          ? lcd_tr(LCD_STR_DETAIL_BTN_PAUSE)
-                          : lcd_tr(LCD_STR_DETAIL_BTN_PLAY);
+                media_on = playing && value_is_on(playing);
+                btn = media_on ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY;
             } else if (pp.name == "mute" || pp.name == "unmute") {
                 const char *muted = point_param_value(*pt, "muted");
-                btn = (muted && value_is_on(muted))
-                          ? lcd_tr(LCD_STR_DETAIL_BTN_UNMUTE)
-                          : lcd_tr(LCD_STR_DETAIL_BTN_MUTE);
+                media_on = muted && value_is_on(muted);
+                btn = media_on ? LV_SYMBOL_MUTE : LV_SYMBOL_VOLUME_MAX;
+            } else if (pp.name == "play_prev") {
+                btn = LV_SYMBOL_PREV;
+            } else if (pp.name == "play_next") {
+                btn = LV_SYMBOL_NEXT;
             }
             /* btn_text binding lives on btn/btn_lbl, not the button node. */
             set_row_binding(path, "btn/btn_lbl", "param.btn_text", btn);
             snprintf(child_path, sizeof(child_path), "%s/btn", path);
             set_view_hidden(child_path, false);
+            apply_detail_button_chrome(path, media, media_on);
         } else {
             /* Pill button (overview power_sw style) — LVGL switch is invisible
              * on this dark theme without part styles. */
@@ -4191,7 +4371,7 @@ static void refresh_device_detail()
     }
     s_detail_param_count = shown;
     hide_detail_param_rows_from(shown);
-    device_detail_apply_panel_visibility(shown > 0);
+    device_detail_apply_panel_visibility(shown > 0 || media_bar_on);
     set_view_hidden(LCD_VIEW_DEVICE_DETAIL_MODAL, false);
     s_detail_binding = false;
     request_display_refresh();
@@ -4396,6 +4576,66 @@ static void handle_device_param_dropdown(int slot, int selected)
     }
 }
 
+static bool detail_fill_media_command(minihub_command_t &command, const char *which,
+                                      const minihub_point_t &pt)
+{
+    if (!which || !which[0]) {
+        return false;
+    }
+    strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
+    if (strcmp(which, "play") == 0 || strcmp(which, "play_pause") == 0 ||
+        strcmp(which, "play_resume") == 0) {
+        const char *playing = point_param_value(pt, "playing");
+        const bool is_playing = playing && value_is_on(playing);
+        strncpy(command.cmd, is_playing ? "play_pause" : "play_resume",
+                sizeof(command.cmd) - 1);
+        return true;
+    }
+    if (strcmp(which, "mute") == 0 || strcmp(which, "unmute") == 0) {
+        const char *muted = point_param_value(pt, "muted");
+        const bool is_muted = muted && value_is_on(muted);
+        strncpy(command.cmd, is_muted ? "unmute" : "mute", sizeof(command.cmd) - 1);
+        return true;
+    }
+    if (strcmp(which, "prev") == 0 || strcmp(which, "play_prev") == 0) {
+        strncpy(command.cmd, "play_prev", sizeof(command.cmd) - 1);
+        return true;
+    }
+    if (strcmp(which, "next") == 0 || strcmp(which, "play_next") == 0) {
+        strncpy(command.cmd, "play_next", sizeof(command.cmd) - 1);
+        return true;
+    }
+    return false;
+}
+
+static void handle_device_media_button(const char *which)
+{
+    minihub_command_t command{};
+    bool allow = false;
+    with_lvgl_lock([&]() {
+        if (!s_detail_point_id[0] || !which) {
+            return;
+        }
+        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
+        if (!pt || !pt->online) {
+            return;
+        }
+        allow = detail_fill_media_command(command, which, *pt);
+    });
+    if (!allow) {
+        return;
+    }
+    esp_err_t err = minihub_command_invoke(&command);
+    ESP_LOGI(TAG, "detail media %s %s: %s", command.point_id, command.cmd,
+             esp_err_to_name(err));
+    if (err == ESP_OK) {
+        with_lvgl_lock([]() {
+            refresh_overview();
+            refresh_device_detail();
+        });
+    }
+}
+
 static void handle_device_param_button(int slot)
 {
     minihub_command_t command{};
@@ -4412,20 +4652,12 @@ static void handle_device_param_button(int slot)
         if (!pt || !pt->online) {
             return;
         }
-        strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
-        /* Combined media buttons: pick the command from live state (Web parity). */
-        if (strcmp(ps.name, "play_pause") == 0 || strcmp(ps.name, "play_resume") == 0) {
-            const char *playing = point_param_value(*pt, "playing");
-            const bool is_playing = playing && value_is_on(playing);
-            strncpy(command.cmd, is_playing ? "play_pause" : "play_resume",
-                    sizeof(command.cmd) - 1);
-        } else if (strcmp(ps.name, "mute") == 0 || strcmp(ps.name, "unmute") == 0) {
-            const char *muted = point_param_value(*pt, "muted");
-            const bool is_muted = muted && value_is_on(muted);
-            strncpy(command.cmd, is_muted ? "unmute" : "mute", sizeof(command.cmd) - 1);
-        } else {
-            strncpy(command.cmd, ps.name, sizeof(command.cmd) - 1);
+        if (is_media_button_param(ps.name)) {
+            allow = detail_fill_media_command(command, ps.name, *pt);
+            return;
         }
+        strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
+        strncpy(command.cmd, ps.name, sizeof(command.cmd) - 1);
         allow = true;
     });
     if (!allow) {
@@ -8438,6 +8670,18 @@ void wire_device_detail()
             }
             s_lcd.scheduler->post([slot]() { handle_device_param_button(slot); });
         }));
+
+    auto wire_media = [](const char *action, const char *which) {
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [which](const gui::Event &) {
+                s_lcd.scheduler->post([which]() { handle_device_media_button(which); });
+            }));
+    };
+    wire_media(LCD_ACTION_DEVICE_MEDIA_MUTE, "mute");
+    wire_media(LCD_ACTION_DEVICE_MEDIA_PREV, "prev");
+    wire_media(LCD_ACTION_DEVICE_MEDIA_PLAY, "play");
+    wire_media(LCD_ACTION_DEVICE_MEDIA_NEXT, "next");
 }
 
 void wire_device_delete()
