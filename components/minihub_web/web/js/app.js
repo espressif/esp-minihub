@@ -139,6 +139,8 @@ function lbl(m, key, fb) {
 function adapterLabel(ad) {
     const m = modules.find(x => x.adapter === ad);
     if (m && modUi(m).filter_label) return modUi(m).filter_label;
+    const fromLabels = m ? lbl(m, 'filter_label', '') : '';
+    if (fromLabels) return fromLabels;
     if (m && m.name) return m.name;
     return mhAdapterLabel(ad);
 }
@@ -566,6 +568,9 @@ async function loadAdapters() {
         if (!r.ok) return false;
         enabledAdapters = await r.json();
         if (filter !== 'all' && !adapterEnabled(filter)) filter = 'all';
+        /* Chips use adapterLabel(), which reads module ui.filter_label.
+         * Paint after /api/modules or store plugins show as raw ids (miot_js). */
+        await loadModulesForAuth();
         renderToolbar();
         if (view === 'overview') renderOverview();
         if ((view === 'system' || view === 'config') && typeof sysFillNet === 'function') sysFillNet();
@@ -743,6 +748,9 @@ async function loadModulesForAuth() {
     try {
         const m = await fetch('/api/modules').catch(() => null);
         if (m && m.ok) modules = await m.json();
+        if (typeof renderToolbar === 'function' && Object.keys(enabledAdapters).length) {
+            renderToolbar();
+        }
     } catch (e) {}
 }
 function renderOverview() {

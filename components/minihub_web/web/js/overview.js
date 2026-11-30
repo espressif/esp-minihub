@@ -521,6 +521,24 @@ function propsHtml(p) {
 
 function climateSummary(p) {
     const pr = p.props || {};
+    const params = (pr.params && typeof pr.params === 'object') ? pr.params : null;
+    function pv(key) {
+        if (params && params[key] != null && params[key].value != null && params[key].value !== '') {
+            return params[key].value;
+        }
+        return pr[key];
+    }
+    function optLab(param, v) {
+        if (v == null || v === '') return '';
+        const live = params && params[param];
+        if (typeof dwParamOptionLabel === 'function') {
+            const lab = dwParamOptionLabel(p.type, param, v, live);
+            if (lab) return lab;
+        }
+        if (param === 'mode' && pr.mode_label) return String(pr.mode_label);
+        if (param === 'fan_level' && pr.fan_label) return String(pr.fan_label);
+        return String(v);
+    }
     /* When the value line already is "有人 20261014 13:11", do not repeat it. */
     if (pr.card_summary && !(p.value === 'detected' &&
             String(pr.card_summary).indexOf(t('ov.detected') + ' ') === 0)) {
@@ -528,10 +546,14 @@ function climateSummary(p) {
     }
     const bits = [];
     if (p.type === 'air-conditioner') {
-        if (pr.mode_label) bits.push(pr.mode_label);
-        if (pr.target_temp != null) bits.push(t('ov.set_temp', { v: pr.target_temp }));
-        if (pr.fan_label) bits.push(pr.fan_label);
-        if (pr.temperature != null) bits.push(t('ov.indoor_temp', { v: pr.temperature }));
+        const ml = optLab('mode', pv('mode'));
+        if (ml) bits.push(ml);
+        const tt = pv('target_temp');
+        if (tt != null && tt !== '') bits.push(t('ov.set_temp', { v: tt }));
+        const fl = optLab('fan_level', pv('fan_level'));
+        if (fl) bits.push(fl);
+        const amb = pv('temperature');
+        if (amb != null && amb !== '') bits.push(t('ov.indoor_temp', { v: amb }));
     } else if (p.type === 'fridge') {
         if (pr.cold_temp != null) bits.push(t('ov.fridge_cold_temp', { v: pr.cold_temp }));
         if (pr.freeze_temp != null) bits.push(t('ov.fridge_freeze_temp', { v: pr.freeze_temp }));
@@ -550,7 +572,18 @@ function isCoverType(type) {
 
 function coverSummary(p) {
     if (!isCoverType(p.type)) return '';
-    const pct = parseInt(p.value, 10);
+    const pr = (p && p.props) || {};
+    const params = (pr.params && typeof pr.params === 'object') ? pr.params : null;
+    let raw = p.value;
+    if (params && params.position && params.position.value != null && params.position.value !== '') {
+        raw = params.position.value;
+    } else if (params && params.target_position && params.target_position.value != null &&
+            params.target_position.value !== '') {
+        raw = params.target_position.value;
+    } else if (pr.position != null) {
+        raw = pr.position;
+    }
+    const pct = parseInt(raw, 10);
     const s = Number.isFinite(pct) ? t('ov.cover_open_pct', { v: pct }) : '';
     return s ? '<div class="card-summary">' + esc(s) + '</div>' : '';
 }
@@ -873,6 +906,7 @@ function cardHtml(p) {
         clickCls = ' device-click';
         clickFn = 'openDeviceDetail';
     } else if (p.type === 'air-conditioner') {
+        /* Legacy fallback only when the point has no props.params blob. */
         clickCls = ' ac-click';
         clickFn = 'openAcDetail';
     } else if (isCoverType(p.type)) {
@@ -899,7 +933,10 @@ function cardHtml(p) {
     const valShow = (function() {
         if (cPhase === 'waiting' || (commissioning && cPhase !== 'failed')) return matterCommissionLabel(p, cPhase) || t('ov.waiting_commission');
         if (cPhase === 'failed') return t('ov.commission_failed');
-        if (p.type === 'button') return (p.online ? t('ov.ready') : t('ov.offline'));
+        /* Offline: prefer 离线 over stale on/off / last value — meta already says
+         * protocol, but the big card value is what users read as "state". */
+        if (!p.online) return t('ov.offline');
+        if (p.type === 'button') return t('ov.ready');
         if (isCover && Number.isFinite(pct)) return pct + '%';
         if (p.value === 'detected') {
             const summary = p.props && p.props.card_summary;
@@ -913,7 +950,7 @@ function cardHtml(p) {
         if (noCtrl && (p.value === 'on' || p.value === 'off' || powerVal === 'on' || powerVal === 'off')) return on ? t('ov.breaker_on') : t('ov.breaker_off');
         if (p.value === 'on' || p.value === 'off' || powerVal === 'on' || powerVal === 'off') return on ? t('ov.on') : t('ov.off');
         if (hasParams && (powerVal != null || p.value === 'on' || p.value === 'off')) return on ? t('ov.on') : t('ov.off');
-        if (p.value === 'unknown' || p.value === 'idle') return p.online ? '—' : t('ov.offline');
+        if (p.value === 'unknown' || p.value === 'idle') return '—';
         return p.value;
     })();
     /* Catalog type avatar, or a plugin props.icon override; dim with power when known. */
@@ -933,7 +970,7 @@ function cardHtml(p) {
     if (cPhase === 'waiting') onlineLab = matterCommissionLabel(p, cPhase) + (proto ? (' · ' + esc(proto)) : '');
     else if (cPhase === 'failed') onlineLab = t('ov.commission_failed') + (proto ? (' · ' + esc(proto)) : '');
     else onlineLab = (p.online ? t('ov.online') : t('ov.offline')) + (proto ? (' · ' + esc(proto)) : '');
-    const valCls = cPhase === 'waiting' ? 'pending' : (cPhase === 'failed' ? 'off' : (on ? 'on' : 'off'));
+    const valCls = cPhase === 'waiting' ? 'pending' : (cPhase === 'failed' || !p.online ? 'off' : (on ? 'on' : 'off'));
     const cardClickCls = commissioning ? '' : clickCls;
     const renameBtn = '<button class="btn-sm" type="button" onclick="renameDevice(\'' + pidJs + '\',event)">' + t('ov.rename') + '</button>';
     return '<div class="dcard' + cardClickCls + ((p.online || commissioning) ? '' : ' offline') + (commissioning ? ' commissioning' : '') + '" data-pid="' + escAttr(p.point_id || '') + '"' + clickAttr + '><div class="card-top">' + iconHtml + '<div class="card-name">' + esc(short) + '</div><span class="badge ' + p.type + '">' + esc((typeof dwTypeDisplay === 'function') ? dwTypeDisplay(p) : mhTypeLabel(p.type)) + '</span></div>' + '<div class="card-meta"><span>' + onlineLab + '</span>' + (room ? '<span>' + esc(room) + '</span>' : '') + '</div>' + '<div class="card-val ' + valCls + '">' + esc(String(valShow)) + '</div>' + climateSummary(p) + coverSummary(p) + magnetSummary(p) + meterSummary(p) + propsHtml(p) + '<div class="card-actions">' + renameBtn + (showDeviceLogBtn(p) ? '<button class="btn-sm" type="button" onclick="openDeviceLog(\'' + p.point_id + '\',event)">' + esc(t('ov.log')) + '</button>' : '') + delBtn + ctrl + '</div></div>';
@@ -1305,7 +1342,15 @@ function openModuleSession(id) {
     openAuthLogin();
 }
 
+function notifyCloudLoginUi(open) {
+    if (!activeAuthModule) {
+        return;
+    }
+    moduleRpc(activeAuthModule, 'cloud_login_ui', { open: !!open }).catch(function () {});
+}
+
 function openAuthLogin() {
+    notifyCloudLoginUi(true);
     if (document.getElementById('auth-session-block').hidden) {
         document.getElementById('auth-login-hint').textContent = '';
     }
@@ -1324,6 +1369,7 @@ function closeAuthLogin() {
     if (activeAuthModule) {
         saveAuthDraft(activeAuthModule, document.getElementById('auth-session-block').hidden ? 'login' : 'session');
     }
+    notifyCloudLoginUi(false);
     document.getElementById('auth-login-modal').hidden = true;
 }
 
@@ -2618,25 +2664,35 @@ function closeCoverDetail() {
     coverDetailId = null;
 }
 
+function acPropVal(p, key) {
+    const pr = (p && p.props) || {};
+    const params = pr.params;
+    if (params && params[key] != null && params[key].value != null && params[key].value !== '') {
+        return params[key].value;
+    }
+    return pr[key];
+}
+
 function acModeKey(p) {
     const pr = (p && p.props) || {};
-    const m = pr.mode;
+    const m = acPropVal(p, 'mode');
     const lab = String(pr.mode_label || '');
-    if (m == 1 || lab.indexOf('制冷') >= 0) return 'cool';
-    if (m == 8 || lab.indexOf('制热') >= 0) return 'heat';
-    if (m == 2 || lab.indexOf('除湿') >= 0) return 'dry';
-    if (m == 4 || lab.indexOf('送风') >= 0) return 'fan';
+    if (m === 'cool' || m == 1 || lab.indexOf('制冷') >= 0) return 'cool';
+    if (m === 'heat' || m == 8 || m == 3 || lab.indexOf('制热') >= 0) return 'heat';
+    if (m === 'dry' || m == 2 || lab.indexOf('除湿') >= 0) return 'dry';
+    if (m === 'fan' || m == 4 || lab.indexOf('送风') >= 0) return 'fan';
+    if (m === 'auto' || m === 0 || m === '0' || lab.indexOf('自动') >= 0) return 'auto';
     return '';
 }
 
 function acFanKey(p) {
     const pr = (p && p.props) || {};
-    const f = pr.fan_level;
+    const f = acPropVal(p, 'fan_level');
     const lab = String(pr.fan_label || '');
-    if (f === 0 || lab.indexOf('自动') >= 0) return 'auto';
-    if (f == 1 || lab === '低') return 'low';
-    if (f == 2 || lab === '中') return 'medium';
-    if (f == 4 || lab === '高') return 'high';
+    if (f === 'auto' || f === 0 || f === '0' || lab.indexOf('自动') >= 0) return 'auto';
+    if (f === 'low' || f == 1 || lab === '低') return 'low';
+    if (f === 'medium' || f == 2 || lab === '中') return 'medium';
+    if (f === 'high' || f == 4 || f == 3 || lab === '高') return 'high';
     return '';
 }
 
@@ -2648,7 +2704,7 @@ function openAcDetail(id, ev) {
     document.getElementById('ac-detail-title').textContent = (TYPE_ICON['air-conditioner'] || '') + ' ' + (p.point_id.split('/').pop());
     document.getElementById('ac-detail-meta').textContent = p.point_id + (p.online ? ' · ' + t('ov.online') : ' · ' + t('ov.offline'));
     const pr = p.props || {};
-    const on = p.value === 'on' || p.value === 'true';
+    const on = p.value === 'on' || p.value === 'true' || acPropVal(p, 'power') === 'on';
     const pow = document.getElementById('ac-power');
     pow.checked = on;
     pow.disabled = !p.online;
@@ -2657,9 +2713,10 @@ function openAcDetail(id, ev) {
         b.classList.toggle('on', b.dataset.mode === mk);
         b.disabled = !p.online;
     });
-    const tt = pr.target_temp != null ? Number(pr.target_temp) : 26;
+    const ttRaw = acPropVal(p, 'target_temp');
+    const tt = ttRaw != null && ttRaw !== '' ? Number(ttRaw) : 26;
     const tEl = document.getElementById('ac-temp');
-    tEl.value = Math.min(30, Math.max(16, tt || 26));
+    tEl.value = Math.min(32, Math.max(16, tt || 26));
     document.getElementById('ac-temp-val').textContent = tEl.value + '°';
     tEl.disabled = !p.online;
     const fk = acFanKey(p);
@@ -2667,7 +2724,8 @@ function openAcDetail(id, ev) {
         b.classList.toggle('on', b.dataset.fan === fk);
         b.disabled = !p.online;
     });
-    const amb = pr.temperature != null ? t('ov.room_temp', { v: pr.temperature }) : t('ov.room_temp_none');
+    const ambV = acPropVal(p, 'temperature');
+    const amb = ambV != null && ambV !== '' ? t('ov.room_temp', { v: ambV }) : t('ov.room_temp_none');
     document.getElementById('ac-ambient').textContent = amb;
     document.getElementById('ac-detail-modal').hidden = false;
 }
@@ -2675,7 +2733,9 @@ function openAcDetail(id, ev) {
 function acSetMode(mode) {
     if (!acDetailId) return;
     document.querySelectorAll('#ac-mode-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-    cmd(acDetailId, 'set_mode', {
+    cmd(acDetailId, 'set', {
+        parameter: 'mode',
+        value: mode,
         mode: mode
     });
 }
@@ -2683,7 +2743,9 @@ function acSetMode(mode) {
 function acSetFan(fan) {
     if (!acDetailId) return;
     document.querySelectorAll('#ac-fan-seg button').forEach(b => b.classList.toggle('on', b.dataset.fan === fan));
-    cmd(acDetailId, 'set_fan_level', {
+    cmd(acDetailId, 'set', {
+        parameter: 'fan_level',
+        value: fan,
         fan_level: fan
     });
 }
@@ -2735,8 +2797,9 @@ function bindAcCoverControls() {
         temp.addEventListener('change', () => {
             if (!acDetailId) return;
             const t = parseInt(temp.value, 10) || 26;
-            cmd(acDetailId, 'set_temperature', {
-                temperature: t,
+            cmd(acDetailId, 'set', {
+                parameter: 'target_temp',
+                value: t,
                 target_temp: t
             });
         });

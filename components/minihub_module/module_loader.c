@@ -19,10 +19,44 @@
 #include "minihub_adapter.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "minihub_module";
 static const char *MODULE_DIR = MINIHUB_MODULES_DIR;
+
+/* RPCs drop the lifecycle lock before the call so overview/points readers are
+ * not stuck for a whole Xiaomi login. Reload (which already holds the lock)
+ * waits until this hits zero before dlclose. */
+static int s_rpc_inflight;
+static bool s_cloud_login_busy;
+static int64_t s_cloud_login_busy_until_us;
+
+void minihub_module_set_cloud_login_busy(bool busy)
+{
+    if (!busy) {
+        s_cloud_login_busy = false;
+        s_cloud_login_busy_until_us = 0;
+        return;
+    }
+    s_cloud_login_busy = true;
+    /* Refreshed on each auth RPC / dialog open. 10 min covers SMS entry. */
+    s_cloud_login_busy_until_us = esp_timer_get_time() + (int64_t)10 * 60 * 1000000;
+}
+
+bool minihub_module_cloud_login_busy(void)
+{
+    if (!s_cloud_login_busy) {
+        return false;
+    }
+    if (esp_timer_get_time() > s_cloud_login_busy_until_us) {
+        s_cloud_login_busy = false;
+        return false;
+    }
+    return true;
+}
 
 #if CONFIG_MINIHUB_ELF_PLUGINS
 esp_err_t minihub_module_host_symbols_register(void);
@@ -1583,14 +1617,18 @@ bool minihub_module_ui_label(const char *adapter_name, const char *key,
     if (!adapter_name || !key || !out || out_len == 0) {
         return false;
     }
-    out[0] = '\0';
     module_slot_t *slot = find_module_by_adapter(adapter_name);
     if (!slot || !slot->ui_json) {
         return false;
     }
+    /* Prefer ui.labels[key]; fall back to ui[key] (filter_label lives at the
+     * ui root). Do not wipe `out` on a miss — callers seed a fallback first. */
     const cJSON *labels = cJSON_GetObjectItem(slot->ui_json, "labels");
     const cJSON *item = cJSON_IsObject(labels) ? cJSON_GetObjectItem(labels, key)
-                                               : cJSON_GetObjectItem(slot->ui_json, key);
+                                               : NULL;
+    if (!cJSON_IsString(item) || !item->valuestring[0]) {
+        item = cJSON_GetObjectItem(slot->ui_json, key);
+    }
     if (!cJSON_IsString(item) || !item->valuestring[0]) {
         return false;
     }
@@ -1912,11 +1950,21 @@ esp_err_t minihub_module_invoke_rpc(const char *module_id, const char *method,
         minihub_adapter_lifecycle_unlock();
         return ESP_ERR_INVALID_STATE;
     }
-    esp_err_t err = slot->rpc(method, params, out);
-    if (err == ESP_ERR_NOT_FOUND && slot->rpc_fallback) {
-        err = slot->rpc_fallback(method, params, out);
-    }
+    /* Copy the function pointers, count the call, then drop the lock.
+     * Holding it across slot->rpc() blocks overview adapters for the whole
+     * cloud login (web then 500s "busy" and hides every device). hub_reload
+     * holds this same lock and waits on s_rpc_inflight before dlclose. */
+    minihub_module_rpc_fn rpc = slot->rpc;
+    minihub_module_rpc_fn fallback = slot->rpc_fallback;
+    __atomic_fetch_add(&s_rpc_inflight, 1, __ATOMIC_RELEASE);
     minihub_adapter_lifecycle_unlock();
+
+    esp_err_t err = rpc(method, params, out);
+    if (err == ESP_ERR_NOT_FOUND && fallback) {
+        err = fallback(method, params, out);
+    }
+
+    __atomic_fetch_sub(&s_rpc_inflight, 1, __ATOMIC_RELEASE);
     return err;
 }
 
@@ -2209,6 +2257,14 @@ esp_err_t minihub_module_unload(const char *module_id)
 
 esp_err_t minihub_module_reload(const cJSON *adapters_root)
 {
+    /* Caller holds the lifecycle lock, so a new RPC cannot increment inflight.
+     * Wait out the one that already copied its function pointer and unlocked. */
+    if (__atomic_load_n(&s_rpc_inflight, __ATOMIC_ACQUIRE) > 0) {
+        ESP_LOGW(TAG, "module reload waiting for in-flight RPC");
+        while (__atomic_load_n(&s_rpc_inflight, __ATOMIC_ACQUIRE) > 0) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
     detach_all_module_adapters();
 #if CONFIG_MINIHUB_DYNAMIC_MODULES
     minihub_module_dl_unload_all();

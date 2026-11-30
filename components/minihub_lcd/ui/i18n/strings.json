@@ -114,6 +114,106 @@
       "zh": "请用手机浏览器访问 %s 进行登录",
       "en": "Open %s in a phone browser to sign in"
     },
+    "auth_username": {
+      "zh": "账号",
+      "en": "Account"
+    },
+    "auth_password": {
+      "zh": "密码",
+      "en": "Password"
+    },
+    "auth_show_password": {
+      "zh": "显示",
+      "en": "Show"
+    },
+    "auth_hide_password": {
+      "zh": "隐藏",
+      "en": "Hide"
+    },
+    "auth_choose_home": {
+      "zh": "选择家庭",
+      "en": "Choose a home"
+    },
+    "auth_syncing": {
+      "zh": "正在同步设备…",
+      "en": "Syncing devices…"
+    },
+    "auth_synced_fmt": {
+      "zh": "已同步 %d 台",
+      "en": "Synced %d devices"
+    },
+    "auth_sync_failed": {
+      "zh": "同步失败",
+      "en": "Sync failed"
+    },
+    "auth_no_homes": {
+      "zh": "没有可同步的家庭",
+      "en": "No homes to sync"
+    },
+    "auth_web_login_busy": {
+      "zh": "网页正在登录，请稍后再试",
+      "en": "The web console is signing in. Try again in a moment."
+    },
+    "auth_captcha": {
+      "zh": "图形验证码",
+      "en": "Captcha"
+    },
+    "auth_send_code": {
+      "zh": "发送验证码",
+      "en": "Send code"
+    },
+    "auth_refresh_captcha": {
+      "zh": "刷新",
+      "en": "Refresh"
+    },
+    "auth_ticket": {
+      "zh": "短信验证码",
+      "en": "SMS code"
+    },
+    "auth_cancel": {
+      "zh": "取消",
+      "en": "Cancel"
+    },
+    "auth_credentials_required": {
+      "zh": "请输入账号和密码",
+      "en": "Enter account and password"
+    },
+    "auth_signing_in": {
+      "zh": "正在登录…",
+      "en": "Signing in…"
+    },
+    "auth_sending_code": {
+      "zh": "正在发送验证码…",
+      "en": "Sending code…"
+    },
+    "auth_verifying": {
+      "zh": "正在验证…",
+      "en": "Verifying…"
+    },
+    "auth_captcha_then_send": {
+      "zh": "请输入图形验证码后发送短信",
+      "en": "Enter the captcha, then send the SMS code"
+    },
+    "auth_sms_sent_fill": {
+      "zh": "短信已发送，请填写验证码",
+      "en": "SMS sent. Enter the code"
+    },
+    "auth_login_failed": {
+      "zh": "登录失败",
+      "en": "Sign-in failed"
+    },
+    "auth_icode_required": {
+      "zh": "请输入图形验证码",
+      "en": "Enter the captcha"
+    },
+    "auth_ticket_required": {
+      "zh": "请输入短信验证码",
+      "en": "Enter the SMS code"
+    },
+    "auth_captcha_load_failed": {
+      "zh": "验证码图片加载失败",
+      "en": "Could not load captcha image"
+    },
     "filter_all": {
       "zh": "全部",
       "en": "All"
@@ -125,6 +225,10 @@
     "state_offline": {
       "zh": "离线",
       "en": "Offline"
+    },
+    "device_offline": {
+      "zh": "设备离线",
+      "en": "Device is offline"
     },
     "state_enabled": {
       "zh": "已启用",
@@ -828,6 +932,30 @@
       "zh": "硬件版本",
       "en": "Hardware"
     },
+    "detail_playing_state": {
+      "zh": "播放",
+      "en": "Playback"
+    },
+    "detail_media_controls": {
+      "zh": "媒体",
+      "en": "Media"
+    },
+    "detail_btn_play": {
+      "zh": "播放",
+      "en": "Play"
+    },
+    "detail_btn_pause": {
+      "zh": "暂停",
+      "en": "Pause"
+    },
+    "detail_btn_mute": {
+      "zh": "静音",
+      "en": "Mute"
+    },
+    "detail_btn_unmute": {
+      "zh": "取消静音",
+      "en": "Unmute"
+    },
     "detail_unknown": {
       "zh": "未知",
       "en": "Unknown"
@@ -1020,6 +1148,60 @@
     "form_cmd_off": {
       "zh": "关闭",
       "en": "Turn off"
+    },
+    "form_cmd_toggle": {
+      "zh": "切换",
+      "en": "Toggle"
+    },
+    "form_cmd_open": {
+      "zh": "打开",
+      "en": "Open"
+    },
+    "form_cmd_close": {
+      "zh": "关闭",
+      "en": "Close"
+    },
+    "form_cmd_stop": {
+      "zh": "停止",
+      "en": "Stop"
+    },
+    "form_val_on": {
+      "zh": "开",
+      "en": "on"
+    },
+    "form_val_off": {
+      "zh": "关",
+      "en": "off"
+    },
+    "form_pick_param": {
+      "zh": "选择参数",
+      "en": "Pick parameter"
+    },
+    "form_pick_cmd": {
+      "zh": "选择动作",
+      "en": "Pick command"
+    },
+    "form_no_params": {
+      "zh": "无可用参数",
+      "en": "No parameters"
+    },
+    "form_no_cmds": {
+      "zh": "无可用动作",
+      "en": "No commands"
+    },
+    "form_op_eq": { "zh": "等于", "en": "=" },
+    "form_op_ne": { "zh": "不等于", "en": "≠" },
+    "form_op_lt": { "zh": "小于", "en": "<" },
+    "form_op_le": { "zh": "小于等于", "en": "≤" },
+    "form_op_gt": { "zh": "大于", "en": ">" },
+    "form_op_ge": { "zh": "大于等于", "en": "≥" },
+    "form_err_param": {
+      "zh": "请选择触发参数与比较值",
+      "en": "Pick a parameter and value"
+    },
+    "form_err_cmd": {
+      "zh": "请选择 THEN 动作",
+      "en": "Pick a THEN command"
     },
     "form_save": {
       "zh": "保存",

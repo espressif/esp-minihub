@@ -41,6 +41,9 @@ Where to start
    * - Write a Store module
      - :doc:`plugins/first_plugin`
      - :doc:`plugins/overview`, then the tier you chose
+   * - See where sessions, devices, rules and scenes are stored
+     - :doc:`on_device_storage`
+     - :doc:`architecture`, :doc:`security`
    * - Drive a Hub from your own app or cloud
      - :doc:`api/host_rest`
      - :doc:`data_model`, :doc:`rules`, :doc:`data_flow`
@@ -71,6 +74,7 @@ Upstream platform docs are not duplicated here:
    :caption: How the Hub works
 
    architecture
+   on_device_storage
    data_flow
    type_catalog
    data_model

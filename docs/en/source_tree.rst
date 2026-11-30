@@ -203,5 +203,6 @@ Device paths
 ------------
 
 What a running Hub writes is not in the repository. ``/data`` is the ``storage``
-partition and ``/store`` is ``modstore``; the layout and which files are copied
-from factory JSON on first boot are in :doc:`architecture`.
+partition and ``/store`` is ``modstore``. Which path holds sessions, plugin
+devices, rules, scenes and NVS credentials is in :doc:`on_device_storage`;
+boot-time factory copy and a short tree sketch are in :doc:`architecture`.

@@ -892,6 +892,108 @@
                   }
                 },
                 {
+                  "type": "dropdown",
+                  "id": "form_when_param",
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "form_scenes_when_param_pick"
+                    }
+                  ],
+                  "placement": {
+                    "width": "100%",
+                    "height": "40dp"
+                  },
+                  "style": {
+                    "bgColor": "#0b0f1a",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "8dp",
+                    "padding": "6dp",
+                    "textColor": "#eef2ff",
+                    "fontSize": "14sp"
+                  },
+                  "dropdownProps": {
+                    "selectedIndex": 0,
+                    "options": [
+                      "—"
+                    ]
+                  },
+                  "bindings": {
+                    "dropdownProps.options": "form.when_params",
+                    "dropdownProps.selectedIndex": "form.index"
+                  }
+                },
+                {
+                  "type": "dropdown",
+                  "id": "form_when_op",
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "form_scenes_when_op_pick"
+                    }
+                  ],
+                  "placement": {
+                    "width": "100%",
+                    "height": "40dp"
+                  },
+                  "style": {
+                    "bgColor": "#0b0f1a",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "8dp",
+                    "padding": "6dp",
+                    "textColor": "#eef2ff",
+                    "fontSize": "14sp"
+                  },
+                  "dropdownProps": {
+                    "selectedIndex": 0,
+                    "options": [
+                      "—"
+                    ]
+                  },
+                  "bindings": {
+                    "dropdownProps.options": "form.ops",
+                    "dropdownProps.selectedIndex": "form.index"
+                  }
+                },
+                {
+                  "type": "textInput",
+                  "id": "form_when_val",
+                  "textInputProps": {
+                    "text": "",
+                    "placeholder": "value",
+                    "maxLength": 48
+                  },
+                  "bindings": {
+                    "textInputProps.text": "form.when_val"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "form_scenes_when_val_changed"
+                    }
+                  ],
+                  "placement": {
+                    "mode": "flow",
+                    "width": "100%",
+                    "height": "40dp",
+                    "alignSelf": "stretch"
+                  },
+                  "style": {
+                    "bgColor": "#0b0f1a",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "8dp",
+                    "padding": "6dp",
+                    "textColor": "#eef2ff",
+                    "fontSize": "14sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
+                },
+                {
                   "type": "textInput",
                   "id": "form_when_time",
                   "textInputProps": {
@@ -963,9 +1065,9 @@
                   "id": "form_if_row",
                   "layout": {
                     "type": "flex",
-                    "flexFlow": "row",
+                    "flexFlow": "column",
                     "mainAlign": "start",
-                    "crossAlign": "center",
+                    "crossAlign": "stretch",
                     "gap": "8dp"
                   },
                   "placement": {
@@ -984,8 +1086,7 @@
                       ],
                       "placement": {
                         "width": "100%",
-                        "height": "40dp",
-                        "flexGrow": 1
+                        "height": "40dp"
                       },
                       "style": {
                         "bgColor": "#0b0f1a",
@@ -1009,6 +1110,108 @@
                     },
                     {
                       "type": "dropdown",
+                      "id": "form_if_param",
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "form_scenes_if_param_pick"
+                        }
+                      ],
+                      "placement": {
+                        "width": "100%",
+                        "height": "40dp"
+                      },
+                      "style": {
+                        "bgColor": "#0b0f1a",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp",
+                        "padding": "6dp",
+                        "textColor": "#eef2ff",
+                        "fontSize": "14sp"
+                      },
+                      "dropdownProps": {
+                        "selectedIndex": 0,
+                        "options": [
+                          "—"
+                        ]
+                      },
+                      "bindings": {
+                        "dropdownProps.options": "form.if_params",
+                        "dropdownProps.selectedIndex": "form.index"
+                      }
+                    },
+                    {
+                      "type": "dropdown",
+                      "id": "form_if_op",
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "form_scenes_if_op_pick"
+                        }
+                      ],
+                      "placement": {
+                        "width": "100%",
+                        "height": "40dp"
+                      },
+                      "style": {
+                        "bgColor": "#0b0f1a",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp",
+                        "padding": "6dp",
+                        "textColor": "#eef2ff",
+                        "fontSize": "14sp"
+                      },
+                      "dropdownProps": {
+                        "selectedIndex": 0,
+                        "options": [
+                          "—"
+                        ]
+                      },
+                      "bindings": {
+                        "dropdownProps.options": "form.ops",
+                        "dropdownProps.selectedIndex": "form.index"
+                      }
+                    },
+                    {
+                      "type": "textInput",
+                      "id": "form_if_val",
+                      "textInputProps": {
+                        "text": "",
+                        "placeholder": "value",
+                        "maxLength": 48
+                      },
+                      "bindings": {
+                        "textInputProps.text": "form.if_val"
+                      },
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "form_scenes_if_val_changed"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "100%",
+                        "height": "40dp",
+                        "alignSelf": "stretch"
+                      },
+                      "style": {
+                        "bgColor": "#0b0f1a",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp",
+                        "padding": "6dp",
+                        "textColor": "#eef2ff",
+                        "fontSize": "14sp"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "type": "dropdown",
                       "id": "form_if_cond",
                       "events": [
                         {
@@ -1017,7 +1220,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "170dp",
+                        "width": "100%",
                         "height": "40dp"
                       },
                       "style": {
@@ -1037,7 +1240,11 @@
                         ]
                       },
                       "bindings": {
+                        "dropdownProps.options": "form.ops",
                         "dropdownProps.selectedIndex": "form.index"
+                      },
+                      "commonProps": {
+                        "hidden": true
                       }
                     }
                   ]
@@ -1078,9 +1285,9 @@
                   "id": "form_then_row",
                   "layout": {
                     "type": "flex",
-                    "flexFlow": "row",
+                    "flexFlow": "column",
                     "mainAlign": "start",
-                    "crossAlign": "center",
+                    "crossAlign": "stretch",
                     "gap": "8dp"
                   },
                   "placement": {
@@ -1099,8 +1306,7 @@
                       ],
                       "placement": {
                         "width": "100%",
-                        "height": "40dp",
-                        "flexGrow": 1
+                        "height": "40dp"
                       },
                       "style": {
                         "bgColor": "#0b0f1a",
@@ -1132,7 +1338,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "140dp",
+                        "width": "100%",
                         "height": "40dp"
                       },
                       "style": {
@@ -1152,7 +1358,44 @@
                         ]
                       },
                       "bindings": {
+                        "dropdownProps.options": "form.then_cmds",
                         "dropdownProps.selectedIndex": "form.index"
+                      }
+                    },
+                    {
+                      "type": "textInput",
+                      "id": "form_then_val",
+                      "textInputProps": {
+                        "text": "",
+                        "placeholder": "value",
+                        "maxLength": 48
+                      },
+                      "bindings": {
+                        "textInputProps.text": "form.then_val"
+                      },
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "form_scenes_then_val_changed"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "100%",
+                        "height": "40dp",
+                        "alignSelf": "stretch"
+                      },
+                      "style": {
+                        "bgColor": "#0b0f1a",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp",
+                        "padding": "6dp",
+                        "textColor": "#eef2ff",
+                        "fontSize": "14sp"
+                      },
+                      "commonProps": {
+                        "hidden": true
                       }
                     }
                   ]

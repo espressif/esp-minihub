@@ -358,7 +358,9 @@ JSON 包把 ``inject`` **合并** 进指定适配器块（见 :doc:`plugins/deve
 ``props.params`` 里该项的 ``value``；不写 ``parameter`` 时才比较点位摘要 ``value``。
 两种写法都在值 **变化进入** 命中状态时触发，值一直停在那里不会重复触发。
 ``then`` 用 ``command`` 动作改状态，所以规则同样要经过适配器，不能直接改
-``props.params``。
+``props.params``。Web 与 LCD 编辑器按类型目录加上该点位当前的 ``props.params``
+派生可用 ``then`` 命令（可写参数对应 ``set`` + ``parameter``，``power`` 对应
+``turn_on`` / ``turn_off`` / ``toggle``），不再维护按类型写死的命令表。
 
 场景 (``scenes.json``)
 ----------------------
