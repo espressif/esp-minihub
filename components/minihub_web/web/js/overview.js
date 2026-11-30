@@ -572,7 +572,18 @@ function isCoverType(type) {
 
 function coverSummary(p) {
     if (!isCoverType(p.type)) return '';
-    const pct = parseInt(p.value, 10);
+    const pr = (p && p.props) || {};
+    const params = (pr.params && typeof pr.params === 'object') ? pr.params : null;
+    let raw = p.value;
+    if (params && params.position && params.position.value != null && params.position.value !== '') {
+        raw = params.position.value;
+    } else if (params && params.target_position && params.target_position.value != null &&
+            params.target_position.value !== '') {
+        raw = params.target_position.value;
+    } else if (pr.position != null) {
+        raw = pr.position;
+    }
+    const pct = parseInt(raw, 10);
     const s = Number.isFinite(pct) ? t('ov.cover_open_pct', { v: pct }) : '';
     return s ? '<div class="card-summary">' + esc(s) + '</div>' : '';
 }

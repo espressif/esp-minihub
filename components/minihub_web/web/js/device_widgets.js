@@ -1064,7 +1064,12 @@ function dwParamControl(type, p, live, gated) {
     if (readOnly) {
         const unit = s.unit || '';
         let display = valStr;
-        if (valStr !== '' && !isNaN(Number(valStr))) {
+        /* Prefer catalog / live option labels (e.g. motor_status opening→打开中). */
+        if (typeof dwParamOptionLabel === 'function' && valStr !== '') {
+            const lab = dwParamOptionLabel(type || '', p.parameter, valStr, live);
+            if (lab) display = lab;
+        }
+        if (display === valStr && valStr !== '' && !isNaN(Number(valStr))) {
             const n = Number(valStr);
             const step = (s.step != null) ? Number(s.step) : null;
             if (step != null && step > 0 && step < 1) {

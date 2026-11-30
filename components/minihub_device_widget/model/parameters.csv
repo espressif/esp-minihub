@@ -49,3 +49,10 @@ soft_wind,柔风,Soft wind,Bool,Read/Write,,,,,ui.toggle,,Soft wind,TRUE,,,power
 uv,UV杀菌,UV,Bool,Read/Write,,,,,ui.toggle,,UV sterilization,TRUE,,,power
 un_straight_blowing,防直吹,Anti-direct blow,Bool,Read/Write,,,,,ui.toggle,,Avoid blowing directly at people,TRUE,,,power
 target_humidity,设定湿度,Target humidity,Int,Read/Write,0,100,1,%,ui.slider,,Humidity setpoint,TRUE,,,power
+position,当前位置,Position,Int,Read,0,100,1,%,ui.text,,Cover / curtain current open percent (0 closed … 100 open),TRUE,,,
+target_position,设定位置,Target position,Int,Read/Write,0,100,1,%,ui.slider,,Cover / curtain setpoint percent (0 closed … 100 open),TRUE,,,
+open,打开,Open,Bool,Write,,,,,ui.button,,Open the cover / curtain,TRUE,,,
+close,关闭,Close,Bool,Write,,,,,ui.button,,Close the cover / curtain,TRUE,,,
+stop,停止,Stop,Bool,Write,,,,,ui.button,,Stop / pause motor motion,TRUE,,,
+motor_status,电机状态,Motor status,String,Read,,,,,ui.text,"[{""value"":""opening"",""labels"":{""zh"":""打开中"",""en"":""Opening""}},{""value"":""closing"",""labels"":{""zh"":""关闭中"",""en"":""Closing""}},{""value"":""stop"",""labels"":{""zh"":""停止"",""en"":""Stopped""}}]",Cover motor run state (read-only),TRUE,,,
+motor_reverse,电机反向,Motor reverse,Bool,Read/Write,,,,,ui.toggle,,Reverse motor direction,TRUE,,,
