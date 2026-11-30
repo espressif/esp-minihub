@@ -3488,9 +3488,18 @@ static const char *style_widget(const cJSON *style)
     return "";
 }
 
-/* parameters.csv map (name → {label,widget,style}), same fallback Web uses. */
+/* parameters.csv map (name → {label,widget,style}), same fallback Web uses.
+ * Cleared at the start of refresh_device_detail so a remote catalog PUT is
+ * picked up (otherwise English ids like fan_power stick until reboot). */
 static cJSON *s_global_params_json = nullptr;
 static char s_global_params_lang[8] = {};
+
+static void clear_global_params_cache()
+{
+    cJSON_Delete(s_global_params_json);
+    s_global_params_json = nullptr;
+    s_global_params_lang[0] = '\0';
+}
 
 static const cJSON *global_param_entry(const char *name)
 {
@@ -3979,6 +3988,7 @@ static void refresh_device_detail()
         return;
     }
 
+    clear_global_params_cache();
     s_detail_binding = true;
     s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_DEVICE_DETAIL_TITLE,
                                      "detail.title", point_display_name(*pt));
