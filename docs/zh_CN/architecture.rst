@@ -151,7 +151,8 @@ JSON 编写：:doc:`data_model` （点位 / adapters / 规则）；类型目录�
 
 NVS 保存 Wi-Fi 凭据、商店 URL 覆盖、Web 密码与 API token。OTA 状态（启动槽、
 自检待确认）在 ``otadata`` 分区，不在 NVS。完整 ``adapters.json`` 两者都不存 ——
-它在 LittleFS 上。
+它在 LittleFS 上。云会话、插件设备、规则、场景等字段级对照见
+:doc:`on_device_storage`。
 
 启动顺序（ ``application/minihub`` ）
 -------------------------------------

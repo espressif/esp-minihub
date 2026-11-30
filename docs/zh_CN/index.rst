@@ -39,6 +39,9 @@ API、WebSocket 事件、本机规则引擎以及 :doc:`radios` 中所列适配�
    * - 写一个商店模块
      - :doc:`plugins/first_plugin`
      - :doc:`plugins/overview`，再读你选的那一层
+   * - 查会话、设备、规则、场景存在哪里
+     - :doc:`on_device_storage`
+     - :doc:`architecture`、:doc:`security`
    * - 用你自己的 App 或云去驱动 Hub
      - :doc:`api/host_rest`
      - :doc:`data_model`、:doc:`rules`、:doc:`data_flow`
@@ -68,6 +71,7 @@ API、WebSocket 事件、本机规则引擎以及 :doc:`radios` 中所列适配�
    :caption: Hub 如何工作
 
    architecture
+   on_device_storage
    data_flow
    type_catalog
    data_model

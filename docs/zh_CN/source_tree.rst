@@ -184,5 +184,6 @@ Core 与服务
 ------------
 
 运行中的 Hub 写下的东西不在仓库里。 ``/data`` 是 ``storage`` 分区， ``/store``
-是 ``modstore``；布局以及哪些文件在首次启动时从出厂 JSON 复制过去，写在
+是 ``modstore``。会话、插件设备、规则、场景与 NVS 凭据各自落在哪，见
+:doc:`on_device_storage`；首次启动从出厂 JSON 复制，以及简短目录树，见
 :doc:`architecture`。

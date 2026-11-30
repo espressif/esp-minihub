@@ -174,7 +174,8 @@ Default writable root: ``/data`` (LittleFS on generic ``minihub`` product).
 NVS holds Wi-Fi credentials, Store URL overrides, the web password and API token.
 Boot selection (``ota_0`` versus the ``app,factory`` Vibe Mode image) and
 self-test state live in the ``otadata`` partition, not NVS. Neither holds the
-full ``adapters.json`` — that lives on LittleFS.
+full ``adapters.json`` — that lives on LittleFS. Field-by-field mapping
+(cloud session, plugin devices, rules, scenes) is in :doc:`on_device_storage`.
 
 Boot sequence (``application/minihub``)
 ---------------------------------------
