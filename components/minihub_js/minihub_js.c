@@ -37,13 +37,19 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include <errno.h>
+
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/netdb.h"
+#include "lwip/sockets.h"
 #include "mbedtls/base64.h"
 #include "minihub_config.h"
 #include "minihub_core.h"
@@ -1159,6 +1165,78 @@ static esp_err_t js_http_set_cookie_append(js_http_evt_ctx_t *ctx, const char *v
     return ESP_OK;
 }
 
+/* Pull hostname out of http(s)://host[:port]/path for DNS / connect diagnosis. */
+static void js_http_host_from_url(const char *url, char *host, size_t host_len)
+{
+    if (!host || host_len == 0) {
+        return;
+    }
+    host[0] = '\0';
+    if (!url || !url[0]) {
+        return;
+    }
+    const char *p = strstr(url, "://");
+    p = p ? p + 3 : url;
+    size_t i = 0;
+    while (p[i] && p[i] != '/' && p[i] != ':' && p[i] != '?' && p[i] != '#' &&
+           (i + 1) < host_len) {
+        host[i] = p[i];
+        i++;
+    }
+    host[i] = '\0';
+}
+
+static void js_http_log_dns_one(const char *label, const char *hostname)
+{
+    if (!hostname || !hostname[0]) {
+        return;
+    }
+    struct addrinfo hints = {0};
+    struct addrinfo *res = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    const int64_t t0 = esp_timer_get_time();
+    const int gai = getaddrinfo(hostname, "443", &hints, &res);
+    const int64_t dt_ms = (esp_timer_get_time() - t0) / 1000;
+    if (gai != 0 || !res) {
+        ESP_LOGW(TAG, "http dns [%s] %s FAIL gai=%d errno=%d after %lld ms", label, hostname, gai,
+                 errno, (long long)dt_ms);
+        return;
+    }
+    char addr_str[64] = {0};
+    inet_ntop(AF_INET, &((struct sockaddr_in *)res->ai_addr)->sin_addr, addr_str, sizeof(addr_str));
+    ESP_LOGW(TAG, "http dns [%s] %s -> %s (%lld ms)", label, hostname, addr_str, (long long)dt_ms);
+    freeaddrinfo(res);
+}
+
+/**
+ * @brief Log why esp_http_client_perform failed (DNS vs connect vs TLS).
+ *
+ * Call before cleanup/throw. Distinguishes: DNS miss, TCP unreachable, or TLS
+ * stack last-error — Spec org stalls were opaque ESP_ERR_HTTP_CONNECT only.
+ */
+static void js_http_log_transport_fail(const char *url, esp_err_t err, int64_t start_us)
+{
+    char host[128];
+    js_http_host_from_url(url, host, sizeof(host));
+    const int64_t dt_ms = (esp_timer_get_time() - start_us) / 1000;
+    /* tls_code lives on esp_tls error_handle (not global); watch for a prior
+     * `esp-tls` / `esp-tls-mbedtls` line in the same failure. Here we log what
+     * we can without digging into http_client internals: err, errno, timing,
+     * heap, and a post-fail DNS probe. */
+    ESP_LOGW(TAG,
+             "http transport FAIL url=%s host=%s err=%s errno=%d elapsed=%lldms "
+             "heap=%u spiram=%u",
+             url ? url : "(null)", host[0] ? host : "(none)", esp_err_to_name(err), errno,
+             (long long)dt_ms, (unsigned)heap_caps_get_free_size(MALLOC_CAP_DEFAULT),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    if (host[0]) {
+        js_http_log_dns_one("target", host);
+        /* Control: is resolver itself dead? */
+        js_http_log_dns_one("control", "dns.alidns.com");
+    }
+}
+
 static esp_err_t js_http_event_handler(esp_http_client_event_t *evt)
 {
     js_http_evt_ctx_t *ctx = evt->user_data;
@@ -1303,12 +1381,14 @@ static JSValue js_http_request(JSContext *ctx, JSValueConst this_val, int argc, 
         esp_http_client_set_post_field(client, body, (int)strlen(body));
     }
 
+    const int64_t t0 = esp_timer_get_time();
     esp_err_t err = esp_http_client_perform(client);
     int status = esp_http_client_get_status_code(client);
     /* Transport failure (no status): throw. Soft HTTP errors (401/403/5xx): return
      * status+body so JS can handle them — esp_http_client may return ESP_FAIL after
      * max_authorization_retries=-1 on 401. */
     if (err != ESP_OK && status <= 0) {
+        js_http_log_transport_fail(url, err, t0);
         js_http_evt_ctx_free(evt_ctx);
         esp_http_client_cleanup(client);
         JS_FreeCString(ctx, url);
@@ -1623,10 +1703,14 @@ static esp_err_t js_http_perform(const js_http_req_t *req, js_http_res_t *res)
     if (req->body) {
         esp_http_client_set_post_field(client, req->body, (int)strlen(req->body));
     }
+    const int64_t t0 = esp_timer_get_time();
     esp_err_t err = esp_http_client_perform(client);
     int status = esp_http_client_get_status_code(client);
     res->err = err;
     res->status = status;
+    if (err != ESP_OK && status <= 0) {
+        js_http_log_transport_fail(req->url, err, t0);
+    }
     if (!evt_ctx->location || !evt_ctx->location[0]) {
         char *loc = NULL;
         if (esp_http_client_get_header(client, "Location", &loc) == ESP_OK && loc && loc[0]) {

@@ -315,6 +315,10 @@ class NoBareLiteralsTest(unittest.TestCase):
         self.assertIn(
             "constexpr int kOverviewDeviceSlots = LCD_COUNT_DEVICE_SLOTS;", src)
         self.assertNotIn("constexpr int kOverviewDeviceSlots = 12;", src)
+        # Rule/scene form device dropdown must share the overview ceiling.
+        self.assertIn(
+            "kFormMaxDevices = static_cast<size_t>(LCD_COUNT_DEVICE_SLOTS)", src)
+        self.assertNotIn("kFormMaxDevices = 12", src)
 
 
 class FilterChipTemplateTest(unittest.TestCase):

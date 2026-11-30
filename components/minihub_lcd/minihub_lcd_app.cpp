@@ -4682,7 +4682,8 @@ struct FormState {
 
 static FormState s_form;
 static std::vector<DeviceChoice> s_form_devices;
-static constexpr size_t kFormMaxDevices = 12;
+/* Same ceiling as overview cards (ui_contract device_slots → LCD_COUNT_DEVICE_SLOTS). */
+static constexpr size_t kFormMaxDevices = static_cast<size_t>(LCD_COUNT_DEVICE_SLOTS);
 
 enum FormField {
     kFormWhen = 1,

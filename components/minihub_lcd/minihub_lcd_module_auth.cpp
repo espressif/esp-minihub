@@ -374,6 +374,42 @@ void hide_overlay()
     }
 }
 
+/* Keep the card on-screen for each step. Credentials use a scrollable root
+   (pad_bottom) so the floating keyboard can bring fields into view. Captcha /
+   SMS are short cards: that same scroll was yeeting them off the top of the
+   480px display, so those steps pin the card lower and freeze scrolling. */
+void reposition_panel()
+{
+    if (!s_ui.panel || !lv_obj_is_valid(s_ui.panel)) {
+        return;
+    }
+    const bool pin = (s_ui.step == Step::Captcha || s_ui.step == Step::Sms);
+    if (s_ui.root && lv_obj_is_valid(s_ui.root)) {
+        lv_obj_scroll_to_y(s_ui.root, 0, LV_ANIM_OFF);
+        if (pin) {
+            lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
+        } else {
+            lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_set_scroll_dir(s_ui.root, LV_DIR_VER);
+        }
+    }
+    switch (s_ui.step) {
+    case Step::Captcha:
+        /* Sit in the lower half so image + icode clear the keyboard. */
+        lv_obj_align(s_ui.panel, LV_ALIGN_CENTER, 0, 56);
+        break;
+    case Step::Sms:
+        lv_obj_align(s_ui.panel, LV_ALIGN_CENTER, 0, 44);
+        break;
+    case Step::Homes:
+        lv_obj_align(s_ui.panel, LV_ALIGN_CENTER, 0, 0);
+        break;
+    default:
+        lv_obj_align(s_ui.panel, LV_ALIGN_CENTER, 0, -12);
+        break;
+    }
+}
+
 void apply_step_visibility()
 {
     const bool cred = s_ui.step == Step::Credentials;
@@ -407,6 +443,7 @@ void apply_step_visibility()
     set_hidden(s_ui.btn_row, web_busy);
     set_hidden(s_ui.primary_btn, neterr || s_ui.step == Step::Homes || web_busy);
     set_hidden(s_ui.cancel_btn, web_busy);
+    reposition_panel();
 
     char title[64] = {};
     module_label("login_title", lcd_tr(LCD_STR_AUTH_LOGIN), title, sizeof(title));
@@ -1012,7 +1049,10 @@ void login_overlay_init()
         s_ui.panel = lv_obj_create(s_ui.root);
         strip_lv_defaults(s_ui.panel);
         lv_obj_set_size(s_ui.panel, 480, LV_SIZE_CONTENT);
-        lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 28);
+        /* Not scrollable: floating_keyboard_show() scrolls the nearest
+         * SCROLLABLE ancestor and was yeeting captcha/SMS off the top edge. */
+        lv_obj_remove_flag(s_ui.panel, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_align(s_ui.panel, LV_ALIGN_CENTER, 0, -12);
         lv_obj_set_flex_flow(s_ui.panel, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(s_ui.panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
                               LV_FLEX_ALIGN_START);
