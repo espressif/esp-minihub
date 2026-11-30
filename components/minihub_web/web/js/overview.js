@@ -933,7 +933,10 @@ function cardHtml(p) {
     const valShow = (function() {
         if (cPhase === 'waiting' || (commissioning && cPhase !== 'failed')) return matterCommissionLabel(p, cPhase) || t('ov.waiting_commission');
         if (cPhase === 'failed') return t('ov.commission_failed');
-        if (p.type === 'button') return (p.online ? t('ov.ready') : t('ov.offline'));
+        /* Offline: prefer 离线 over stale on/off / last value — meta already says
+         * protocol, but the big card value is what users read as "state". */
+        if (!p.online) return t('ov.offline');
+        if (p.type === 'button') return t('ov.ready');
         if (isCover && Number.isFinite(pct)) return pct + '%';
         if (p.value === 'detected') {
             const summary = p.props && p.props.card_summary;
@@ -947,7 +950,7 @@ function cardHtml(p) {
         if (noCtrl && (p.value === 'on' || p.value === 'off' || powerVal === 'on' || powerVal === 'off')) return on ? t('ov.breaker_on') : t('ov.breaker_off');
         if (p.value === 'on' || p.value === 'off' || powerVal === 'on' || powerVal === 'off') return on ? t('ov.on') : t('ov.off');
         if (hasParams && (powerVal != null || p.value === 'on' || p.value === 'off')) return on ? t('ov.on') : t('ov.off');
-        if (p.value === 'unknown' || p.value === 'idle') return p.online ? '—' : t('ov.offline');
+        if (p.value === 'unknown' || p.value === 'idle') return '—';
         return p.value;
     })();
     /* Catalog type avatar, or a plugin props.icon override; dim with power when known. */
@@ -967,7 +970,7 @@ function cardHtml(p) {
     if (cPhase === 'waiting') onlineLab = matterCommissionLabel(p, cPhase) + (proto ? (' · ' + esc(proto)) : '');
     else if (cPhase === 'failed') onlineLab = t('ov.commission_failed') + (proto ? (' · ' + esc(proto)) : '');
     else onlineLab = (p.online ? t('ov.online') : t('ov.offline')) + (proto ? (' · ' + esc(proto)) : '');
-    const valCls = cPhase === 'waiting' ? 'pending' : (cPhase === 'failed' ? 'off' : (on ? 'on' : 'off'));
+    const valCls = cPhase === 'waiting' ? 'pending' : (cPhase === 'failed' || !p.online ? 'off' : (on ? 'on' : 'off'));
     const cardClickCls = commissioning ? '' : clickCls;
     const renameBtn = '<button class="btn-sm" type="button" onclick="renameDevice(\'' + pidJs + '\',event)">' + t('ov.rename') + '</button>';
     return '<div class="dcard' + cardClickCls + ((p.online || commissioning) ? '' : ' offline') + (commissioning ? ' commissioning' : '') + '" data-pid="' + escAttr(p.point_id || '') + '"' + clickAttr + '><div class="card-top">' + iconHtml + '<div class="card-name">' + esc(short) + '</div><span class="badge ' + p.type + '">' + esc((typeof dwTypeDisplay === 'function') ? dwTypeDisplay(p) : mhTypeLabel(p.type)) + '</span></div>' + '<div class="card-meta"><span>' + onlineLab + '</span>' + (room ? '<span>' + esc(room) + '</span>' : '') + '</div>' + '<div class="card-val ' + valCls + '">' + esc(String(valShow)) + '</div>' + climateSummary(p) + coverSummary(p) + magnetSummary(p) + meterSummary(p) + propsHtml(p) + '<div class="card-actions">' + renameBtn + (showDeviceLogBtn(p) ? '<button class="btn-sm" type="button" onclick="openDeviceLog(\'' + p.point_id + '\',event)">' + esc(t('ov.log')) + '</button>' : '') + delBtn + ctrl + '</div></div>';

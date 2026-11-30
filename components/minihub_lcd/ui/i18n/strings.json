@@ -226,6 +226,10 @@
       "zh": "离线",
       "en": "Offline"
     },
+    "device_offline": {
+      "zh": "设备离线",
+      "en": "Device is offline"
+    },
     "state_enabled": {
       "zh": "已启用",
       "en": "Enabled"

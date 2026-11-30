@@ -57,6 +57,7 @@
       "filter_all": "All",
       "state_online": "Online",
       "state_offline": "Offline",
+      "device_offline": "Device is offline",
       "state_enabled": "Enabled",
       "state_disabled": "Disabled",
       "store_firmware_unsupported": "Not supported by this firmware",

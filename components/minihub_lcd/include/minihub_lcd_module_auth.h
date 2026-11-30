@@ -76,4 +76,11 @@ void open_home_picker();
  */
 void set_web_login_notice(bool show);
 
+/**
+ * @brief Bottom toast on lv_layer_top (same widget as sync feedback).
+ *
+ * Call with the LVGL lock held. hold_ms < 0 keeps it until the next toast.
+ */
+void show_user_toast(const char *text, int hold_ms);
+
 }  // namespace module_auth_lcd

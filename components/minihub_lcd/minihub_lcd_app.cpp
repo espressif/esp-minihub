@@ -2396,8 +2396,16 @@ void refresh_overview()
         const bool show_power = point_allows_power_control(pt);
         const bool show_delete = point_can_delete(pt);
         const bool power_on = point_power_on(pt);
-        /* Hub keeps canonical on/off; presentation maps like Web overview.js. */
-        if (show_power) {
+        /* Hub keeps canonical on/off; presentation maps like Web overview.js.
+         * Offline cards show 离线 in the value slot — not stale 开/关. */
+        if (!pt.online) {
+            set_row_binding(path, "power_row/val", "card.value",
+                            lcd_tr(LCD_STR_STATE_OFFLINE));
+            set_row_binding(path, "power_row/val", "card.value_color", "#5c6b85");
+            if (show_power) {
+                set_row_binding(path, "power_row/power_sw", "card.power_bg", "#334155");
+            }
+        } else if (show_power) {
             set_row_binding(path, "power_row/val", "card.value",
                             power_on ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
             /* Match Web .card-val.on / .card-val.off — never leave 关 in green. */
@@ -4409,6 +4417,13 @@ void handle_device_tap(int slot)
     device_detail_open_point(pt.point_id);
 }
 
+/* Match Web ov.device_offline toast when the user taps a control on an offline
+ * device (power pill stays visible so the attempt is possible). */
+static void remind_device_offline()
+{
+    module_auth_lcd::show_user_toast(lcd_tr(LCD_STR_DEVICE_OFFLINE), 2000);
+}
+
 void handle_device_power(int slot)
 {
     /* Keep LVGL lock off the cloud/js path — invoke can block for seconds when
@@ -4425,6 +4440,7 @@ void handle_device_power(int slot)
         }
         if (!pt.online) {
             ESP_LOGW(TAG, "device power slot %d ignored (offline)", slot);
+            remind_device_offline();
             return;
         }
         strncpy(point_id, pt.point_id, sizeof(point_id) - 1);
@@ -4470,7 +4486,11 @@ static void handle_device_param_toggle(int slot)
             return;
         }
         minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt || !pt->online) {
+        if (!pt) {
+            return;
+        }
+        if (!pt->online) {
+            remind_device_offline();
             return;
         }
         strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
@@ -4512,7 +4532,11 @@ static void handle_device_param_slider(int slot, int value)
             return;
         }
         minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt || !pt->online) {
+        if (!pt) {
+            return;
+        }
+        if (!pt->online) {
+            remind_device_offline();
             return;
         }
         strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
@@ -4554,7 +4578,11 @@ static void handle_device_param_dropdown(int slot, int selected)
             return;
         }
         minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt || !pt->online) {
+        if (!pt) {
+            return;
+        }
+        if (!pt->online) {
+            remind_device_offline();
             return;
         }
         strncpy(point_id, s_detail_point_id, sizeof(point_id) - 1);
@@ -4617,7 +4645,11 @@ static void handle_device_media_button(const char *which)
             return;
         }
         minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt || !pt->online) {
+        if (!pt) {
+            return;
+        }
+        if (!pt->online) {
+            remind_device_offline();
             return;
         }
         allow = detail_fill_media_command(command, which, *pt);
@@ -4649,7 +4681,11 @@ static void handle_device_param_button(int slot)
             return;
         }
         minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt || !pt->online) {
+        if (!pt) {
+            return;
+        }
+        if (!pt->online) {
+            remind_device_offline();
             return;
         }
         if (is_media_button_param(ps.name)) {
