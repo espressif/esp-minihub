@@ -7,14 +7,15 @@ menu "JS plugins"
 
     config MINIHUB_JS_WORKER_STACK_SIZE
         int "js_worker task stack size (bytes, PSRAM)"
-        default 32768
+        default 65536
         range 16384 131072
         depends on MINIHUB_JS_PLUGINS
         help
             FreeRTOS stack for the dedicated QuickJS worker. All JS_Eval /
             JS_Call run on this task so the runtime stack limit matches a
             single known stack. Raise if a large L2 script overflows during
-            compile; lower only if PSRAM is scarce.
+            compile (miot_js main.js is ~200 KB and needs a deep C stack for
+            the recursive-descent parser); lower only if PSRAM is scarce.
 
     config MINIHUB_JS_MDNS
         bool "L2 host.mdns: one-shot mDNS service discovery"
@@ -44,7 +45,7 @@ menu "JS plugins"
 
     config MINIHUB_JS_WORKER_STACK_BUDGET
         int "QuickJS C-stack budget on js_worker (bytes)"
-        default 24576
+        default 49152
         range 8192 126976
         depends on MINIHUB_JS_PLUGINS
         help
@@ -52,6 +53,7 @@ menu "JS plugins"
             js_worker. Must stay below MINIHUB_JS_WORKER_STACK_SIZE so a
             deep script throws "Maximum call stack size exceeded" instead
             of a hardware stack-protection fault. A value greater than or
-            equal to the task stack fails the build.
+            equal to the task stack fails the build. Keep ~16 KB of
+            FreeRTOS headroom under the task stack.
 
 endmenu
