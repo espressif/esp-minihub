@@ -1782,12 +1782,23 @@ static void adapter_display_label(const char *ad, const cJSON *entry, char *out,
     }
 }
 
+/* Match Web overview.js showActs: protocol action bars only on All or that
+ * adapter chip — not on unrelated auth / broker chips. */
+static bool overview_filter_shows_adapter(const char *ad)
+{
+    return overview_filter_is_all() ||
+           (ad != nullptr && ad[0] != '\0' &&
+            strcmp(s_overview_filter_ad, ad) == 0);
+}
+
 void apply_filter_chip_visibility()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    const bool show_matter = minihub_module_overview_adapter_visible("matter");
+    const bool show_matter =
+        minihub_module_overview_adapter_visible("matter") &&
+        overview_filter_shows_adapter("matter");
     set_view_hidden(LCD_VIEW_MATTER_BAR, !show_matter);
     set_label_text(LCD_VIEW_MATTER_STATUS,
                    show_matter ? lcd_tr(LCD_STR_MATTER_READY) : lcd_tr(LCD_STR_MATTER_NOT_READY));
@@ -1800,17 +1811,21 @@ void apply_filter_chip_visibility()
 
 void refresh_radio_bars()
 {
-    const bool show_zb = minihub_module_overview_adapter_visible("zigbee");
-    const bool show_bm = minihub_module_overview_adapter_visible("ble_mesh");
+    const bool show_zb = minihub_module_overview_adapter_visible("zigbee") &&
+                         overview_filter_shows_adapter("zigbee");
+    const bool show_bm = minihub_module_overview_adapter_visible("ble_mesh") &&
+                         overview_filter_shows_adapter("ble_mesh");
     set_view_hidden(LCD_VIEW_ZIGBEE_BAR, !show_zb);
     set_view_hidden(LCD_VIEW_BLE_MESH_BAR, !show_bm);
     if (!show_zb && !show_bm) {
         return;
     }
 
-    const bool zb_on = show_zb && minihub_zigbee_permit_join_active();
-    const bool bm_on = show_bm && (minihub_ble_mesh_permit_provision_active() ||
-                                   minihub_ble_mesh_provisioning_busy());
+    /* Join state is global — keep cross-busy hints even when the other bar is
+     * hidden by the chip filter. */
+    const bool zb_on = minihub_zigbee_permit_join_active();
+    const bool bm_on = minihub_ble_mesh_permit_provision_active() ||
+                       minihub_ble_mesh_provisioning_busy();
 
     if (show_zb) {
         if (zb_on) {
