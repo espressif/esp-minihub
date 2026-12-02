@@ -521,8 +521,13 @@ static esp_err_t send_login_page_injected(httpd_req_t *req, const char *path, bo
 static esp_err_t handle_login_page(httpd_req_t *req)
 {
 #if CONFIG_MINIHUB_WEB_UI
-    /* reason=expired is the console's "session is over" hop. Kill the session
-     * on this response so the page cannot bounce back into device APIs. */
+    /* reason=expired is the console's "session is over" hop (idle timeout or
+     * another browser took the single Hub session). Clear only THIS client's
+     * cookie. Do not call minihub_auth_logout(): that wipes the one RAM
+     * session and would kick a newer login, unlock the LCD web-guard, and
+     * leave the new browser's console on a dead cookie. Idle expiry already
+     * clears the Hub session in minihub_auth_check() when the matching cookie
+     * hits an API; a kicked browser's cookie simply no longer matches. */
     char query[64];
     char reason[16];
     bool expired = false;
@@ -530,7 +535,6 @@ static esp_err_t handle_login_page(httpd_req_t *req)
         httpd_query_key_value(query, "reason", reason, sizeof(reason)) == ESP_OK &&
         strcmp(reason, "expired") == 0) {
         expired = true;
-        minihub_auth_logout();
         minihub_auth_clear_session_cookie(req);
     }
     char path[MINIHUB_PATH_MAX];

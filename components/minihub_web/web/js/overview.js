@@ -1209,15 +1209,33 @@ let activeAuthModule = '';
 function authModById(id) {
     return modules.find(x => x.id === id) || authModuleFor(id);
 }
+
+/** Drop saved login/session drafts for one module (and wipe secrets in the open form). */
+function clearAuthDrafts(id) {
+    if (!id) return;
+    delete authDrafts[authDraftKey(id, 'login')];
+    delete authDrafts[authDraftKey(id, 'session')];
+    const pass = document.getElementById('auth-pass');
+    if (pass) pass.value = '';
+    const apiKey = document.getElementById('auth-apikey');
+    if (apiKey) apiKey.value = '';
+    const access = document.getElementById('auth-access');
+    if (access) access.value = '';
+    const refresh = document.getElementById('auth-refresh');
+    if (refresh) refresh.value = '';
+}
+
 function saveAuthDraft(id, mode) {
     if (!id) return;
     const k = authDraftKey(id, mode);
+    /* Never keep password / API key in the draft — logout then re-open login
+     * must not restore secrets (Athena 2ad3XSc7). Username/host are fine. */
     authDrafts[k] = {
         user: (document.getElementById('auth-user').value || ''),
-        pass: (document.getElementById('auth-pass').value || ''),
+        pass: '',
         host: (document.getElementById('auth-host') && document.getElementById('auth-host').value) || '',
         keyId: (document.getElementById('auth-keyid') && document.getElementById('auth-keyid').value) || '',
-        apiKey: (document.getElementById('auth-apikey') && document.getElementById('auth-apikey').value) || ''
+        apiKey: ''
     };
 }
 
@@ -1241,13 +1259,14 @@ function loadAuthDraft(mod, mode) {
     const k = authDraftKey(mod && mod.id, mode);
     const d = Object.assign(defaultAuthDraft(mod, mode), authDrafts[k] || {});
     document.getElementById('auth-user').value = d.user || '';
-    document.getElementById('auth-pass').value = d.pass || '';
+    /* Secrets are never restored from drafts. */
+    document.getElementById('auth-pass').value = '';
     const hi = document.getElementById('auth-host');
     if (hi) hi.value = d.host || '';
     const kid = document.getElementById('auth-keyid');
     if (kid) kid.value = d.keyId || '';
     const ak = document.getElementById('auth-apikey');
-    if (ak) ak.value = d.apiKey || '';
+    if (ak) ak.value = '';
 }
 
 function applyAuthLoginLabels(mod, mode) {
@@ -1369,6 +1388,10 @@ function closeAuthLogin() {
     if (activeAuthModule) {
         saveAuthDraft(activeAuthModule, document.getElementById('auth-session-block').hidden ? 'login' : 'session');
     }
+    const pass = document.getElementById('auth-pass');
+    if (pass) pass.value = '';
+    const apiKey = document.getElementById('auth-apikey');
+    if (apiKey) apiKey.value = '';
     notifyCloudLoginUi(false);
     document.getElementById('auth-login-modal').hidden = true;
 }
@@ -1696,10 +1719,16 @@ async function submitAuthLogin() {
 async function logoutModule(id) {
     if (!confirm(t('ov.signout_confirm'))) return;
     toast(t('ov.signing_out'));
+    const mid = id || activeAuthModule;
     try {
-        const r = await moduleRpc(id || activeAuthModule, 'logout');
+        const r = await moduleRpc(mid, 'logout');
         const j = r.json;
         if (r.ok && j && j.result === 'ok') {
+            clearAuthDrafts(mid);
+            const pass = document.getElementById('auth-pass');
+            if (pass) pass.value = '';
+            const apiKey = document.getElementById('auth-apikey');
+            if (apiKey) apiKey.value = '';
             await loadMeta();
             await loadPoints();
             toast(t('ov.signed_out'));

@@ -155,8 +155,8 @@
       "en": "No homes to sync"
     },
     "auth_web_login_busy": {
-      "zh": "网页正在登录，请稍后再试",
-      "en": "The web console is signing in. Try again in a moment."
+      "zh": "正在 Web 页面操作，请稍后重试",
+      "en": "The web console is busy. Try again in a moment."
     },
     "auth_captcha": {
       "zh": "图形验证码",
@@ -740,8 +740,8 @@
       "en": "Reboot MiniHub? Config and device data are kept."
     },
     "confirm_factory_msg": {
-      "zh": "恢复出厂会清除 NVS（Wi-Fi、登录密码）并重启。storage 上的设备数据会保留。继续？",
-      "en": "Factory reset clears NVS (Wi-Fi, login password) and reboots. Device data on storage is kept. Continue?"
+      "zh": "恢复出厂会清除 NVS（Wi-Fi、登录密码）并重启。\nstorage 上的设备数据会保留。\n继续？",
+      "en": "Factory reset clears NVS (Wi-Fi, login password) and reboots.\nDevice data on storage is kept.\nContinue?"
     },
     "confirm_uninstall_fmt": {
       "zh": "确定卸载 %s？",

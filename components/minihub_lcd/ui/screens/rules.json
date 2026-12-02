@@ -366,10 +366,10 @@
           "id": "rules_header",
           "layout": {
             "type": "flex",
-            "flexFlow": "row",
-            "mainAlign": "spaceBetween",
-            "crossAlign": "center",
-            "gap": "12dp"
+            "flexFlow": "column",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
           },
           "placement": {
             "width": "100%",

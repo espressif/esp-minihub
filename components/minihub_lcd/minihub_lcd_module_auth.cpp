@@ -39,6 +39,8 @@ extern "C" {
 #include "minihub_module.h"
 #include "cJSON.h"
 }
+/* Avoid minihub_auth.h (pulls esp_http_server into this component). */
+extern "C" bool minihub_auth_session_active(void);
 
 /* Log tag, not a UI action name; split the literal so the contract lint does
  * not misclassify it as a bare action macro name. */
@@ -101,6 +103,12 @@ struct AuthLoginUi {
 AuthLoginUi s_ui;
 std::shared_ptr<esp_brookesia::lib_utils::TaskScheduler> s_scheduler;
 AuthDoneFn s_on_auth_done;
+
+/* Full-screen view-only shield while the web console holds cloud login.
+ * Semi-transparent so overview stays visible; clicks are absorbed. */
+lv_obj_t *s_web_guard = nullptr;
+lv_obj_t *s_web_guard_card = nullptr;
+lv_obj_t *s_web_guard_lbl = nullptr;
 
 bool current_auth_adapter(char *out, size_t out_len)
 {
@@ -1520,33 +1528,113 @@ void login_overlay_init()
     });
 }
 
+void ensure_web_guard()
+{
+    if (s_web_guard && lv_obj_is_valid(s_web_guard)) {
+        return;
+    }
+    lv_obj_t *parent = lv_layer_top();
+    if (!parent) {
+        return;
+    }
+    s_web_guard = lv_obj_create(parent);
+    if (!s_web_guard) {
+        return;
+    }
+    strip_lv_defaults(s_web_guard);
+    lv_obj_set_size(s_web_guard, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_web_guard, lv_color_hex(0x0b0f1a), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_web_guard, LV_OPA_70, LV_PART_MAIN);
+    lv_obj_clear_flag(s_web_guard, LV_OBJ_FLAG_SCROLLABLE);
+    /* Absorb every touch so nav / cards / login stay view-only. */
+    lv_obj_add_flag(s_web_guard, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(
+        s_web_guard,
+        [](lv_event_t *e) {
+            (void)e;
+            /* Keep the shield up; toast reminds the operator why. */
+            show_toast(lcd_tr(LCD_STR_AUTH_WEB_LOGIN_BUSY), 1800);
+        },
+        LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_flag(s_web_guard, LV_OBJ_FLAG_HIDDEN);
+
+    s_web_guard_card = lv_obj_create(s_web_guard);
+    if (!s_web_guard_card) {
+        return;
+    }
+    strip_lv_defaults(s_web_guard_card);
+    lv_obj_set_size(s_web_guard_card, 420, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(s_web_guard_card, lv_color_hex(0x151b2e), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_web_guard_card, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(s_web_guard_card, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(s_web_guard_card, lv_color_hex(0x6366f1), LV_PART_MAIN);
+    lv_obj_set_style_radius(s_web_guard_card, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(s_web_guard_card, 20, LV_PART_MAIN);
+    lv_obj_clear_flag(s_web_guard_card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(s_web_guard_card, LV_ALIGN_CENTER, 0, 0);
+
+    s_web_guard_lbl = lv_label_create(s_web_guard_card);
+    if (!s_web_guard_lbl) {
+        return;
+    }
+    lv_obj_set_width(s_web_guard_lbl, 380);
+    lv_label_set_long_mode(s_web_guard_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(s_web_guard_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(s_web_guard_lbl, lv_color_hex(0xeef2ff), 0);
+    const lv_font_t *font = overlay_font();
+    if (font) {
+        lv_obj_set_style_text_font(s_web_guard_lbl, font, 0);
+    }
+    lv_label_set_text(s_web_guard_lbl, lcd_tr(LCD_STR_AUTH_WEB_LOGIN_BUSY));
+    lv_obj_center(s_web_guard_lbl);
+}
+
 void set_web_login_notice(bool show)
 {
-    if (show && !s_ui.inited) {
-        login_overlay_init();
-    }
     with_lvgl_lock([show]() {
-        if (!s_ui.root || !lv_obj_is_valid(s_ui.root)) {
-            return;
-        }
         if (!show) {
-            if (s_ui.step == Step::WebBusy) {
+            if (s_web_guard && lv_obj_is_valid(s_web_guard)) {
+                lv_obj_add_flag(s_web_guard, LV_OBJ_FLAG_HIDDEN);
+            }
+            /* Legacy path: login overlay may still be stuck on WebBusy. */
+            if (s_ui.root && lv_obj_is_valid(s_ui.root) && s_ui.step == Step::WebBusy) {
                 hide_overlay();
             }
             return;
         }
-        minihub_lcd_floating_keyboard_hide();
-        s_ui.step = Step::WebBusy;
-        apply_step_visibility();
-        set_hint(lcd_tr(LCD_STR_AUTH_WEB_LOGIN_BUSY));
-        lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(s_ui.root);
+        const bool already_up =
+            s_web_guard && lv_obj_is_valid(s_web_guard) &&
+            !lv_obj_has_flag(s_web_guard, LV_OBJ_FLAG_HIDDEN);
+        if (!already_up) {
+            /* First show (or recreate after remount): drop LCD login / keyboard. */
+            minihub_lcd_floating_keyboard_hide();
+            minihub_lcd_floating_keyboard_set_cursors(nullptr);
+            if (s_ui.root && lv_obj_is_valid(s_ui.root) &&
+                !lv_obj_has_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN)) {
+                hide_overlay();
+            }
+        }
+        ensure_web_guard();
+        if (!s_web_guard || !lv_obj_is_valid(s_web_guard)) {
+            return;
+        }
+        if (s_web_guard_lbl && lv_obj_is_valid(s_web_guard_lbl)) {
+            lv_label_set_text(s_web_guard_lbl, lcd_tr(LCD_STR_AUTH_WEB_LOGIN_BUSY));
+        }
+        lv_obj_remove_flag(s_web_guard, LV_OBJ_FLAG_HIDDEN);
+        /* Always foreground: coalesced refresh / toast / remount can bury the
+         * shield while Hub web session stays active (edge-only used to miss). */
+        lv_obj_move_foreground(s_web_guard);
+        if (s_toast_box && lv_obj_is_valid(s_toast_box) &&
+            !lv_obj_has_flag(s_toast_box, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_move_foreground(s_toast_box);
+        }
     });
 }
 
 void login_overlay_show()
 {
-    if (minihub_module_cloud_login_busy()) {
+    if (minihub_auth_session_active() || minihub_module_cloud_login_busy()) {
         set_web_login_notice(true);
         return;
     }

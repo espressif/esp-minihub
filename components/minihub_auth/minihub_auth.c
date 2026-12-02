@@ -218,6 +218,20 @@ esp_err_t minihub_auth_check(httpd_req_t *req)
     return bearer_ok(req) ? ESP_OK : ESP_ERR_INVALID_STATE;
 }
 
+bool minihub_auth_session_active(void)
+{
+    if (!web_login_on()) {
+        return false;
+    }
+    if (!sess_alive()) {
+        if (s_sess_hex[0]) {
+            sess_clear(NULL);
+        }
+        return false;
+    }
+    return true;
+}
+
 void minihub_auth_touch(httpd_req_t *req)
 {
     if (!web_login_on() || !sess_alive()) {

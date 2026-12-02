@@ -70,9 +70,12 @@ void schedule_sync();
 void open_home_picker();
 
 /**
- * @brief Show or hide the "web console is signing in" card.
+ * @brief Show or hide the full-screen view-only shield while Web holds login.
  *
- * Safe to call when the LVGL lock is already held (`lock_thread` is recursive).
+ * Dismisses any in-progress LCD login / keyboard on first show so Web can
+ * take the lock cleanly. Idempotent while already visible (re-foreground
+ * only) so callers may re-assert during sync refreshes. Safe under an
+ * already-held LVGL lock (recursive).
  */
 void set_web_login_notice(bool show);
 

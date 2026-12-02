@@ -13,6 +13,23 @@ function toggleSecret(btn) {
     btn.setAttribute('aria-label', show ? t('boot.hide_password') : t('boot.show_password'));
 }
 
+/** Hub console session logout (top-right). Clears mh_sess so the LCD unlocks. */
+async function hubLogout() {
+    try {
+        await fetch('/api/auth/logout', { method: 'POST', cache: 'no-store' });
+    } catch (e) {
+        /* still leave the console */
+    }
+    location.replace('/login?reason=logout&r=' + Date.now());
+}
+
+function syncHubLogoutBtn(status) {
+    const btn = document.getElementById('hub-logout-btn');
+    if (!btn) return;
+    const show = !!(status && status.login_auth && status.logged_in);
+    btn.hidden = !show;
+}
+
 (function installAuthFetchGuard() {
     const orig = window.fetch.bind(window);
     let redirecting = false;
@@ -22,6 +39,7 @@ function toggleSecret(btn) {
         return u.indexOf('/api/auth/login') >= 0 ||
             u.indexOf('/api/auth/setup') >= 0 ||
             u.indexOf('/api/auth/status') >= 0 ||
+            u.indexOf('/api/auth/logout') >= 0 ||
             u.indexOf('/login') >= 0;
     }
     function isLoginPath(url) {
@@ -40,12 +58,13 @@ function toggleSecret(btn) {
             return;
         }
         redirecting = true;
-        /* Hop to /login?reason=expired; handle_login_page() clears the session, so
-         * there is no client-side /api/auth/logout (its response could be committed
-         * as the document). window.stop() is deliberately absent: the browser drops
-         * these requests when the navigation commits anyway. It was NOT the blank
-         * login page — that was the server appending a second response after the
-         * 401; see api_auth() in minihub_web.c. */
+        /* Hop to /login?reason=expired; handle_login_page() clears only this
+         * browser's mh_sess cookie (not the Hub RAM session — another console
+         * may have taken it over). No client-side /api/auth/logout: its response
+         * could be committed as the document. window.stop() is deliberately
+         * absent: the browser drops these requests when the navigation commits.
+         * A blank login page was the server appending a second response after
+         * the 401; see api_auth() in minihub_web.c. */
         location.replace('/login?reason=expired&r=' + Date.now());
     }
     function responseNeedsLogin(r, url) {
@@ -79,6 +98,9 @@ function toggleSecret(btn) {
             }
             return r.json();
         }).then(function (j) {
+            if (j) {
+                syncHubLogoutBtn(j);
+            }
             if (sessionEnded(j)) {
                 goLogin();
             }

@@ -51,6 +51,8 @@ extern "C" {
 #include "minihub_pack.h"
 #include "minihub_module.h"
 #include "minihub_geo.h"
+/* Avoid minihub_auth.h (pulls esp_http_server into this component). */
+bool minihub_auth_session_active(void);
 #include "minihub_map.h"
 #include "minihub_ota.h"
 #include "minihub_vibe.h"
@@ -2669,6 +2671,70 @@ static void overview_filtered_clear()
 }
 
 static bool s_auth_force_poll;
+static bool s_auth_poll_skip; /* true: paint from cache only (async poll just finished) */
+static bool s_auth_logged_in;
+static char s_auth_acct[96];
+static std::atomic<bool> s_auth_poll_inflight{false};
+
+void refresh_overview(); /* defined below; auth poll callback paints through it */
+
+/* miot_js status can block for seconds while Spec/cloud HTTP owns the JS
+ * worker. Never call this under the LVGL lock. */
+static void poll_overview_auth_status_unlocked()
+{
+    if (minihub_module_cloud_login_busy()) {
+        return;
+    }
+    char auth_adapter[32] = {};
+    if (!minihub_module_pick_auth_adapter(auth_adapter, sizeof(auth_adapter))) {
+        return;
+    }
+    s_auth_logged_in = false;
+    char logged_out[32] = {};
+    snprintf(logged_out, sizeof(logged_out), "%s",
+             lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN));
+    (void)minihub_module_ui_label(auth_adapter, "logged_out", logged_out, sizeof(logged_out));
+    strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
+    cJSON *result = nullptr;
+    if (minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result) == ESP_OK && result) {
+        const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
+        const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
+        const cJSON *region = cJSON_GetObjectItem(result, "region");
+        if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
+            s_auth_logged_in = true;
+            if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
+                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s",
+                         uid->valuestring, region->valuestring);
+            } else {
+                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
+            }
+        }
+        cJSON_Delete(result);
+    }
+}
+
+static void schedule_overview_auth_poll()
+{
+    if (!s_lcd.scheduler) {
+        return;
+    }
+    bool expected = false;
+    if (!s_auth_poll_inflight.compare_exchange_strong(expected, true,
+                                                      std::memory_order_acq_rel)) {
+        return;
+    }
+    s_lcd.scheduler->post([]() {
+        poll_overview_auth_status_unlocked();
+        s_auth_poll_inflight.store(false, std::memory_order_release);
+        with_lvgl_lock([]() {
+            s_auth_poll_skip = true;
+            if (is_lcd_screen("overview")) {
+                refresh_overview();
+            }
+            request_display_refresh();
+        });
+    });
+}
 
 static void refresh_overview_auth_ui(size_t auth_all)
 {
@@ -2680,38 +2746,20 @@ static void refresh_overview_auth_ui(size_t auth_all)
     char auth_adapter[32] = {};
     const bool auth_visible = minihub_module_pick_auth_adapter(auth_adapter, sizeof(auth_adapter));
     static int s_auth_poll_tick;
-    static bool s_auth_logged_in;
     static bool s_auth_was_logged_in;
     static bool s_auth_auto_sync_done;
-    static char s_auth_acct[96] = {};
     if (s_auth_acct[0] == '\0') {
         snprintf(s_auth_acct, sizeof(s_auth_acct), "%s",
                  lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN));
     }
-    if (auth_visible && (s_auth_force_poll || (s_auth_poll_tick++ % 5) == 0)) {
+    /* Status RPC must not run under the LVGL lock (Spec sync / cloud HTTP can
+     * stall the shared JS worker for many seconds and freeze the panel). */
+    if (auth_visible && !s_auth_poll_skip &&
+        (s_auth_force_poll || (s_auth_poll_tick++ % 5) == 0)) {
         s_auth_force_poll = false;
-        s_auth_logged_in = false;
-        char logged_out[32] = {};
-        snprintf(logged_out, sizeof(logged_out), "%s",
-                 lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN));
-        (void)minihub_module_ui_label(auth_adapter, "logged_out", logged_out, sizeof(logged_out));
-        strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
-        cJSON *result = nullptr;
-        if (minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result) == ESP_OK && result) {
-            const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
-            const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
-            const cJSON *region = cJSON_GetObjectItem(result, "region");
-            if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
-                s_auth_logged_in = true;
-                if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
-                    snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s", uid->valuestring, region->valuestring);
-                } else {
-                    snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
-                }
-            }
-            cJSON_Delete(result);
-        }
+        schedule_overview_auth_poll();
     }
+    s_auth_poll_skip = false;
     const bool logged_in = auth_visible && s_auth_logged_in;
     const char *acct = s_auth_acct;
 
@@ -8482,6 +8530,38 @@ static void set_confirm_cancel_hidden(bool hidden)
     set_view_hidden(path, hidden);
 }
 
+/* Confirm/alert body text is long on some actions (factory reset). Brookesia
+ * labels default to single-line scroll; pin width to the card and wrap so the
+ * full message is visible without swiping. */
+static void apply_confirm_msg_wrap(const char *path)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path) {
+        return;
+    }
+    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    if (!view.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(view, [](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (!obj || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        lv_obj_t *parent = lv_obj_get_parent(obj);
+        lv_coord_t w = 0;
+        if (parent && lv_obj_is_valid(parent)) {
+            w = lv_obj_get_content_width(parent);
+        }
+        /* confirm_card is 420dp with 16dp padding → ~388dp content. */
+        if (w <= 0) {
+            w = 388;
+        }
+        lv_obj_set_width(obj, w);
+        lv_label_set_long_mode(obj, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_LEFT, 0);
+    });
+}
+
 static void show_confirm(const char *title, const char *msg, PendingConfirm kind)
 {
     const std::string screen = current_screen();
@@ -8490,6 +8570,7 @@ static void show_confirm(const char *title, const char *msg, PendingConfirm kind
     set_label_text(path, title);
     snprintf(path, sizeof(path), LCD_VIEW_PATTERN_CONFIRM_MSG, screen.c_str());
     set_label_text(path, msg);
+    apply_confirm_msg_wrap(path);
     s_pending_confirm = kind;
     set_confirm_cancel_hidden(false);
     snprintf(path, sizeof(path), LCD_VIEW_PATTERN_CONFIRM_MODAL, screen.c_str());
@@ -8506,6 +8587,7 @@ static void show_alert(const char *title, const char *msg)
     set_label_text(path, title ? title : "");
     snprintf(path, sizeof(path), LCD_VIEW_PATTERN_CONFIRM_MSG, screen.c_str());
     set_label_text(path, msg ? msg : "");
+    apply_confirm_msg_wrap(path);
     s_pending_confirm = PendingConfirm::Alert;
     set_confirm_cancel_hidden(true);
     snprintf(path, sizeof(path), LCD_VIEW_PATTERN_CONFIRM_MODAL, screen.c_str());
@@ -9297,6 +9379,12 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
                  (scope == LcdRefreshScope::AfterNav) ? "nav" : "full", screen,
                  (long long)screen_ms, (long long)total_ms);
     }
+    /* Device sync floods this path under the LVGL lock; the 1 Hz clock tick
+     * can sit behind the queue. Re-pin the web-login shield here so a Hub
+     * login mid-sync still surfaces on LCD without waiting for the edge. */
+    if (minihub_auth_session_active() || minihub_module_cloud_login_busy()) {
+        module_auth_lcd::set_web_login_notice(true);
+    }
 }
 
 static int device_card_slot_from_event(const gui::Event &ev)
@@ -10009,14 +10097,23 @@ static void on_second_tick()
         refresh_overview_updated_label();
     }
     static bool s_web_login_notice;
-    const bool web_login = minihub_module_cloud_login_busy();
-    if (web_login != s_web_login_notice) {
-        s_web_login_notice = web_login;
-        module_auth_lcd::set_web_login_notice(web_login);
-        if (!web_login) {
-            s_auth_force_poll = true;
-            refresh_lcd_data();
-        }
+    /* Hub web session signed in, or cloud-login dialog/RPC held by the console. */
+    const bool web_login =
+        minihub_auth_session_active() || minihub_module_cloud_login_busy();
+    if (web_login) {
+        /* Re-assert every tick: during Spec/miot sync, coalesced refreshes
+         * hold the LVGL lock for seconds and can bury/invalidate the shield;
+         * edge-only missed the show while session stayed active. */
+        s_web_login_notice = true;
+        module_auth_lcd::set_web_login_notice(true);
+    } else if (s_web_login_notice) {
+        s_web_login_notice = false;
+        module_auth_lcd::set_web_login_notice(false);
+        /* Hide guard then refresh. Auth status RPC is scheduled off the
+         * LVGL lock inside refresh_overview_auth_ui — do not invoke it
+         * inline here (Spec sync can stall the JS worker for seconds). */
+        s_auth_force_poll = true;
+        refresh_lcd_data();
     }
     web_qr_refresh();
 }
