@@ -133,7 +133,11 @@ function isHostLogin(m) {
 
 function lbl(m, key, fb) {
     const L = modLabels(m);
-    return (L && L[key]) || fb || key;
+    if (L && L[key]) return L[key];
+    /* Explicit fb (including '') must win — otherwise missing keys become the
+     * literal key name (e.g. adapterLabel → chip text "filter_label"). */
+    if (arguments.length >= 3) return fb == null ? '' : fb;
+    return key;
 }
 
 function adapterLabel(ad) {
