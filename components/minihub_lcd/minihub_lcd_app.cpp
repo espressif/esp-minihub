@@ -963,7 +963,12 @@ static void floating_keyboard_finish_cb(lv_event_t *e)
 
 static void floating_keyboard_target_cb(lv_event_t *e)
 {
-    if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
+    const lv_event_code_t code = lv_event_get_code(e);
+    /* PRESSED as well as CLICKED: scrollable parents (login overlay, config
+     * Wi-Fi, rules form) often absorb the gesture as a drag and never emit
+     * CLICKED, so waiting only for CLICKED left fields unable to type after
+     * top-layer auto-lift / SCROLL_ON_FOCUS were removed. */
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_CLICKED) {
         return;
     }
     lv_obj_t *target = static_cast<lv_obj_t *>(lv_event_get_target_obj(e));
@@ -972,7 +977,7 @@ static void floating_keyboard_target_cb(lv_event_t *e)
     }
     if (lv_obj_check_type(target, &lv_textarea_class)) {
         floating_keyboard_show(target);
-    } else {
+    } else if (code == LV_EVENT_CLICKED) {
         floating_keyboard_hide();
     }
 }
@@ -1006,11 +1011,21 @@ static void floating_keyboard_ensure_one(lv_obj_t *obj)
         return;
     }
     lv_obj_add_flag(obj, LV_OBJ_FLAG_USER_1);
+    lv_obj_add_event_cb(obj, floating_keyboard_target_cb, LV_EVENT_PRESSED, nullptr);
     lv_obj_add_event_cb(obj, floating_keyboard_target_cb, LV_EVENT_CLICKED, nullptr);
     if (is_ta) {
         /* Default LVGL bullet (U+2022 / LV_SYMBOL_BULLET) often renders as a
          * box or "x" with our fonts; use ASCII '*' for password masks. */
         lv_textarea_set_password_bullet(obj, "*");
+        /* Config Wi-Fi / net fields sit under SCROLLABLE config_main. Chaining
+         * the press up turns a tap into a page drag (no CLICKED, and indev
+         * may never have been wired). Keep the gesture on the field. */
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLL_CHAIN);
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+        /* Start dark; only the field that owns the floating keyboard blinks. */
+        if (obj != s_fkb_active_ta) {
+            floating_keyboard_apply_cursor(obj, false);
+        }
     }
     if (is_dd) {
         /* The list object is created in lv_dropdown's constructor (hidden),
@@ -1075,10 +1090,14 @@ static void floating_keyboard_indev_cb(lv_event_t *e)
         return;
     }
     lv_obj_t *input = floating_keyboard_find_input(hit);
-    /* PRESSED: attach READY/style before a dropdown opens on this gesture. */
+    /* PRESSED: arm + show IME immediately. Scrollable ancestors frequently
+     * suppress the matching CLICKED, which was "tap field, nothing happens". */
     if (code == LV_EVENT_PRESSED) {
         if (input != nullptr) {
             floating_keyboard_ensure_one(input);
+            if (lv_obj_check_type(input, &lv_textarea_class)) {
+                floating_keyboard_show(input);
+            }
         }
         return;
     }
@@ -1101,6 +1120,7 @@ static void floating_keyboard_arm_indev()
     if (s_fkb_indev_armed) {
         return;
     }
+    bool any = false;
     for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev != nullptr;
          indev = lv_indev_get_next(indev)) {
         if (lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) {
@@ -1110,11 +1130,14 @@ static void floating_keyboard_arm_indev()
                               nullptr);
         lv_indev_add_event_cb(indev, floating_keyboard_indev_cb, LV_EVENT_CLICKED,
                               nullptr);
+        any = true;
+    }
+    if (any) {
         s_fkb_indev_armed = true;
         ESP_LOGI(TAG, "floating keyboard: on-demand indev armed");
-        return;
+    } else {
+        ESP_LOGW(TAG, "floating keyboard: no pointer indev to arm");
     }
-    ESP_LOGW(TAG, "floating keyboard: no pointer indev to arm");
 }
 
 extern "C" void minihub_lcd_floating_keyboard_set_cursors(lv_obj_t *active)
@@ -1583,6 +1606,43 @@ static void floating_keyboard_arm_visible_shells()
     floating_keyboard_watch(scr);
 }
 
+/* Config Wi-Fi / static-IP TextInputs live under SCROLLABLE config_main and are
+ * never visited by form_open's arm path. Resolve by view path and attach the
+ * floating-keyboard listeners (idempotent via USER_1). Caller holds LVGL lock.
+ *
+ * Brookesia's refresh_text_input_inner_layout also sets cursor anim_duration=450
+ * and sends FOCUSED on every binding refresh — so SSID + password both blink
+ * until we quiet every field except the active IME target. */
+static void floating_keyboard_arm_path(const char *path)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || path == nullptr || path[0] == '\0') {
+        return;
+    }
+    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    if (!view.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(view, [](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (obj == nullptr || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        floating_keyboard_ensure_one(obj);
+        floating_keyboard_apply_cursor(obj, obj == s_fkb_active_ta);
+    });
+}
+
+static void floating_keyboard_arm_config_inputs()
+{
+    floating_keyboard_init();
+    floating_keyboard_arm_indev();
+    floating_keyboard_arm_path(LCD_VIEW_SYSTEM_WIFI_SSID);
+    floating_keyboard_arm_path(LCD_VIEW_SYSTEM_WIFI_PASS);
+    floating_keyboard_arm_path(LCD_VIEW_SYSTEM_NET_IP);
+    floating_keyboard_arm_path(LCD_VIEW_SYSTEM_NET_MASK);
+    floating_keyboard_arm_path(LCD_VIEW_SYSTEM_NET_DNS);
+}
+
 constexpr lv_coord_t kShellSidebarW = 112;
 constexpr lv_coord_t kShellMainW = 688;
 constexpr lv_coord_t kShellScreenH = 480;
@@ -1697,6 +1757,9 @@ void pin_screen_shell_layout()
                 }
                 scroll_tree_top(lv_obj_get_child(shell, 1));
             }
+            /* Wi-Fi / net TextInputs are under SCROLLABLE config_main — same
+             * class of "tap does nothing" as rules forms. Pre-arm by path. */
+            floating_keyboard_arm_config_inputs();
         }
     });
 }
@@ -2528,6 +2591,9 @@ static void overview_sync_overlay_hide()
 {
     if (s_overview_sync_overlay != nullptr && lv_obj_is_valid(s_overview_sync_overlay)) {
         lv_obj_add_flag(s_overview_sync_overlay, LV_OBJ_FLAG_HIDDEN);
+        /* HIDDEN alone should skip hit-tests; clear CLICKABLE too so a stale
+         * top-layer sheet cannot keep eating taps if visibility races. */
+        lv_obj_remove_flag(s_overview_sync_overlay, LV_OBJ_FLAG_CLICKABLE);
     }
 }
 
@@ -2558,6 +2624,7 @@ static void overview_sync_overlay_show()
 
         s_overview_sync_label = lv_label_create(s_overview_sync_overlay);
         if (s_overview_sync_label == nullptr) {
+            overview_sync_overlay_hide();
             return;
         }
         lv_label_set_text(s_overview_sync_label, lcd_tr(LCD_STR_OVERVIEW_SYNCING));
@@ -2584,6 +2651,7 @@ static void overview_sync_overlay_show()
         }
         lv_obj_clear_flag(s_overview_sync_overlay, LV_OBJ_FLAG_HIDDEN);
     }
+    lv_obj_add_flag(s_overview_sync_overlay, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_foreground(s_overview_sync_overlay);
 }
 
@@ -7992,6 +8060,8 @@ void refresh_config(bool light)
     const int64_t after_wifi = esp_timer_get_time();
     refresh_system_adapters(light);
     const int64_t after_adapters = esp_timer_get_time();
+    /* Binding refreshes remount props; re-arm so USER_1 survives lazy mounts. */
+    floating_keyboard_arm_config_inputs();
     const int64_t total_ms = (after_adapters - t0) / 1000;
     if (total_ms >= 40 || !light) {
         ESP_LOGI(TAG,
