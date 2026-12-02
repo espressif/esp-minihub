@@ -265,7 +265,9 @@ void app_main(void)
 #endif
 
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
-    /* BT controller needs internal DMA heap; init display after Matter/BLE. */
+    /* BT controller needs internal DMA heap; init display after Matter/BLE.
+     * Backlight turns on inside this call — everything above is dark screen. */
+    ESP_LOGI(TAG, "LCD: start HW (backlight) after adapters/Matter");
     err = minihub_lcd_start_hw();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LCD HW init failed: %s", esp_err_to_name(err));
@@ -316,6 +318,7 @@ void app_main(void)
 #endif
 
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
+    ESP_LOGI(TAG, "LCD: start UI mount (overview tree + first refresh)");
     err = minihub_lcd_start_ui();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LCD UI mount failed: %s", esp_err_to_name(err));

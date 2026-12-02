@@ -110,7 +110,10 @@
                 "textColor": "#8b9bb4"
               }
             }
-          ]
+          ],
+          "commonProps": {
+            "hidden": true
+          }
         },
         {
           "type": "button",

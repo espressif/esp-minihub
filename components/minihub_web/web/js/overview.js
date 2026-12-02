@@ -1432,19 +1432,19 @@ function revealAuthChallenge(opts) {
     }
     const hint = document.getElementById('auth-login-hint');
     if (opts.hint != null) hint.textContent = opts.hint;
-    try {
-        two.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest'
-        });
-    } catch (e) {
-        two.scrollIntoView();
-    }
+    /* Do not scrollIntoView here: on phones the soft keyboard / overlay
+     * reflow already moves the card; an extra scroll feels like a poke from below. */
     const focusId = opts.focus || (needCaptcha && !opts.hideCaptcha ? 'auth-icode' : 'auth-ticket');
     const el = document.getElementById(focusId);
     if (el) try {
-        el.focus();
-    } catch (e) {}
+        el.focus({
+            preventScroll: true
+        });
+    } catch (e) {
+        try {
+            el.focus();
+        } catch (e2) {}
+    }
 }
 async function sendAuthVerify() {
     toast(t('ov.sending_code'));

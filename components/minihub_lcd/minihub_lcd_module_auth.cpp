@@ -92,6 +92,9 @@ struct AuthLoginUi {
     Step step = Step::Credentials;
     bool busy = false;
     bool inited = false;
+    /* Cleared SCROLLABLE for the duration of an action-button press so the
+     * login root cannot absorb the tap as a vertical fling. */
+    bool scroll_press_frozen = false;
     char captcha_lv_path[48] = {};
 };
 
@@ -160,6 +163,8 @@ void style_button(lv_obj_t *btn, uint32_t bg, uint32_t border)
     lv_obj_set_style_radius(btn, 8, LV_PART_MAIN);
     lv_obj_set_style_pad_all(btn, 0, LV_PART_MAIN);
     lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
+    /* Tap on 确定/取消 must not fling the SCROLLABLE login root. */
+    lv_obj_remove_flag(btn, LV_OBJ_FLAG_SCROLL_CHAIN);
 }
 
 void style_textarea(lv_obj_t *ta)
@@ -173,20 +178,26 @@ void style_textarea(lv_obj_t *ta)
     lv_obj_set_style_pad_ver(ta, 8, LV_PART_MAIN);
     lv_obj_set_style_text_color(ta, lv_color_hex(0xeef2ff), LV_PART_MAIN);
     lv_obj_set_style_text_font(ta, overlay_font(), LV_PART_MAIN);
-    /* Dark field: default caret is near-invisible; draw a light bar. */
+    /* Dark field: default caret is near-invisible; draw a light bar. Do NOT set
+     * CURSOR anim_duration here — that starts LVGL's blink on every field so
+     * account + password blink together before either is tapped. Duration is
+     * enabled only when floating_keyboard_apply_cursor(..., true). */
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, LV_PART_CURSOR);
     lv_obj_set_style_bg_color(ta, lv_color_hex(0xeef2ff), LV_PART_CURSOR);
     lv_obj_set_style_border_width(ta, 0, LV_PART_CURSOR);
     lv_obj_set_style_pad_left(ta, 1, LV_PART_CURSOR);
     lv_obj_set_style_pad_right(ta, 1, LV_PART_CURSOR);
-    lv_obj_set_style_anim_duration(ta, 400, LV_PART_CURSOR);
+    lv_obj_set_style_anim_duration(ta, 0, LV_PART_CURSOR);
     lv_textarea_set_one_line(ta, true);
     lv_textarea_set_password_bullet(ta, "*");
     lv_obj_remove_flag(ta, LV_OBJ_FLAG_SCROLLABLE);
+    /* Parent overlay scrolls manually; do not let focus auto-lift the card. */
+    lv_obj_remove_flag(ta, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
     /* Labels already name the field; keep the box empty until the user types.
      * Also start with no caret — only the tapped field blinks. */
     auto *ta_ext = reinterpret_cast<lv_textarea_t *>(ta);
     lv_anim_delete(ta, nullptr);
+    lv_obj_remove_state(ta, LV_STATE_FOCUSED);
     ta_ext->cursor.show = 0;
 }
 
@@ -487,44 +498,102 @@ void clear_home_list()
     }
 }
 
+void overlay_scroll_freeze()
+{
+    if (s_ui.scroll_press_frozen) {
+        return;
+    }
+    if (!s_ui.root || !lv_obj_is_valid(s_ui.root) ||
+        !lv_obj_has_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE)) {
+        return;
+    }
+    /* Do not call scroll_to_*; keep current offset, just reject new drags. */
+    lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
+    s_ui.scroll_press_frozen = true;
+}
+
+void overlay_scroll_unfreeze()
+{
+    if (!s_ui.scroll_press_frozen) {
+        return;
+    }
+    s_ui.scroll_press_frozen = false;
+    if (s_ui.root && lv_obj_is_valid(s_ui.root)) {
+        lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(s_ui.root, LV_DIR_VER);
+    }
+}
+
 void hide_overlay()
 {
     minihub_lcd_floating_keyboard_hide();
     clear_captcha_image();
     clear_home_list();
     set_busy(false);
+    overlay_scroll_unfreeze();
     if (s_ui.root && lv_obj_is_valid(s_ui.root)) {
         lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
-/* Root stays scrollable so the user can drag the card (including off-screen).
-   Initial layout is TOP_MID so the title starts visible; keyboard auto-scroll
-   is clamped in floating_keyboard_show so it does not yeet the field alone. */
+/* Snap overlay scroll home. Credentials may leave a large scroll_y (password
+   field + pad_bottom under the keyboard); Captcha must not inherit that or the
+   card opens already above the screen. Safe while IME is up: top-layer keyboard
+   does not auto-lift / restore, so this is not the old confirm up-then-back. */
+void reset_overlay_scroll()
+{
+    if (s_ui.root && lv_obj_is_valid(s_ui.root) &&
+        lv_obj_get_scroll_y(s_ui.root) != 0) {
+        lv_obj_scroll_to_y(s_ui.root, 0, LV_ANIM_OFF);
+    }
+}
+
+/* set_hint / set_text during 登录/确定 must not nudge scroll_y. If PRESSED
+   already froze the root, leave ownership to the press/release pair. */
+void with_overlay_scroll_frozen(const std::function<void()> &fn)
+{
+    const bool owned = !s_ui.scroll_press_frozen;
+    if (owned) {
+        overlay_scroll_freeze();
+    }
+    fn();
+    if (owned) {
+        overlay_scroll_unfreeze();
+    }
+}
+
+/* Freeze on PRESSED (before indev scroll can start); unfreeze on release. */
+void arm_action_btn_no_fling(lv_obj_t *btn)
+{
+    if (!btn) {
+        return;
+    }
+    lv_obj_add_event_cb(
+        btn,
+        [](lv_event_t *e) {
+            const lv_event_code_t code = lv_event_get_code(e);
+            if (code == LV_EVENT_PRESSED) {
+                overlay_scroll_freeze();
+            } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                overlay_scroll_unfreeze();
+            }
+        },
+        LV_EVENT_ALL, nullptr);
+}
+
+/* Keep a fixed TOP_MID slot for every step. Root stays SCROLLABLE so the user
+   can drag while the keyboard is up. */
 void reposition_panel()
 {
     if (!s_ui.panel || !lv_obj_is_valid(s_ui.panel)) {
         return;
     }
     if (s_ui.root && lv_obj_is_valid(s_ui.root)) {
-        lv_obj_scroll_to_y(s_ui.root, 0, LV_ANIM_OFF);
         lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scroll_dir(s_ui.root, LV_DIR_VER);
     }
-    switch (s_ui.step) {
-    case Step::Captcha:
-        lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 28);
-        break;
-    case Step::Sms:
-        lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 36);
-        break;
-    case Step::Homes:
-        lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 24);
-        break;
-    default:
-        lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 20);
-        break;
-    }
+    /* Same Y for every step so Captcha → Sms does not nudge the card. */
+    lv_obj_align(s_ui.panel, LV_ALIGN_TOP_MID, 0, 24);
 }
 
 void apply_step_visibility()
@@ -620,6 +689,7 @@ void show_captcha_from_result(const cJSON *result, const char *fallback_hint)
 
     s_ui.step = Step::Captcha;
     apply_step_visibility();
+    reset_overlay_scroll();
     if (!ok) {
         set_hint(lcd_tr(LCD_STR_AUTH_CAPTCHA_LOAD_FAILED));
     } else if (cJSON_IsString(hint) && hint->valuestring[0]) {
@@ -639,6 +709,7 @@ void show_sms_step(const char *hint_text)
     clear_captcha_image();
     s_ui.step = Step::Sms;
     apply_step_visibility();
+    reset_overlay_scroll();
     set_hint(hint_text ? hint_text : lcd_tr(LCD_STR_AUTH_SMS_SENT_FILL));
     if (s_ui.ticket_ta) {
         lv_textarea_set_text(s_ui.ticket_ta, "");
@@ -894,9 +965,11 @@ void submit_primary()
         }
         std::string u(user);
         std::string p(pass);
-        set_busy(true);
-        set_hint(lcd_tr(LCD_STR_AUTH_SIGNING_IN));
         minihub_lcd_floating_keyboard_hide();
+        with_overlay_scroll_frozen([&]() {
+            set_busy(true);
+            set_hint(lcd_tr(LCD_STR_AUTH_SIGNING_IN));
+        });
         post_fn([u = std::move(u), p = std::move(p)]() mutable { run_login_worker(std::move(u), std::move(p)); });
         return;
     }
@@ -915,12 +988,14 @@ void submit_primary()
             set_hint(lcd_tr(LCD_STR_AUTH_ICODE_REQUIRED));
             return;
         }
-        if (s_ui.icode_ta) {
-            lv_textarea_set_text(s_ui.icode_ta, icode.c_str());
-        }
-        set_busy(true);
-        set_hint(lcd_tr(LCD_STR_AUTH_SENDING_CODE));
         minihub_lcd_floating_keyboard_hide();
+        with_overlay_scroll_frozen([&]() {
+            if (s_ui.icode_ta) {
+                lv_textarea_set_text(s_ui.icode_ta, icode.c_str());
+            }
+            set_busy(true);
+            set_hint(lcd_tr(LCD_STR_AUTH_SENDING_CODE));
+        });
         post_fn([icode = std::move(icode)]() mutable { run_verify_send_worker(std::move(icode)); });
         return;
     }
@@ -931,9 +1006,11 @@ void submit_primary()
             return;
         }
         std::string t(ticket);
-        set_busy(true);
-        set_hint(lcd_tr(LCD_STR_AUTH_VERIFYING));
         minihub_lcd_floating_keyboard_hide();
+        with_overlay_scroll_frozen([&]() {
+            set_busy(true);
+            set_hint(lcd_tr(LCD_STR_AUTH_VERIFYING));
+        });
         post_fn([t = std::move(t)]() mutable { run_verify_worker(std::move(t)); });
     }
 }
@@ -943,9 +1020,11 @@ void refresh_captcha()
     if (s_ui.busy || s_ui.step != Step::Captcha) {
         return;
     }
-    set_busy(true);
-    set_hint(lcd_tr(LCD_STR_AUTH_SENDING_CODE));
     minihub_lcd_floating_keyboard_hide();
+    with_overlay_scroll_frozen([&]() {
+        set_busy(true);
+        set_hint(lcd_tr(LCD_STR_AUTH_SENDING_CODE));
+    });
     post_fn([]() { run_verify_send_worker(std::string()); });
 }
 
@@ -1015,6 +1094,7 @@ void show_home_buttons(cJSON *homes)
     s_ui.step = Step::Homes;
     apply_step_visibility();
     minihub_lcd_floating_keyboard_hide();
+    reset_overlay_scroll();
     if (s_ui.root) {
         lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_ui.root);
@@ -1098,9 +1178,9 @@ void run_sync_with_home(std::string home_id)
         ESP_LOGW(TAG, "auth sync skipped: no auth module");
         with_lvgl_lock([]() {
             notify_sync_feedback(lcd_tr(LCD_STR_AUTH_SYNC_FAILED), 2500);
-            if (s_on_auth_done) {
+        if (s_on_auth_done) {
                 s_on_auth_done();
-            }
+        }
         });
         return;
     }
@@ -1170,8 +1250,8 @@ void run_sync_with_home(std::string home_id)
         if (rpc_err) {
             poll.error = rpc_err;
             poll.ok = false;
-        }
-        cJSON_Delete(result);
+    }
+    cJSON_Delete(result);
     }
 
     with_lvgl_lock([poll]() {
@@ -1189,7 +1269,7 @@ void run_sync_with_home(std::string home_id)
         }
         hide_overlay();
         set_busy(false);
-        if (s_on_auth_done) {
+    if (s_on_auth_done) {
             s_on_auth_done();
         }
     });
@@ -1236,6 +1316,10 @@ void login_overlay_init()
          * above the floating keyboard. Auto keyboard scroll is clamped separately. */
         lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scroll_dir(s_ui.root, LV_DIR_VER);
+        /* Tap on 确定 must not fling the card; keep only intentional drags. */
+        lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_SCROLL_MOMENTUM);
+        lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_SCROLL_ELASTIC);
+        lv_obj_remove_flag(s_ui.root, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
         lv_obj_set_style_pad_bottom(s_ui.root, 320, LV_PART_MAIN);
         lv_obj_add_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN);
 
@@ -1346,6 +1430,7 @@ void login_overlay_init()
         s_ui.refresh_btn = lv_button_create(s_ui.captcha_row);
         lv_obj_set_size(s_ui.refresh_btn, 72, 40);
         style_button(s_ui.refresh_btn, 0x1a2238, 0x243049);
+        arm_action_btn_no_fling(s_ui.refresh_btn);
         lv_obj_add_event_cb(
             s_ui.refresh_btn,
             [](lv_event_t *e) {
@@ -1357,6 +1442,7 @@ void login_overlay_init()
         lv_label_set_text(s_ui.refresh_lbl, lcd_tr(LCD_STR_AUTH_REFRESH_CAPTCHA));
         lv_obj_center(s_ui.refresh_lbl);
         style_text(s_ui.refresh_lbl);
+        lv_obj_remove_flag(s_ui.refresh_lbl, LV_OBJ_FLAG_SCROLL_CHAIN);
 
         s_ui.ticket_ta = lv_textarea_create(s_ui.panel);
         lv_obj_set_size(s_ui.ticket_ta, lv_pct(100), 40);
@@ -1382,6 +1468,7 @@ void login_overlay_init()
 
         s_ui.btn_row = lv_obj_create(s_ui.panel);
         strip_lv_defaults(s_ui.btn_row);
+        lv_obj_remove_flag(s_ui.btn_row, LV_OBJ_FLAG_SCROLL_CHAIN);
         lv_obj_set_width(s_ui.btn_row, lv_pct(100));
         lv_obj_set_height(s_ui.btn_row, 40);
         lv_obj_set_flex_flow(s_ui.btn_row, LV_FLEX_FLOW_ROW);
@@ -1393,6 +1480,7 @@ void login_overlay_init()
         s_ui.cancel_btn = lv_button_create(s_ui.btn_row);
         lv_obj_set_size(s_ui.cancel_btn, 96, 40);
         style_button(s_ui.cancel_btn, 0x1a2238, 0x243049);
+        arm_action_btn_no_fling(s_ui.cancel_btn);
         lv_obj_add_event_cb(
             s_ui.cancel_btn,
             [](lv_event_t *e) {
@@ -1406,10 +1494,12 @@ void login_overlay_init()
         lv_label_set_text(s_ui.cancel_lbl, lcd_tr(LCD_STR_AUTH_CANCEL));
         lv_obj_center(s_ui.cancel_lbl);
         style_text(s_ui.cancel_lbl);
+        lv_obj_remove_flag(s_ui.cancel_lbl, LV_OBJ_FLAG_SCROLL_CHAIN);
 
         s_ui.primary_btn = lv_button_create(s_ui.btn_row);
         lv_obj_set_size(s_ui.primary_btn, 132, 40);
         style_button(s_ui.primary_btn, 0x6366f1, 0x6366f1);
+        arm_action_btn_no_fling(s_ui.primary_btn);
         lv_obj_add_event_cb(
             s_ui.primary_btn,
             [](lv_event_t *e) {
@@ -1421,6 +1511,7 @@ void login_overlay_init()
         lv_label_set_text(s_ui.primary_lbl, lcd_tr(LCD_STR_AUTH_LOGIN));
         lv_obj_center(s_ui.primary_lbl);
         style_text(s_ui.primary_lbl);
+        lv_obj_remove_flag(s_ui.primary_lbl, LV_OBJ_FLAG_SCROLL_CHAIN);
 
         minihub_lcd_floating_keyboard_watch(s_ui.panel);
         /* Create starts every textarea with a blinking caret — clear until tap. */
@@ -1468,18 +1559,21 @@ void login_overlay_show()
         }
         clear_captcha_image();
         set_busy(false);
-        if (s_ui.user_ta) {
-            lv_textarea_set_text(s_ui.user_ta, "");
-        }
-        if (s_ui.pass_ta) {
-            lv_textarea_set_text(s_ui.pass_ta, "");
-        }
-        if (s_ui.icode_ta) {
-            lv_textarea_set_text(s_ui.icode_ta, "");
-        }
-        if (s_ui.ticket_ta) {
-            lv_textarea_set_text(s_ui.ticket_ta, "");
-        }
+        auto clear_ta = [](lv_obj_t *ta) {
+            if (!ta || !lv_obj_is_valid(ta)) {
+                return;
+            }
+            lv_textarea_set_text(ta, "");
+            lv_anim_delete(ta, nullptr);
+            lv_obj_set_style_anim_duration(ta, 0, LV_PART_CURSOR);
+            lv_obj_remove_state(ta, LV_STATE_FOCUSED);
+            reinterpret_cast<lv_textarea_t *>(ta)->cursor.show = 0;
+        };
+        clear_ta(s_ui.user_ta);
+        clear_ta(s_ui.pass_ta);
+        clear_ta(s_ui.icode_ta);
+        clear_ta(s_ui.ticket_ta);
+        minihub_lcd_floating_keyboard_set_cursors(nullptr);
 
         char user_ph[40] = {};
         char pass_ph[40] = {};

@@ -384,25 +384,31 @@
       ]
     },
     "FORM_WHEN_DEV": {
-      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev",
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_dev",
       "args": [
         "form_screens"
       ]
     },
     "FORM_WHEN_PARAM": {
-      "format": "/%s/form_modal/form_card/form_when_section/form_when_param",
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_param_nest/form_when_param",
       "args": [
         "form_screens"
       ]
     },
     "FORM_WHEN_OP": {
-      "format": "/%s/form_modal/form_card/form_when_section/form_when_op",
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_param_nest/form_when_op",
       "args": [
         "form_screens"
       ]
     },
     "FORM_WHEN_VAL": {
-      "format": "/%s/form_modal/form_card/form_when_section/form_when_val",
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_param_nest/form_when_val",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_WHEN_VAL_DD": {
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_param_nest/form_when_val_dd",
       "args": [
         "form_screens"
       ]
@@ -414,25 +420,31 @@
       ]
     },
     "FORM_IF_PARAM": {
-      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param",
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param_nest/form_if_param",
       "args": [
         "form_screens"
       ]
     },
     "FORM_IF_OP": {
-      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_op",
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param_nest/form_if_op",
       "args": [
         "form_screens"
       ]
     },
     "FORM_IF_VAL": {
-      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_val",
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param_nest/form_if_val",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_IF_VAL_DD": {
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param_nest/form_if_val_dd",
       "args": [
         "form_screens"
       ]
     },
     "FORM_IF_COND": {
-      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_cond",
+      "format": "/%s/form_modal/form_card/form_if_section/form_if_row/form_if_param_nest/form_if_cond",
       "args": [
         "form_screens"
       ]
@@ -444,13 +456,19 @@
       ]
     },
     "FORM_THEN_CMD": {
-      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd",
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest/form_then_cmd",
       "args": [
         "form_screens"
       ]
     },
     "FORM_THEN_VAL": {
-      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_val",
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest/form_then_val",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_VAL_DD": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest/form_then_val_dd",
       "args": [
         "form_screens"
       ]
@@ -462,7 +480,7 @@
       ]
     },
     "FORM_WHEN_TIME": {
-      "format": "/%s/form_modal/form_card/form_when_section/form_when_time",
+      "format": "/%s/form_modal/form_card/form_when_section/form_when_dev_nest/form_when_time",
       "args": [
         "form_screens"
       ]
@@ -676,6 +694,12 @@
         "form_screens"
       ]
     },
+    "FORM_WHEN_VAL_PICK": {
+      "format": "form_%s_when_val_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_IF_PARAM_PICK": {
       "format": "form_%s_if_param_pick",
       "args": [
@@ -694,6 +718,12 @@
         "form_screens"
       ]
     },
+    "FORM_IF_VAL_PICK": {
+      "format": "form_%s_if_val_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_THEN_PICK": {
       "format": "form_%s_then_pick",
       "args": [
@@ -708,6 +738,12 @@
     },
     "FORM_THEN_VAL_CHANGED": {
       "format": "form_%s_then_val_changed",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_VAL_PICK": {
+      "format": "form_%s_then_val_pick",
       "args": [
         "form_screens"
       ]
@@ -793,8 +829,11 @@
     "form.ops",
     "form.then_cmds",
     "form.when_val",
+    "form.when_val_opts",
     "form.if_val",
+    "form.if_val_opts",
     "form.then_val",
+    "form.then_val_opts",
     "lang.options",
     "lang.selected",
     "net.dns",
