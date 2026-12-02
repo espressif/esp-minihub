@@ -6,6 +6,7 @@
   "login.title.signin": "Sign in",
   "login.hint.setup": "The username is fixed to admin. Choose a password of at least 6 characters.",
   "login.hint.signin": "Enter the admin password to open the console.",
+  "login.tip.setup": "First sign-in: please set a new password.",
   "login.user": "Username",
   "login.password": "Password",
   "login.submit": "Submit",

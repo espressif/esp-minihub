@@ -107,7 +107,13 @@ class LcdManifestTest(unittest.TestCase):
         self.assertEqual(deps.get("espressif/esp_lvgl_adapter"), "0.6.*")
 
     def test_sibling_brookesia_packages_stay_on_the_measured_08_series(self):
-        """Only gui_lvgl is 0.8.6; pinning its siblings to >=0.8.6 breaks solving."""
+        """Only gui_lvgl is 0.8.6; pinning its siblings to >=0.8.6 breaks solving.
+
+        Brookesia pins live only in the product idf_dependencies (synced into
+        application/minihub_lcd/main/idf_component.yml). Shared Core
+        components/minihub_lcd/idf_component.yml stays empty so ordinary
+        application/minihub does not pull LVGL.
+        """
         deps = lcd_product().get("idf_dependencies") or {}
         cm = (lcd_product().get("component_manifests") or {}).get("minihub_lcd") or {}
         sibling_deps = cm.get("dependencies") or {}
@@ -121,7 +127,8 @@ class LcdManifestTest(unittest.TestCase):
         )
         for name in siblings:
             self.assertEqual(deps.get(name), "0.8.*", f"{name} in idf_dependencies")
-            self.assertEqual(sibling_deps.get(name), "0.8.*", f"{name} in minihub_lcd manifest")
+            self.assertNotIn(name, sibling_deps, f"{name} must not be in Core component_manifests")
+        self.assertEqual(sibling_deps, {}, "minihub_lcd Core component_manifests must stay empty")
 
     def test_require_is_a_delta_not_a_copy(self):
         """deep_merge() already unions `require`, so the product lists only its own add."""

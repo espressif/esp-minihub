@@ -265,16 +265,21 @@ def sync(project_root: Path, app_name: str) -> None:
 
     lcd_yml = project_root / "components" / "minihub_lcd" / "idf_component.yml"
     comp_manifests = prof.get("component_manifests") or {}
-    if comp_manifests.get("minihub_lcd"):
+    if "minihub_lcd" in comp_manifests:
+        # Always rewrite from the product manifest. Brookesia/LVGL belong on
+        # application/minihub_lcd main idf_dependencies; the shared Core yml
+        # stays empty so ordinary minihub never compiles lvgl.
         lcd_yml.write_text(
             yaml_dump(comp_manifests["minihub_lcd"]),
             encoding="utf-8",
         )
     elif app_name == "minihub_lcd" and lcd_yml.exists():
-        # Only the LCD product may remove its own generated yml. Syncing
-        # another product (e.g. minihub / vibe) must not delete it — a
-        # concurrent minihub_lcd cmake would then fail the brookesia gate.
-        lcd_yml.unlink()
+        lcd_yml.write_text(
+            "## Auto-emptied by sync_host_manifest (no component_manifests.minihub_lcd).\n"
+            "## Brookesia/LVGL live on this product's main idf_component.yml.\n"
+            "dependencies: {}\n",
+            encoding="utf-8",
+        )
 
     cmake_path = gen_dir / "minihub_components.cmake"
     if hand_maintained:

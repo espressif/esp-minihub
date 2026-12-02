@@ -49,6 +49,14 @@ bool minihub_auth_password_set(void);
 esp_err_t minihub_auth_check(httpd_req_t *req);
 
 /**
+ * @brief True when a Hub web login session is alive in RAM (idle + absolute caps).
+ *
+ * Independent of any HTTP request. LCD uses this to show a view-only shield
+ * while the console is signed in. False when web login auth is off or logged out.
+ */
+bool minihub_auth_session_active(void);
+
+/**
  * @brief Slide the idle timer and re-issue the session cookie. Call only where a
  * browser actually loads a page (document navigation), so an auto-refreshing
  * tab still times out while a manual reload or a new page visit resets it.

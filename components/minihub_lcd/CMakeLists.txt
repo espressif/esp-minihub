@@ -3,10 +3,15 @@
 
 if(CONFIG_MINIHUB_LCD_UI)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/idf_component.yml")
+    # Brookesia/LVGL come from application/minihub_lcd main idf_component.yml
+    # (not this shared component's yml — that stays empty so ordinary minihub
+    # never downloads lvgl). Fail early if the product forgot to pull them.
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/managed_components/espressif__brookesia_gui_lvgl"
+       AND NOT EXISTS "${CMAKE_SOURCE_DIR}/managed_components/lvgl__lvgl")
         message(FATAL_ERROR
-            "MINIHUB_LCD_UI is enabled but esp-brookesia deps are missing.\n"
-            "  Run: ./tools/apply_sdkconfig_variant.sh lcd && idf.py fullclean build")
+            "MINIHUB_LCD_UI is enabled but esp-brookesia/lvgl are not in managed_components.\n"
+            "  Build product application/minihub_lcd (its main idf_component.yml pulls Brookesia).\n"
+            "  Ordinary application/minihub must leave CONFIG_MINIHUB_LCD_UI unset.")
     endif()
     idf_component_register(
         SRCS "minihub_lcd.c" "minihub_lcd_app.cpp" "minihub_lcd_module_auth.cpp"
@@ -81,6 +86,27 @@ if(CONFIG_MINIHUB_LCD_UI)
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_zigbee/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_ble_mesh/include"
     )
+    # Brookesia/LVGL: PRIV_REQUIRES above is stripped by IDF cycle resolution
+    # (same as pack/web/store). Main's idf_component.yml still pulls them into
+    # the project for application/minihub_lcd; re-attach the component libs so
+    # INTERFACE includes (and transitive ones like boost/json) reach this
+    # compile. Ordinary minihub keeps an empty component yml so Component
+    # Manager never downloads them there.
+    foreach(_lcd_dep IN ITEMS
+            espressif__brookesia_gui_interface
+            espressif__brookesia_lib_utils
+            espressif__brookesia_gui_lvgl
+            espressif__brookesia_hal_adaptor
+            espressif__brookesia_service_manager
+            espressif__brookesia_service_helper
+            espressif__brookesia_service_display
+            espressif__esp_lvgl_adapter
+            lvgl__lvgl)
+        idf_component_get_property(_lcd_dep_lib ${_lcd_dep} COMPONENT_LIB)
+        if(_lcd_dep_lib)
+            target_link_libraries(${COMPONENT_LIB} PRIVATE ${_lcd_dep_lib})
+        endif()
+    endforeach()
 else()
     idf_component_register(
         SRCS "minihub_lcd.c"
