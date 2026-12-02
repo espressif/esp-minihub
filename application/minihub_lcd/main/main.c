@@ -265,15 +265,26 @@ void app_main(void)
 #endif
 
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
-    /* BT controller needs internal DMA heap; init display after Matter/BLE. */
+    /* BT controller needs internal DMA heap; init display after Matter/BLE.
+     * Backlight turns on inside this call — everything above is dark screen.
+     * Mount overview next so the user sees the shell before JS/cloud/MQTT
+     * client work; Wi-Fi STA + site MQTT broker already started above (async). */
+    ESP_LOGI(TAG, "LCD: start HW (backlight) after adapters/Matter");
     err = minihub_lcd_start_hw();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LCD HW init failed: %s", esp_err_to_name(err));
     }
     minihub_heap_log();
+
+    ESP_LOGI(TAG, "LCD: start UI mount (overview) before JS/cloud");
+    err = minihub_lcd_start_ui();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "LCD UI mount failed: %s", esp_err_to_name(err));
+    }
 #endif
 
-    /* L2 / hybrid main.js after adapters started (same order as hub_reload). */
+    /* L2 / hybrid main.js after adapters started (same order as hub_reload).
+     * After overview so plugin devices fill in via point-bus refresh. */
     err = minihub_js_reload();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "JS plugin reload failed: %s", esp_err_to_name(err));
@@ -309,16 +320,11 @@ void app_main(void)
 #endif
 
 #if CONFIG_MINIHUB_RAINMAKER
+    /* Cloud MQTT after overview is on screen — login/sync can block. */
+    ESP_LOGI(TAG, "RainMaker start after overview UI");
     err = minihub_rainmaker_start();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "RainMaker start failed: %s", esp_err_to_name(err));
-    }
-#endif
-
-#if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
-    err = minihub_lcd_start_ui();
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "LCD UI mount failed: %s", esp_err_to_name(err));
     }
 #endif
 

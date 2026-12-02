@@ -47,6 +47,7 @@ if(CONFIG_MINIHUB_LCD_UI)
     target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
     target_include_directories(${COMPONENT_LIB} PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/include"
+        "${CMAKE_CURRENT_LIST_DIR}"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_pack/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_module/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_hub/include"

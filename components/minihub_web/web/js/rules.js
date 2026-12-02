@@ -1904,7 +1904,7 @@ async function rulesEditSave() {
         snap.id = rulesEditMode;
     }
     let next;
-    if (rulesEditMode === 'new') next = (rulesCfg.rules || []).concat([snap]);
+    if (rulesEditMode === 'new') next = [snap].concat(rulesCfg.rules || []);
     else next = (rulesCfg.rules || []).map(function(r) {
         return r.id === snap.id ? snap : r;
     });

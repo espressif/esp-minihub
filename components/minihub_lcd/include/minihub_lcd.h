@@ -22,7 +22,8 @@ esp_err_t minihub_lcd_start(void);
 esp_err_t minihub_lcd_start_hw(void);
 
 /**
- * @brief Parse/mount JSON UI; call after network stacks are up. Requires minihub_lcd_start_hw().
+ * @brief Parse/mount JSON UI (overview). Requires minihub_lcd_start_hw().
+ * Prefer calling right after HW so the shell is visible before JS/cloud work.
  */
 esp_err_t minihub_lcd_start_ui(void);
 

@@ -14,11 +14,10 @@ menu "LCD UI"
         range 500 300000
         help
             Point updates reach the screen through the Hub event bus, so this is
-            not the refresh interval. It is how often the panel re-reads every
-            point in case an event was dropped: a subscription that silently
-            misses one update sticks, because a display has no reconnect. Set it
-            high (the default is 30 s); the coalesce window that actually gates
-            redraws is fixed at 100 ms in the firmware.
+            not the card-rebuild interval. On this tick the panel only refreshes
+            light chrome (overview clock / QR); full card redraws still come from
+            coalesced point.* events (100 ms window in firmware). Keep it high
+            (default 30 s).
 
     config MINIHUB_LCD_UI_VERSION
         string "LCD UI bundle version"

@@ -78,6 +78,10 @@
       "zh": "更新 待授时",
       "en": "Updated - awaiting time"
     },
+    "overview_syncing": {
+      "zh": "数据同步中…",
+      "en": "Syncing…"
+    },
     "auth_cloud": {
       "zh": "云账号",
       "en": "Cloud account"
@@ -1198,6 +1202,10 @@
     "form_err_param": {
       "zh": "请选择触发参数与比较值",
       "en": "Pick a parameter and value"
+    },
+    "form_err_range": {
+      "zh": "已限制到有效范围",
+      "en": "Clamped to valid range"
     },
     "form_err_cmd": {
       "zh": "请选择 THEN 动作",
