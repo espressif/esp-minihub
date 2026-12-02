@@ -175,6 +175,8 @@ build:app:
       - application/$MINIHUB_APP/build/bootloader/bootloader.bin
       - application/$MINIHUB_APP/build/bootloader/bootloader.elf
       - application/$MINIHUB_APP/build/partition_table/*.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
       - application/$MINIHUB_APP/build/flasher_args.json
       - $MINIHUB_PLUGINS_DEPLOY_DIR/**/*.mhub
       - application/$MINIHUB_APP/dependencies.lock
@@ -218,6 +220,8 @@ release:app_release:
       - application/$MINIHUB_APP/build/bootloader/bootloader.bin
       - application/$MINIHUB_APP/build/bootloader/bootloader.elf
       - application/$MINIHUB_APP/build/partition_table/*.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
       - application/$MINIHUB_APP/build/flasher_args.json
       - $MINIHUB_PLUGINS_DEPLOY_DIR/**/*.mhub
       - application/$MINIHUB_APP/dependencies.lock
@@ -255,6 +259,8 @@ build:app_lcd:
       - application/$MINIHUB_APP/build/bootloader/bootloader.bin
       - application/$MINIHUB_APP/build/bootloader/bootloader.elf
       - application/$MINIHUB_APP/build/partition_table/*.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
       - application/$MINIHUB_APP/build/flasher_args.json
       - application/$MINIHUB_APP/dependencies.lock
       - application/$MINIHUB_APP/sdkconfig
@@ -295,6 +301,8 @@ release:app_lcd_release:
       - application/$MINIHUB_APP/build/bootloader/bootloader.bin
       - application/$MINIHUB_APP/build/bootloader/bootloader.elf
       - application/$MINIHUB_APP/build/partition_table/*.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
+      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
       - application/$MINIHUB_APP/build/flasher_args.json
       - application/$MINIHUB_APP/dependencies.lock
       - application/$MINIHUB_APP/sdkconfig
