@@ -51,6 +51,9 @@
 #include "cap_mcp_server.h"
 #include "minihub_mcp_server.h"
 #endif
+#if CONFIG_MINIHUB_TAILSCALE
+#include "minihub_tailscale.h"
+#endif
 
 static const char *TAG = "minihub";
 
@@ -211,6 +214,13 @@ void app_main(void)
         ESP_LOGW(TAG, "net init failed: %s (continuing for local UI)", esp_err_to_name(err));
     }
 
+#if CONFIG_MINIHUB_TAILSCALE
+    err = minihub_tailscale_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Tailscale init failed: %s", esp_err_to_name(err));
+    }
+#endif
+
 #if CONFIG_MINIHUB_THREAD_ADAPTER
     {
         /* Start Thread BR before Matter. CHIP platform Dnssd uses OT SRP/DNS
@@ -349,6 +359,14 @@ void app_main(void)
     /* Start HTTP MCP if IP arrived before tool registration; later GOT_IP also hooks. */
     if (minihub_net_has_ip()) {
         minihub_mcp_notify_got_ip();
+    }
+#endif
+#if CONFIG_MINIHUB_TAILSCALE
+    if (minihub_net_has_ip()) {
+        err = minihub_tailscale_start_if_configured();
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Tailscale start: %s", esp_err_to_name(err));
+        }
     }
 #endif
     ESP_LOGI(TAG, "MiniHub ready (net=%s prov=%s web_ui=%s lcd_ui=%s eth=%d wifi=%d)",

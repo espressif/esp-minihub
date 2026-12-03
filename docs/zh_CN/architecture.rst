@@ -45,6 +45,8 @@ Thread）、站点自己跑的 MQTT broker 与部署服务器 —— 它们同�
 
 两种都不由 Host Core 去说云：Core 只拥有点位与事件总线，把点位翻成某个云自己的
 设备/服务语汇，发生在内置那座桥或后装的那个模块里。所以换一家云不会改到 Core。
+RainMaker 与可选的 Tailscale（MicroLink 版）叶子（隧道，不是云侧设备语汇）见
+:doc:`rainmaker` 与 :doc:`tailscale`。
 
 IP 上行：``minihub_net`` —— 见 :doc:`networking`。
 

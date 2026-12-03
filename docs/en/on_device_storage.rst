@@ -136,6 +136,9 @@ NVS and other partitions
      - Contents
    * - NVS (e.g. ``minihub_wifi``)
      - Wi-Fi STA credentials; see :doc:`networking`.
+   * - NVS (``minihub_ts``)
+     - Tailscale (MicroLink) enable flag, hostname, and optional auth key; see
+       :doc:`tailscale`, :doc:`security`.
    * - NVS (auth / Store URL)
      - Web console password, API token, Store base URL overrides (Host auth /
        update components).

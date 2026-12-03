@@ -82,14 +82,20 @@ API、WebSocket 事件、本机规则引擎以及 :doc:`radios` 中所列适配�
 
 .. toctree::
    :maxdepth: 2
-   :caption: 射频与接入
+   :caption: 射频
 
    radios
    matter
    thread
    zigbee
    ble_mesh
+
+.. toctree::
+   :maxdepth: 2
+   :caption: 云与隧道
+
    rainmaker
+   tailscale
 
 .. toctree::
    :maxdepth: 2

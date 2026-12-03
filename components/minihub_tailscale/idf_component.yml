@@ -1,0 +1,9 @@
+## microlink only when CONFIG_MINIHUB_TAILSCALE=y
+## (Component Manager $CONFIG has no CONFIG_ prefix).
+dependencies:
+  idf:
+    version: ">=6.0"
+  camm2325/microlink:
+    version: "^2.3.0"
+    rules:
+      - if: "$CONFIG{MINIHUB_TAILSCALE} == True"

@@ -83,6 +83,10 @@ __attribute__((weak)) void minihub_mcp_notify_got_ip(void)
 {
 }
 
+__attribute__((weak)) void minihub_tailscale_notify_got_ip(void)
+{
+}
+
 static void log_netif_dns(const char *ifname, esp_netif_t *netif)
 {
     if (!netif) {
@@ -204,6 +208,7 @@ static void on_got_ip(const char *ifname, esp_netif_t *netif)
     minihub_rainmaker_notify_got_ip();
     (void)minihub_web_refresh_geo_async();
     minihub_mcp_notify_got_ip();
+    minihub_tailscale_notify_got_ip();
     minihub_lcd_request_refresh();
 }
 

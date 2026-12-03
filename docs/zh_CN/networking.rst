@@ -197,6 +197,12 @@ REST：网络配置
   也一样
 * 反复重连的设备可能耗尽 ``connect_rate_limit``，在那 10 秒窗口剩下的时间里都会被拒
 
+可选的外网通路
+--------------
+
+本页仍只讲以太网与 Wi-Fi 上行。Tailscale（MicroLink 版）叶子（``100.x``）与
+RainMaker 云桥见 :doc:`tailscale` 与 :doc:`rainmaker`。
+
 C API
 -----
 

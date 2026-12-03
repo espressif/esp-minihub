@@ -85,14 +85,20 @@ Upstream platform docs are not duplicated here:
 
 .. toctree::
    :maxdepth: 2
-   :caption: Radios and access
+   :caption: Radios
 
    radios
    matter
    thread
    zigbee
    ble_mesh
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Cloud and tunnel
+
    rainmaker
+   tailscale
 
 .. toctree::
    :maxdepth: 2

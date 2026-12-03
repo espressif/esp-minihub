@@ -130,6 +130,9 @@ NVS 与其它分区
      - 内容
    * - NVS（如 ``minihub_wifi``）
      - Wi-Fi STA 凭据；见 :doc:`networking`。
+   * - NVS（``minihub_ts``）
+     - Tailscale（MicroLink 版）启用标志、主机名与可选 auth key；见
+       :doc:`tailscale`、:doc:`security`。
    * - NVS（鉴权 / Store URL）
      - Web 控制台密码、API token、Store 基址覆盖等。
    * - 射频栈 NVS（常在 ``fctry``）

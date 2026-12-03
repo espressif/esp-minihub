@@ -14,6 +14,7 @@ set(_REQUIRES
     minihub_js
     minihub_scenes minihub_auth minihub_ota minihub_update
     minihub_net
+    minihub_tailscale
     minihub_provision
     minihub_matter
     minihub_thread

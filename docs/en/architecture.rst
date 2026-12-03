@@ -55,7 +55,8 @@ is not a layer either, and each is described where it is implemented
 Either way Host Core is not the one that speaks cloud. It owns points and the
 event bus; the translation into a cloud's own device/service vocabulary happens
 in the bundled bridge or in the installed module, so a cloud change never reaches
-into Core.
+into Core. RainMaker and the optional Tailscale (MicroLink) leaf (a tunnel, not a
+cloud vocabulary) are documented under :doc:`rainmaker` and :doc:`tailscale`.
 
 IP uplink: ``minihub_net`` -- see :doc:`networking`.
 

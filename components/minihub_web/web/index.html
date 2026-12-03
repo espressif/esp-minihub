@@ -12,7 +12,8 @@
       <div class="sys-card sys-spec-frame" id="sys-spec-frame">
         <div class="sys-grid" id="sys-info-grid"></div>
       </div>
-      <div class="sys-card sys-ver-card" id="sys-ver-card">
+      <div class="sys-row2">
+        <div class="sys-card sys-ver-card" id="sys-ver-card">
           <div class="ver-head">
             <button class="btn-sm" type="button" onclick="sysUpdateCheck()" data-i18n="sys.check_update">检查更新</button>
           </div>
@@ -24,77 +25,80 @@
             <div class="sys-note" id="sys-fw-note" data-i18n="sys.none">暂无</div>
           </div>
         </div>
-      <div class="sys-net" style="margin-top:16px" id="sys-tz">
-        <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="sys.tz_title">时区</h3>
-        <div class="sys-hint" data-i18n="sys.tz_hint">事件记录和设备卡片上的时间都按这里的时区显示，不使用浏览器时区。</div>
-        <label for="sys-tz-id" data-i18n="sys.tz_title">时区</label>
-        <select id="sys-tz-id"></select>
-        <div id="sys-tz-now" class="sys-hint"></div>
-        <div class="modal-actions" style="margin-top:8px;justify-content:flex-start">
-          <button class="btn-sm on" type="button" onclick="sysSaveTimezone()" data-i18n="sys.tz_save">保存</button>
-        </div>
-      </div>
-      <div class="sys-net" style="margin-top:16px" id="sys-ota">
-        <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.ota_title">自定义固件升级</h3>
-        <div id="sys-ota-status" class="modal-hint"></div>
-        <div style="height:8px;background:var(--bg2);border-radius:4px;margin:8px 0;overflow:hidden">
-          <div id="sys-ota-bar" style="height:100%;width:0%;background:var(--accent);transition:width .2s"></div>
-        </div>
-        <div class="sys-ota-target-row">
-          <label data-i18n="sys.ota_target_label">升级写入位置</label>
-          <div class="sys-ota-target-opts" style="display:flex;gap:16px;align-items:center">
-            <label class="sys-ota-chk"><input type="checkbox" id="sys-ota-sel-sd" value="sdmmc" /> <span data-i18n="sys.target_sd">SD 卡</span></label>
-            <label class="sys-ota-chk"><input type="checkbox" id="sys-ota-sel-usb" value="usb" /> <span data-i18n="sys.target_usb">U 盘</span></label>
+        <div class="sys-net" id="sys-ota">
+          <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.ota_title">自定义固件升级</h3>
+          <div id="sys-ota-status" class="modal-hint"></div>
+          <div style="height:8px;background:var(--bg2);border-radius:4px;margin:8px 0;overflow:hidden">
+            <div id="sys-ota-bar" style="height:100%;width:0%;background:var(--accent);transition:width .2s"></div>
+          </div>
+          <div class="sys-ota-target-row">
+            <label data-i18n="sys.ota_target_label">升级写入位置</label>
+            <div class="sys-ota-target-opts" style="display:flex;gap:16px;align-items:center">
+              <label class="sys-ota-chk"><input type="checkbox" id="sys-ota-sel-sd" value="sdmmc" /> <span data-i18n="sys.target_sd">SD 卡</span></label>
+              <label class="sys-ota-chk"><input type="checkbox" id="sys-ota-sel-usb" value="usb" /> <span data-i18n="sys.target_usb">U 盘</span></label>
+            </div>
+          </div>
+          <div id="sys-ota-target" class="sys-hint"></div>
+          <label data-i18n="mdl.ota_custom_url">自定义 URL</label>
+          <input id="sys-ota-url" placeholder="http://192.168.x.x/minihub.bin" />
+          <div class="modal-actions" style="margin-top:8px">
+            <button class="btn-sm on" type="button" onclick="sysOtaStartUrl()" data-i18n="mdl.ota_from_url">从 URL 升级</button>
+          </div>
+          <label style="margin-top:12px" data-i18n="mdl.ota_local_upload">本地上传 (.bin)</label>
+          <input id="sys-ota-file" type="file" accept=".bin,application/octet-stream" />
+          <div class="modal-actions" style="margin-top:8px">
+            <button class="btn-sm on" type="button" onclick="sysOtaUpload()" data-i18n="mdl.ota_upload_start">上传并升级</button>
+            <button class="btn-sm" type="button" onclick="sysOtaPoll()" data-i18n="mdl.ota_refresh_status">刷新状态</button>
           </div>
         </div>
-        <div id="sys-ota-target" class="sys-hint"></div>
-        <label data-i18n="mdl.ota_custom_url">自定义 URL</label>
-        <input id="sys-ota-url" placeholder="http://192.168.x.x/minihub.bin" />
-        <div class="modal-actions" style="margin-top:8px">
-          <button class="btn-sm on" type="button" onclick="sysOtaStartUrl()" data-i18n="mdl.ota_from_url">从 URL 升级</button>
+      </div>
+      <div class="sys-row2" style="margin-top:16px">
+        <div class="sys-net" id="sys-tz">
+          <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="sys.tz_title">时区</h3>
+          <div class="sys-hint" data-i18n="sys.tz_hint">事件记录和设备卡片上的时间都按这里的时区显示，不使用浏览器时区。</div>
+          <label for="sys-tz-id" data-i18n="sys.tz_title">时区</label>
+          <select id="sys-tz-id"></select>
+          <div id="sys-tz-now" class="sys-hint"></div>
+          <div class="modal-actions" style="margin-top:8px;justify-content:flex-start">
+            <button class="btn-sm on" type="button" onclick="sysSaveTimezone()" data-i18n="sys.tz_save">保存</button>
+          </div>
         </div>
-        <label style="margin-top:12px" data-i18n="mdl.ota_local_upload">本地上传 (.bin)</label>
-        <input id="sys-ota-file" type="file" accept=".bin,application/octet-stream" />
-        <div class="modal-actions" style="margin-top:8px">
-          <button class="btn-sm on" type="button" onclick="sysOtaUpload()" data-i18n="mdl.ota_upload_start">上传并升级</button>
-          <button class="btn-sm" type="button" onclick="sysOtaPoll()" data-i18n="mdl.ota_refresh_status">刷新状态</button>
+        <div class="sys-net" id="sys-passwd">
+          <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.pw_title">修改登录密码</h3>
+          <label for="sys-pw-old" data-i18n="mdl.pw_old">原密码</label>
+          <div class="secret-field">
+            <input id="sys-pw-old" type="password" maxlength="64" autocomplete="current-password" placeholder="当前登录密码" data-i18n-ph="mdl.pw_old_ph" />
+            <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
+          </div>
+          <label for="sys-pw-new" data-i18n="mdl.pw_new">新密码</label>
+          <div class="secret-field">
+            <input id="sys-pw-new" type="password" maxlength="64" autocomplete="new-password" placeholder="6-64 位" data-i18n-ph="mdl.pw_new_ph" />
+            <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
+          </div>
+          <label for="sys-pw-confirm" data-i18n="mdl.pw_confirm">确认新密码</label>
+          <div class="secret-field">
+            <input id="sys-pw-confirm" type="password" maxlength="64" autocomplete="new-password" placeholder="再次输入新密码" data-i18n-ph="mdl.pw_confirm_ph" />
+            <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
+          </div>
+          <div class="modal-actions" style="margin-top:8px;justify-content:flex-start">
+            <button class="btn-sm on" type="button" onclick="sysChangePassword()" data-i18n="mdl.pw_change">修改密码</button>
+          </div>
+          <div class="sys-hint" id="sys-pw-hint" data-i18n="mdl.pw_hint">修改后请使用新密码重新登录（其它终端会被登出）。</div>
         </div>
       </div>
-      <div class="sys-net" style="margin-top:16px" id="sys-reboot">
-        <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.reboot">重启</h3>
-        <div class="modal-actions" style="justify-content:flex-start">
-          <button class="btn-sm" type="button" onclick="sysReboot()" data-i18n="mdl.reboot">重启</button>
+      <div class="sys-row2" style="margin-top:16px">
+        <div class="sys-net" id="sys-reboot">
+          <div class="modal-actions" style="margin-top:0;justify-content:flex-start">
+            <button class="btn-sm" type="button" onclick="sysReboot()" data-i18n="mdl.reboot">重启</button>
+          </div>
+          <div class="sys-hint" data-i18n="mdl.reboot_hint">重启 MiniHub。不清除 Wi-Fi、登录密码或设备数据。</div>
         </div>
-        <div class="sys-hint" data-i18n="mdl.reboot_hint">重启 MiniHub。不清除 Wi-Fi、登录密码或设备数据。</div>
-      </div>
-      <div class="sys-net" style="margin-top:16px" id="sys-reset">
-        <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.factory_reset">恢复出厂</h3>
-        <div class="modal-actions" style="justify-content:flex-start">
-          <button class="btn-sm" type="button" onclick="sysFactoryReset()" data-i18n="mdl.factory_reset">恢复出厂</button>
+        <div class="sys-net" id="sys-reset">
+          <div class="modal-actions" style="margin-top:0;justify-content:flex-start">
+            <button class="btn-sm" type="button" onclick="sysFactoryReset()" data-i18n="mdl.factory_reset">恢复出厂</button>
+          </div>
+          <div class="sys-hint" data-i18n="mdl.factory_reset_hint">清除 NVS（Wi-Fi、登录密码等）并重启。不清除 storage 上的设备数据。与按键长按恢复出厂相同。</div>
         </div>
-        <div class="sys-hint" data-i18n="mdl.factory_reset_hint">清除 NVS（Wi-Fi、登录密码等）并重启。不清除 storage 上的设备数据。与按键长按恢复出厂相同。</div>
-      </div>
-      <div class="sys-net" style="margin-top:16px" id="sys-passwd">
-        <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="mdl.pw_title">修改登录密码</h3>
-        <label for="sys-pw-old" data-i18n="mdl.pw_old">原密码</label>
-        <div class="secret-field">
-          <input id="sys-pw-old" type="password" maxlength="64" autocomplete="current-password" placeholder="当前登录密码" data-i18n-ph="mdl.pw_old_ph" />
-          <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
-        </div>
-        <label for="sys-pw-new" data-i18n="mdl.pw_new">新密码</label>
-        <div class="secret-field">
-          <input id="sys-pw-new" type="password" maxlength="64" autocomplete="new-password" placeholder="6-64 位" data-i18n-ph="mdl.pw_new_ph" />
-          <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
-        </div>
-        <label for="sys-pw-confirm" data-i18n="mdl.pw_confirm">确认新密码</label>
-        <div class="secret-field">
-          <input id="sys-pw-confirm" type="password" maxlength="64" autocomplete="new-password" placeholder="再次输入新密码" data-i18n-ph="mdl.pw_confirm_ph" />
-          <button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
-        </div>
-        <div class="modal-actions" style="margin-top:8px;justify-content:flex-start">
-          <button class="btn-sm on" type="button" onclick="sysChangePassword()" data-i18n="mdl.pw_change">修改密码</button>
-        </div>
-        <div class="sys-hint" id="sys-pw-hint" data-i18n="mdl.pw_hint">修改后请使用新密码重新登录（其它终端会被登出）。</div>
       </div>
 
     </div>
@@ -145,6 +149,50 @@
             <button class="btn-sm" type="button" onclick="loadSystem()" data-i18n="mdl.refresh">刷新</button>
           </div>
           <div class="sys-hint" data-i18n="mdl.net_ip_hint">修改 IP 后请用新地址打开页面；配置已写入 NVS，重启仍生效。</div>
+        </div>
+        <div class="sys-net" id="sys-tailscale-card" hidden style="margin-top:16px">
+          <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="sys.ts_title">Tailscale</h3>
+          <div class="sys-hint" data-i18n="sys.ts_hint">可选：让 Hub 加入 tailnet，用 100.x 远程访问本机 Web/REST。交互登录优先；auth key 可选。</div>
+          <label class="sys-check" for="sys-ts-enabled">
+            <input id="sys-ts-enabled" type="checkbox" />
+            <span data-i18n="sys.ts_enable">启用 Tailscale</span>
+          </label>
+          <label for="sys-ts-host" data-i18n="sys.ts_hostname">主机名</label>
+          <input id="sys-ts-host" maxlength="63" autocomplete="off" />
+          <div class="sys-hint" id="sys-ts-status-line"></div>
+          <div id="sys-ts-hub-wrap" hidden style="margin-top:10px">
+            <label data-i18n="sys.ts_hub_url">远程控制台</label>
+            <input id="sys-ts-hub-url" readonly />
+            <div class="sys-hint" style="margin-top:10px" data-i18n="sys.ts_hub_qr_hint">手机已连上 Tailscale 后，可在浏览器输入上方地址，或扫码打开 Hub Web</div>
+            <div id="sys-ts-hub-qr" style="margin-top:8px;display:inline-block;padding:8px;background:#fff;border-radius:8px;line-height:0"></div>
+          </div>
+          <div id="sys-ts-login-wrap" hidden>
+            <label data-i18n="sys.ts_login_url">登录链接</label>
+            <input id="sys-ts-login-url" readonly />
+            <div class="modal-actions" style="margin-top:8px;justify-content:flex-start">
+              <button class="btn-sm" type="button" onclick="sysTsCopyLogin()" data-i18n="sys.ts_copy">复制链接</button>
+            </div>
+            <div class="sys-hint" style="margin-top:10px" data-i18n="sys.ts_qr_hint">手机 Tailscale / 浏览器扫码打开登录页</div>
+            <div id="sys-ts-qr" style="margin-top:8px;display:inline-block;padding:8px;background:#fff;border-radius:8px;line-height:0"></div>
+          </div>
+          <details id="sys-ts-key-details">
+            <summary data-i18n="sys.ts_auth_optional">可选 auth key</summary>
+            <label for="sys-ts-auth" data-i18n="sys.ts_auth_key">Auth key</label>
+            <div class="secret-field">
+              <input id="sys-ts-auth" type="password" maxlength="180" autocomplete="off" placeholder="tskey-auth-..." />
+              <button type="button" class="secret-toggle" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button>
+            </div>
+            <label class="sys-check" for="sys-ts-clear-key">
+              <input id="sys-ts-clear-key" type="checkbox" />
+              <span data-i18n="sys.ts_clear_key">清除已保存的 auth key</span>
+            </label>
+          </details>
+          <div class="modal-actions" style="margin-top:14px;justify-content:flex-start">
+            <button class="btn-sm on" type="button" onclick="sysTsApply()" data-i18n="mdl.apply">应用</button>
+            <button class="btn-sm" type="button" onclick="sysTsLogin()" data-i18n="sys.ts_login">交互登录</button>
+            <button class="btn-sm" type="button" onclick="sysTsLogout()" data-i18n="sys.ts_logout">登出</button>
+            <button class="btn-sm" type="button" onclick="sysTsRefresh()" data-i18n="mdl.refresh">刷新</button>
+          </div>
         </div>
       <div class="sys-net adapters-cfg" style="margin-top:16px" id="sys-adapters">
         <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="sys.adapters_title">适配器配置</h3>
@@ -262,6 +310,7 @@
 <div class="toast" id="toast"></div>
 <script src="/web/js/config.js"></script>
 <script src="/web/js/i18n.js"></script>
+<script src="/web/js/qrcode.min.js"></script>
 <script src="/web/js/app.js"></script>
 <script src="/web/js/system.js"></script>
 <script src="/web/js/adapters_config.js"></script>

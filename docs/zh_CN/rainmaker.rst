@@ -9,6 +9,9 @@ RainMaker
 它的 :doc:`data_model` 点位桥接成 RainMaker 设备，这样装了 ESP RainMaker App
 的手机就能看到并控制它们。
 
+若只想在外网继续用现有 Web / REST / MQTT 监听、而不把点位桥进云侧设备模型，见
+:doc:`tailscale`。``tailscale.defaults`` 会默认关掉 RainMaker。
+
 账号绑定（仅限自测）
 --------------------
 
