@@ -1,0 +1,21 @@
+menu "Tailscale"
+
+    config MINIHUB_TAILSCALE
+        bool "Enable Tailscale (Hub joins tailnet as one node)"
+        default n
+        help
+            Wrap MicroLink so the Hub can join a Tailscale tailnet with its own
+            100.x address. Interactive login is the primary path; an auth key is
+            optional. Off by default so public firmware size is unchanged.
+            Unofficial client (not affiliated with Tailscale Inc.).
+
+    config MINIHUB_TAILSCALE_HOSTNAME
+        string "Default Tailscale hostname (empty = microlink default)"
+        depends on MINIHUB_TAILSCALE
+        default ""
+        help
+            Optional default hostname when NVS has none. Runtime config and
+            interactive rename override this. Leave empty to use MicroLink's
+            MAC-based default.
+
+endmenu

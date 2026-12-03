@@ -41,6 +41,10 @@ if(CONFIG_MINIHUB_MCP_SERVER)
     list(APPEND MINIHUB_MAIN_REQUIRES minihub_mcp_server)
 endif()
 
+if(CONFIG_MINIHUB_TAILSCALE)
+    list(APPEND MINIHUB_MAIN_REQUIRES minihub_tailscale)
+endif()
+
 # Store L3 plugins: pull into the IDF build graph so libadapter_*.so can be linked
 # from their archives. They are NOT registered as Host adapters when
 # CONFIG_MINIHUB_DYNAMIC_MODULES=y (see REGISTER_ADAPTER guards in Store plugins).

@@ -221,6 +221,13 @@ Static IP fields must be valid when ``dhcp`` is false. Body max ~2 KB.
 * A device in a reconnect loop can exhaust ``connect_rate_limit`` and then be
   refused for the rest of that 10 s window
 
+Optional off-LAN path
+---------------------
+
+Ethernet and Wi-Fi remain the IP uplinks on this page. For a Tailscale (MicroLink)
+leaf (``100.x``) and for the RainMaker cloud bridge, see :doc:`tailscale` and
+:doc:`rainmaker`.
+
 C API
 -----
 

@@ -78,12 +78,13 @@ Core and services
     ``minihub_config`` ; the soft reload sequence is ``minihub_hub`` ; the console
     session and the optional API token are ``minihub_auth`` ; network credentials
     over SoftAP and the factory reset are ``minihub_provision`` ; Ethernet and
-    Wi-Fi STA come up in ``minihub_net`` ; firmware update state and progress are
-    ``minihub_ota`` ; staging firmware on external media and the Vibe Mode
-    hand-off are ``minihub_vibe`` (Host library plus a nested ``subproject/``
-    that emits the retained ``app,factory`` image — not a product under
-    ``application/``) ; fetching and applying
-    firmware, asset and console packages from the deploy root is
+    Wi-Fi STA come up in ``minihub_net`` ; the optional Tailscale wrap that
+    joins a tailnet (:doc:`tailscale`) is ``minihub_tailscale`` ; firmware
+    update state and progress are ``minihub_ota`` ; staging firmware on
+    external media and the Vibe Mode hand-off are ``minihub_vibe`` (Host
+    library plus a nested ``subproject/`` that emits the retained
+    ``app,factory`` image — not a product under ``application/``) ; fetching
+    and applying firmware, asset and console packages from the deploy root is
     ``minihub_update`` , and the on-device MQTT broker that the site's devices
     connect to is ``minihub_mqtt_broker`` .
 

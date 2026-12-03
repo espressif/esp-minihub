@@ -42,8 +42,11 @@ No transport encryption
 The Host serves plain HTTP and has no TLS listener, so credentials, the Bearer token
 and configuration cross the LAN in clear text. Treat the network as the control plane:
 its own VLAN or SSID, no guest access, and reachability from your services through
-something you terminate elsewhere (a VPN or a reverse proxy). A Hub is not
-safe on a network where strangers can sit.
+something you terminate elsewhere (a VPN or a reverse proxy). An optional
+Tailscale (MicroLink) leaf on the Hub (``CONFIG_MINIHUB_TAILSCALE``; see
+:doc:`tailscale`) can terminate that path on-device; HTTP remains cleartext
+*inside* the tunnel, so network ACLs and the Hub login still matter. A Hub is
+not safe on a network where strangers can sit.
 
 The same applies to what the Hub pulls. Firmware and Store packages are fetched from
 the URL you configure and are validated **structurally** — size and image checksum —
@@ -56,6 +59,9 @@ Where secrets live
 ------------------
 
 * NVS namespace ``minihub`` — the console password and the optional API token.
+* NVS namespace ``minihub_ts`` — optional Tailscale (MicroLink) enable flag,
+  hostname, and auth key when ``CONFIG_MINIHUB_TAILSCALE`` is on (never logged
+  or returned by GET); see :doc:`tailscale`.
 * ``CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN`` — empty by default, which is the state a
   deployment should stay in: REST then accepts a session cookie or the NVS ``api_token``
   (namespace ``minihub``), so the token is one secret per device. Setting a value here is a

@@ -517,6 +517,7 @@ async function loadSystem() {
         const hv = document.getElementById('hub-ver');
         if (hv && sysSnap.version) hv.textContent = 'v' + sysSnap.version;
         sysFillNet();
+        sysTsRefresh();
         if (sysSnap.timezone) applyTimezonePayload(sysSnap.timezone);
         /* The version rows show whatever the device's last probe cached, which is
          * empty right after a boot or a flash. Re-probe once per page load so
@@ -827,4 +828,194 @@ async function sysShowNotes(kind) {
 function closeUpdateNotes() {
     const m = document.getElementById('update-notes-modal');
     if (m) m.hidden = true;
+}
+
+async function sysTsRefresh() {
+    const card = document.getElementById('sys-tailscale-card');
+    if (!card) return;
+    if (!window.minihubTailscale) {
+        card.hidden = true;
+        return;
+    }
+    card.hidden = false;
+    try {
+        const r = await fetch('/api/tailscale/status');
+        if (!r.ok) return;
+        const j = await r.json();
+        const en = document.getElementById('sys-ts-enabled');
+        const host = document.getElementById('sys-ts-host');
+        const line = document.getElementById('sys-ts-status-line');
+        const loginWrap = document.getElementById('sys-ts-login-wrap');
+        const loginUrl = document.getElementById('sys-ts-login-url');
+        if (en) en.checked = !!j.enabled;
+        if (host && document.activeElement !== host) host.value = j.hostname || '';
+        let msg = t('sys.ts_state') + ': ' + (j.state || '-');
+        if (j.ipv4) msg += ' · ' + j.ipv4;
+        if (j.auth_key_set) msg += ' · ' + t('sys.ts_key_saved');
+        if (j.error) msg += ' · ' + j.error;
+        if (line) line.textContent = msg;
+        const hubWrap = document.getElementById('sys-ts-hub-wrap');
+        const hubUrlEl = document.getElementById('sys-ts-hub-url');
+        if (hubWrap && hubUrlEl) {
+            if (j.state === 'connected' && j.ipv4) {
+                const hub = 'http://' + j.ipv4 + '/';
+                hubWrap.hidden = false;
+                hubUrlEl.value = hub;
+                sysTsRenderQr('sys-ts-hub-qr', hub, 'Hub console QR');
+            } else {
+                hubWrap.hidden = true;
+                hubUrlEl.value = '';
+                sysTsRenderQr('sys-ts-hub-qr', '', '');
+            }
+        }
+        if (loginWrap && loginUrl) {
+            if (j.login_url) {
+                loginWrap.hidden = false;
+                loginUrl.value = j.login_url;
+                sysTsRenderQr('sys-ts-qr', j.login_url, 'Tailscale login QR');
+            } else if (j.state === 'connected' || j.state === 'disabled') {
+                loginWrap.hidden = true;
+                loginUrl.value = '';
+                sysTsRenderQr('sys-ts-qr', '', '');
+            }
+            /* Keep a previously shown URL while MicroLink is still connecting. */
+        }
+    } catch (e) {}
+}
+
+function sysTsRenderQr(boxId, url, alt) {
+    const box = document.getElementById(boxId || 'sys-ts-qr');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!url || typeof qrcode !== 'function') return;
+    try {
+        const qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        box.innerHTML = qr.createImgTag(4, 8);
+        const img = box.querySelector('img');
+        if (img) {
+            img.alt = alt || 'QR';
+            img.style.display = 'block';
+        }
+    } catch (e) {}
+}
+
+async function sysTsApply() {
+    const body = {
+        enabled: !!(document.getElementById('sys-ts-enabled') || {}).checked,
+        hostname: ((document.getElementById('sys-ts-host') || {}).value || '').trim()
+    };
+    const clear = !!(document.getElementById('sys-ts-clear-key') || {}).checked;
+    if (clear) {
+        body.clear_auth_key = true;
+    } else {
+        const key = ((document.getElementById('sys-ts-auth') || {}).value || '').trim();
+        if (key) body.auth_key = key;
+    }
+    toast(t('sys.applying'));
+    try {
+        const r = await fetch('/api/tailscale/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            const auth = document.getElementById('sys-ts-auth');
+            if (auth) auth.value = '';
+            const ck = document.getElementById('sys-ts-clear-key');
+            if (ck) ck.checked = false;
+            toast(t('sys.applied'));
+            await sysTsRefresh();
+        } else {
+            toast(t('sys.failed') + (j.error ? ': ' + j.error : ''));
+        }
+    } catch (e) {
+        toast(t('sys.network_error'));
+    }
+}
+
+async function sysTsLogin() {
+    toast(t('sys.ts_login_start'));
+    try {
+        const r = await fetch('/api/tailscale/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            toast(t('sys.ts_login_wait'));
+            if (j.login_url) {
+                const loginWrap = document.getElementById('sys-ts-login-wrap');
+                const loginUrl = document.getElementById('sys-ts-login-url');
+                if (loginWrap && loginUrl) {
+                    loginWrap.hidden = false;
+                    loginUrl.value = j.login_url;
+                    sysTsRenderQr('sys-ts-qr', j.login_url, 'Tailscale login QR');
+                }
+            }
+            /* Auth URL arrives a few seconds after RegisterResponse — poll. */
+            for (let i = 0; i < 45; i++) {
+                await sysTsRefresh();
+                const urlEl = document.getElementById('sys-ts-login-url');
+                if (urlEl && urlEl.value) {
+                    break;
+                }
+                const line = document.getElementById('sys-ts-status-line');
+                if (line && /connected/i.test(line.textContent || '')) {
+                    break;
+                }
+                await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+            }
+            await sysTsRefresh();
+        } else {
+            toast(t('sys.failed') + (j.error ? ': ' + j.error : ''));
+        }
+    } catch (e) {
+        toast(t('sys.network_error'));
+    }
+}
+
+async function sysTsLogout() {
+    if (!window.confirm(t('sys.ts_logout_confirm'))) return;
+    try {
+        const clear = !!(document.getElementById('sys-ts-clear-key') || {}).checked;
+        const r = await fetch('/api/tailscale/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clear_auth_key: clear })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            toast(t('sys.applied'));
+            await sysTsRefresh();
+        } else {
+            toast(t('sys.failed') + (j.error ? ': ' + j.error : ''));
+        }
+    } catch (e) {
+        toast(t('sys.network_error'));
+    }
+}
+
+function sysTsCopyText(elId) {
+    const el = document.getElementById(elId);
+    const url = el && el.value;
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+            toast(t('sys.ts_copied'));
+        }).catch(function () {
+            el.select();
+            toast(t('sys.ts_copy_manual'));
+        });
+    } else {
+        el.select();
+        toast(t('sys.ts_copy_manual'));
+    }
+}
+
+function sysTsCopyLogin() {
+    sysTsCopyText('sys-ts-login-url');
 }

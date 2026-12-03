@@ -35,7 +35,10 @@
 
 Host 只跑明文 HTTP ，也没有 TLS 监听，所以凭据、Bearer token 与配置都是明文穿过局域网。
 请把网络本身当成控制面：独立 VLAN 或 SSID、不给访客可达、需要远程访问就靠你在别处终止的
-东西（VPN 或反向代理）。一个能被陌生人坐进来的网络，不适合放 Hub 。
+东西（VPN 或反向代理）。可选的 Tailscale（MicroLink 版）叶子节点
+（``CONFIG_MINIHUB_TAILSCALE``，见 :doc:`tailscale`）可以把这条通路终止在 Hub
+本机；隧道 **内部** HTTP 仍是明文，所以仍要靠网络 ACL 与 Hub 登录。一个能被
+陌生人坐进来的网络，不适合放 Hub 。
 
 Hub 主动拉取的东西也一样。固件与商店包是按你配置的 URL 去取，并且只做 **结构性** 校验 ——
 尺寸与镜像校验和 —— 不做来源认证：没有任何东西验证过签名。谁能控制那个 URL ，谁就能决定
@@ -46,6 +49,9 @@ Hub 主动拉取的东西也一样。固件与商店包是按你配置的 URL �
 ----------
 
 * NVS 命名空间 ``minihub`` —— 控制台密码与可选的 API token 。
+* NVS 命名空间 ``minihub_ts`` —— 打开 ``CONFIG_MINIHUB_TAILSCALE`` 时的
+  Tailscale（MicroLink 版）启用标志、主机名与可选 auth key（不会打日志，也不会出现在
+  GET 响应里）；见 :doc:`tailscale`。
 * ``CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN`` —— 缺省为空，而部署就该停在空这个状态：
   此时 REST 只接受会话 cookie 或 NVS 里的 ``api_token`` （命名空间 ``minihub`` ），
   也就是每台设备一个密钥。在这里填值是刻意决定，因为编译进去的字符串盖过 NVS ，并让

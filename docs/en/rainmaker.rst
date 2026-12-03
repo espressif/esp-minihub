@@ -9,6 +9,10 @@ The optional ESP RainMaker bridge (:doc:`source_tree` —
 of type ``Gateway`` and bridges its :doc:`data_model` points into RainMaker
 devices, so a phone running the ESP RainMaker app can see and control them.
 
+For an off-LAN path that keeps the existing Web / REST / MQTT listeners and does
+not bridge points into a cloud vocabulary, see :doc:`tailscale`. The
+``tailscale.defaults`` fragment leaves RainMaker off.
+
 Account binding (self-test only)
 --------------------------------
 

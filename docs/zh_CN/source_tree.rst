@@ -75,7 +75,8 @@ Core 与服务
     ``/data/config/*.json`` 的读写在 ``minihub_config`` ；热重载那套顺序在
     ``minihub_hub`` ；控制台会话与可选的 API token 在 ``minihub_auth`` ；收网络凭据
     （ SoftAP ）与恢复出厂在 ``minihub_provision`` ；Ethernet 与 Wi-Fi STA 的拉起在
-    ``minihub_net`` ；固件升级的状态与进度在 ``minihub_ota`` ；把固件暂存到外部介质、
+    ``minihub_net`` ；可选的 Tailscale 封装（加入 tailnet，见 :doc:`tailscale`）在
+    ``minihub_tailscale`` ；固件升级的状态与进度在 ``minihub_ota`` ；把固件暂存到外部介质、
     交接 Vibe Mode 在 ``minihub_vibe`` （Host 库，外加嵌套的
     ``subproject/`` 产出保留的 ``app,factory`` 镜像 —— 不是 ``application/`` 下的产品），从部署根拉取并应用
     固件、资源与控制台包在 ``minihub_update`` ；站点里的 MQTT 设备连的那个内置

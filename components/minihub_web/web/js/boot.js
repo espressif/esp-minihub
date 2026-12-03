@@ -181,11 +181,14 @@ function applyFeatureFlags() {
     fetch('/api/').then(function (r) { return r.ok ? r.json() : null; }).then(function (info) {
         if (!info) return;
         window.minihubLocalMap = !!info.map_enabled;
+        window.minihubTailscale = !!info.tailscale_enabled;
         var mapNav = document.getElementById('nav-map');
         if (mapNav) mapNav.style.display = info.map_enabled ? '' : 'none';
         if (!info.map_enabled && typeof view !== 'undefined' && view === 'map' && typeof switchView === 'function') {
             switchView('overview');
         }
+        var tsCard = document.getElementById('sys-tailscale-card');
+        if (tsCard) tsCard.hidden = !info.tailscale_enabled;
     }).catch(function () {});
 }
 applyFeatureFlags();

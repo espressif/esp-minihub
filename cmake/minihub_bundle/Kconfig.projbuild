@@ -85,6 +85,7 @@ menu "MiniHub"
     endmenu
     menu "Cloud"
         rsource "../../components/minihub_rainmaker/Kconfig.minihub"
+        rsource "../../components/minihub_tailscale/Kconfig.minihub"
     endmenu
     rsource "../../components/minihub_provision/Kconfig.minihub"
 

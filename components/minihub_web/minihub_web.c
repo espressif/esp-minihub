@@ -27,6 +27,9 @@
 #include "esp_timer.h"
 #include "cJSON.h"
 #include "minihub_net.h"
+#if CONFIG_MINIHUB_TAILSCALE
+#include "minihub_tailscale.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "minihub_provision.h"
@@ -1355,6 +1358,11 @@ static esp_err_t handle_api_info(httpd_req_t *req)
 #else
     cJSON_AddBoolToObject(root, "map_enabled", false);
 #endif
+#if CONFIG_MINIHUB_TAILSCALE
+    cJSON_AddBoolToObject(root, "tailscale_enabled", true);
+#else
+    cJSON_AddBoolToObject(root, "tailscale_enabled", false);
+#endif
     cJSON_AddNumberToObject(root, "uptime_ms", (double)uptime_ms);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(uptime_ms / 1000));
     esp_err_t err = send_json(req, root);
@@ -1839,6 +1847,181 @@ static esp_err_t handle_api_net_wifi(httpd_req_t *req)
     cJSON_Delete(resp);
     return send_err;
 }
+
+#if CONFIG_MINIHUB_TAILSCALE
+static const char *ts_state_str(minihub_ts_state_t st)
+{
+    switch (st) {
+    case MINIHUB_TS_DISABLED:
+        return "disabled";
+    case MINIHUB_TS_WAITING_NET:
+        return "waiting_net";
+    case MINIHUB_TS_STARTING:
+        return "starting";
+    case MINIHUB_TS_NEEDS_LOGIN:
+        return "needs_login";
+    case MINIHUB_TS_CONNECTED:
+        return "connected";
+    case MINIHUB_TS_REAUTH_REQUIRED:
+        return "reauth_required";
+    case MINIHUB_TS_ERROR:
+    default:
+        return "error";
+    }
+}
+
+static cJSON *ts_status_json(void)
+{
+    minihub_ts_status_t st;
+    if (minihub_tailscale_get_status(&st) != ESP_OK) {
+        return NULL;
+    }
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return NULL;
+    }
+    cJSON_AddBoolToObject(root, "enabled", st.enabled);
+    cJSON_AddBoolToObject(root, "auth_key_set", st.auth_key_set);
+    cJSON_AddStringToObject(root, "state", ts_state_str(st.state));
+    cJSON_AddStringToObject(root, "hostname", st.hostname);
+    if (st.ipv4[0]) {
+        cJSON_AddStringToObject(root, "ipv4", st.ipv4);
+    }
+    if (st.login_url[0]) {
+        cJSON_AddStringToObject(root, "login_url", st.login_url);
+    }
+    if (st.error[0]) {
+        cJSON_AddStringToObject(root, "error", st.error);
+    }
+    return root;
+}
+
+static esp_err_t handle_api_tailscale_status(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    cJSON *root = ts_status_json();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
+
+static esp_err_t handle_api_tailscale_config(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    char *buf = NULL;
+    size_t buflen = 0;
+    esp_err_t body_err = read_http_body(req, &buf, &buflen, 512);
+    if (body_err == ESP_ERR_INVALID_SIZE) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body too large");
+    }
+    if (body_err != ESP_OK || !buf) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "empty body");
+    }
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid json");
+    }
+
+    minihub_ts_config_t cfg = {0};
+    const cJSON *en = cJSON_GetObjectItem(root, "enabled");
+    if (!cJSON_IsBool(en)) {
+        cJSON_Delete(root);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "enabled required");
+    }
+    cfg.enabled = cJSON_IsTrue(en);
+
+    const cJSON *host = cJSON_GetObjectItem(root, "hostname");
+    if (cJSON_IsString(host) && host->valuestring) {
+        cfg.have_hostname = true;
+        strncpy(cfg.hostname, host->valuestring, sizeof(cfg.hostname) - 1);
+    }
+    if (cJSON_IsTrue(cJSON_GetObjectItem(root, "clear_auth_key"))) {
+        cfg.clear_auth_key = true;
+    } else {
+        const cJSON *key = cJSON_GetObjectItem(root, "auth_key");
+        if (cJSON_IsString(key) && key->valuestring && key->valuestring[0]) {
+            cfg.have_auth_key = true;
+            strncpy(cfg.auth_key, key->valuestring, sizeof(cfg.auth_key) - 1);
+        }
+    }
+    cJSON_Delete(root);
+
+    err = minihub_tailscale_set_config(&cfg);
+    memset(cfg.auth_key, 0, sizeof(cfg.auth_key));
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddStringToObject(resp, "result", err == ESP_OK ? "ok" : "fail");
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+    }
+    esp_err_t send_err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return send_err;
+}
+
+static esp_err_t handle_api_tailscale_login(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = minihub_tailscale_begin_login();
+    cJSON *resp = ts_status_json();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddStringToObject(resp, "result", err == ESP_OK ? "ok" : "fail");
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+    }
+    esp_err_t send_err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return send_err;
+}
+
+static esp_err_t handle_api_tailscale_logout(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    bool clear_key = false;
+    char *buf = NULL;
+    size_t buflen = 0;
+    if (read_http_body(req, &buf, &buflen, 256) == ESP_OK && buf) {
+        cJSON *root = cJSON_Parse(buf);
+        free(buf);
+        if (root) {
+            clear_key = cJSON_IsTrue(cJSON_GetObjectItem(root, "clear_auth_key"));
+            cJSON_Delete(root);
+        }
+    }
+    err = minihub_tailscale_logout(clear_key);
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddStringToObject(resp, "result", err == ESP_OK ? "ok" : "fail");
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+    }
+    esp_err_t send_err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return send_err;
+}
+#endif /* CONFIG_MINIHUB_TAILSCALE */
 
 static cJSON *adapters_enabled_json(void)
 {
@@ -6251,6 +6434,16 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                                                  .handler = handle_api_system_display_name_post };
     httpd_uri_t api_net_cfg = { .uri = "/api/net/config", .method = HTTP_POST, .handler = handle_api_net_config };
     httpd_uri_t api_net_wifi = { .uri = "/api/net/wifi", .method = HTTP_POST, .handler = handle_api_net_wifi };
+#if CONFIG_MINIHUB_TAILSCALE
+    httpd_uri_t api_ts_status = { .uri = "/api/tailscale/status", .method = HTTP_GET,
+                                  .handler = handle_api_tailscale_status };
+    httpd_uri_t api_ts_config = { .uri = "/api/tailscale/config", .method = HTTP_POST,
+                                  .handler = handle_api_tailscale_config };
+    httpd_uri_t api_ts_login = { .uri = "/api/tailscale/login", .method = HTTP_POST,
+                                 .handler = handle_api_tailscale_login };
+    httpd_uri_t api_ts_logout = { .uri = "/api/tailscale/logout", .method = HTTP_POST,
+                                  .handler = handle_api_tailscale_logout };
+#endif
     httpd_uri_t adapters_api = { .uri = "/api/adapters", .method = HTTP_GET, .handler = handle_api_adapters };
     httpd_uri_t config_adapters_get = { .uri = "/api/config/adapters", .method = HTTP_GET,
                                         .handler = handle_api_config_adapters_get };
@@ -6367,6 +6560,12 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                         "/api/system/display_name POST");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_net_cfg), TAG, "/api/net/config");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_net_wifi), TAG, "/api/net/wifi");
+#if CONFIG_MINIHUB_TAILSCALE
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_status), TAG, "/api/tailscale/status");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_config), TAG, "/api/tailscale/config");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_login), TAG, "/api/tailscale/login");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_logout), TAG, "/api/tailscale/logout");
+#endif
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &adapters_api), TAG, "/api/adapters");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &config_adapters_get), TAG, "/api/config/adapters GET");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &config_adapters_put), TAG, "/api/config/adapters PUT");

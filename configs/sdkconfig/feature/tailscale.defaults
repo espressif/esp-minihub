@@ -1,0 +1,9 @@
+# Optional Tailscale leaf (microlink). Not in public application/minihub
+# sdkconfig_features — add `- tailscale` in a product manifest for lab/OEM.
+CONFIG_MINIHUB_TAILSCALE=y
+# Remote path is Tailscale; keep RainMaker off by default in this fragment.
+CONFIG_MINIHUB_RAINMAKER=n
+# WireGuard uses a plain lwIP netif with driver state in netif->state. Without
+# this, esp-netif's global ext callback treats that pointer as esp_netif_t and
+# Load-faults on netif_set_up (IDFGH-18494 / trombik/esp_wireguard#33).
+CONFIG_LWIP_PPP_SUPPORT=y
