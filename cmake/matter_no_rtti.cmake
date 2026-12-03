@@ -22,7 +22,11 @@ function(minihub_matter_apply_chip_cxx_flags component)
             $<$<COMPILE_LANGUAGE:CXX>:CHIP_HAVE_CONFIG_H>)
     else()
         target_compile_options(${_lib} PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17;-DCHIP_HAVE_CONFIG_H;-fno-rtti>)
+            # IDF 6.2 marks wifi_sta_config_t ssid/password WIFI_NONSTRING_ATTR;
+            # CHIP still uses strlen on them (ESP32Utils.cpp). Keep the warning
+            # visible but do not fail the Host build until CHIP switches to
+            # strnlen. CXX-only — same COMPILE_LANGUAGE gate as -fno-rtti.
+            $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17;-DCHIP_HAVE_CONFIG_H;-fno-rtti;-Wno-error=stringop-overread>)
     endif()
 endfunction()
 
@@ -33,7 +37,9 @@ if(CONFIG_MINIHUB_MATTER_ADAPTER)
     # define, SystemBuildConfig.h is skipped and SystemConfig.h #errors
     # (no LWIP/sockets), which then cascades into incomplete *Impl types
     # and an undefined Crypto::DefaultSessionKeystore.
-    foreach(_comp esp_matter_controller esp_matter esp_matter_ota_provider esp_matter_console minihub_matter)
+    # chip is where ESP32Utils.cpp lives; include it so the IDF 6.2 nonstring
+    # Wi-Fi field warning does not fail the Host as an error.
+    foreach(_comp chip esp_matter_controller esp_matter esp_matter_ota_provider esp_matter_console minihub_matter)
         minihub_matter_apply_chip_cxx_flags(${_comp})
     endforeach()
 endif()

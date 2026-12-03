@@ -677,6 +677,11 @@ esp_err_t minihub_adapter_load_all(const cJSON *config)
             const cJSON *enabled = cJSON_GetObjectItem(adapter_cfg, "enabled");
             if (cJSON_IsBool(enabled) && !cJSON_IsTrue(enabled)) {
                 ESP_LOGI(TAG, "adapter '%s' disabled", adapter->name);
+                /* wifi may have been started earlier (or by Matter bootstrap);
+                 * call stop even when it was not in s_active this pass. */
+                if (adapter_name_is(adapter, "wifi") && adapter->stop) {
+                    (void)adapter->stop();
+                }
                 continue;
             }
         }

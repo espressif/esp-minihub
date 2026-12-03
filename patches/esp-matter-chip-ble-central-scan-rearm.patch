@@ -1,0 +1,52 @@
+From: MiniHub Contributors
+Subject: CHIP ESP32 NimBLE: re-arm CHIPoBLE before central scan
+
+With CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC, ble_hs_lock expands to
+ble_hs_ctx->mutex. A NULL ctx Load-faults during Matter BLE
+commissioning. Re-arm CHIPoBLE / InitESPBleLayer before scan.
+
+Component: connectedhomeip (via ESP_MATTER_PATH)
+Apply-Root: ../esp-matter/connectedhomeip/connectedhomeip
+
+Apply: ./tools/apply_component_patches.sh
+---
+diff --git a/src/platform/ESP32/nimble/BLEManagerImpl.cpp b/src/platform/ESP32/nimble/BLEManagerImpl.cpp
+index 71463d6ce4..ed20d35790 100644
+--- a/src/platform/ESP32/nimble/BLEManagerImpl.cpp
++++ b/src/platform/ESP32/nimble/BLEManagerImpl.cpp
+@@ -2093,6 +2093,20 @@ void BLEManagerImpl::OnScanComplete()
+ 
+ void BLEManagerImpl::InitiateScan(BleScanState scanType)
+ {
++    /* MiniHub: central commissioning needs a live NimBLE host. With
++     * CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC, scanning while ble_hs_ctx is NULL
++     * Load-faults in ble_hs_lock (mutex at offsetof 0x24). If BLE was
++     * never brought up, or was deinited / CHIPoBLE disabled after a boot
++     * error, clear the latch and ask DriveBLEState to InitESPBleLayer. */
++    if (ble_hs_get_enabled_state() != 2 /* BLE_HS_ENABLED_STATE_ON */)
++    {
++        ChipLogProgress(Ble, "BLE host down before central scan; re-arm CHIPoBLE");
++        mFlags.Clear(Flags::kBleDeinitAndMemReleased);
++        mFlags.Clear(Flags::kESPBLELayerInitialized);
++        mFlags.Clear(Flags::kGATTServiceStarted);
++        mServiceMode = ConnectivityManager::kCHIPoBLEServiceMode_Enabled;
++    }
++
+     DriveBLEState();
+ 
+     // Check for a valid scan type
+@@ -2103,6 +2117,14 @@ void BLEManagerImpl::InitiateScan(BleScanState scanType)
+         return;
+     }
+ 
++    if (ble_hs_get_enabled_state() != 2 /* BLE_HS_ENABLED_STATE_ON */)
++    {
++        mBLEScanConfig.mBleScanState = BleScanState::kNotScanning;
++        BleConnectionDelegate::OnConnectionError(mBLEScanConfig.mAppState, CHIP_ERROR_INCORRECT_STATE);
++        ChipLogError(Ble, "BLE host still not enabled after DriveBLEState; abort scan");
++        return;
++    }
++
+     // Initialize the device scanner
+     CHIP_ERROR err = mDeviceScanner.Init(this);
+     if (err != CHIP_NO_ERROR)

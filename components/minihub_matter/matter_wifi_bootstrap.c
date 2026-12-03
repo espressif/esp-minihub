@@ -11,8 +11,10 @@
 #include "sdkconfig.h"
 
 #if CONFIG_MINIHUB_NET_WIFI_STA
+#include "minihub_config.h"
 #include "minihub_provision.h"
 
+#include "cJSON.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
@@ -33,8 +35,37 @@ esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t *config)
     return ESP_OK;
 }
 
+static bool wifi_adapter_enabled(void)
+{
+    cJSON *root = minihub_config_get_adapters();
+    if (!cJSON_IsObject(root)) {
+        return true; /* no config yet — keep legacy bootstrap */
+    }
+    cJSON *adapters = cJSON_GetObjectItem(root, "adapters");
+    if (!cJSON_IsObject(adapters)) {
+        return true;
+    }
+    cJSON *wifi = cJSON_GetObjectItem(adapters, "wifi");
+    if (!cJSON_IsObject(wifi)) {
+        return false;
+    }
+    cJSON *enabled = cJSON_GetObjectItem(wifi, "enabled");
+    if (cJSON_IsBool(enabled)) {
+        return cJSON_IsTrue(enabled);
+    }
+    return true;
+}
+
 esp_err_t minihub_matter_wifi_bootstrap(void)
 {
+    /* Hub on Ethernet with adapters.wifi.enabled=false must not esp_wifi_init:
+     * Wi-Fi static/DMA buffers live in INTERNAL heap that the BT controller
+     * also needs for Matter BLE commissioning (btdm_osal_elem_mempool_init). */
+    if (!wifi_adapter_enabled()) {
+        ESP_LOGI(TAG, "skip Wi-Fi bootstrap (adapters.wifi disabled; Matter on ETH/Thread)");
+        return ESP_OK;
+    }
+
     esp_err_t err = esp_netif_init();
     if (err != ESP_OK) {
         return err;

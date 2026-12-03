@@ -1,0 +1,40 @@
+From: MiniHub Contributors
+Subject: CHIP ESP32 NimBLE: refuse StartScan when host is down
+
+NULL-safe guard via ble_hs_get_enabled_state() before ble_hs_id_infer_auto
+(STATIC_TO_DYNAMIC null ctx Load-faults at mutex offsetof 0x24).
+
+Component: connectedhomeip (via ESP_MATTER_PATH)
+Apply-Root: ../esp-matter/connectedhomeip/connectedhomeip
+
+Apply: ./tools/apply_component_patches.sh
+---
+diff --git a/src/platform/ESP32/nimble/ChipDeviceScanner.cpp b/src/platform/ESP32/nimble/ChipDeviceScanner.cpp
+index f7fe13e97b..22d228450d 100644
+--- a/src/platform/ESP32/nimble/ChipDeviceScanner.cpp
++++ b/src/platform/ESP32/nimble/ChipDeviceScanner.cpp
+@@ -20,6 +20,8 @@
+ #include <lib/support/logging/CHIPLogging.h>
+ #include <platform/ESP32/ChipDeviceScanner.h>
+ 
++#include "host/ble_hs.h"
++
+ #define CHIPoBLE_SERVICE_UUID 0xFFF6
+ 
+ namespace chip {
+@@ -103,6 +105,15 @@ CHIP_ERROR ChipDeviceScanner::StartScan(uint16_t timeout)
+     struct ble_gap_disc_params discParams;
+     int rc;
+ 
++    /* CONFIG_BT_NIMBLE_STATIC_TO_DYNAMIC: ble_hs_lock expands to
++     * ble_hs_ctx->mutex. A NULL ctx makes &mutex == 0x24 and Load-faults
++     * inside ble_hs_id_infer_auto. Use get_enabled_state (NULL-safe). */
++    if (ble_hs_get_enabled_state() != 2 /* BLE_HS_ENABLED_STATE_ON */)
++    {
++        ChipLogError(DeviceLayer, "BLE host not enabled; refuse ChipDeviceScanner::StartScan");
++        return CHIP_ERROR_INCORRECT_STATE;
++    }
++
+     /* Figure out address to use while advertising. */
+     rc = ble_hs_id_infer_auto(0, &ownAddrType);
+     if (rc != 0)

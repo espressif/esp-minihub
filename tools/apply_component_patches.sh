@@ -46,8 +46,27 @@ patch_apply_root() {
   fi
 }
 
-patch_target() {
-  grep -E '^--- a/' "$1" | head -1 | sed 's|^--- a/||'
+# All paths touched by the patch (may be more than one).
+patch_targets() {
+  grep -E '^--- a/' "$1" | sed 's|^--- a/||'
+}
+
+# First non-empty added line in the hunk for one path (multi-file idempotency).
+patch_marker_for_rel() {
+  local patch="$1"
+  local rel="$2"
+  awk -v rel="$rel" '
+    $0 == "--- a/" rel { grab = 1; next }
+    grab && /^--- a\// { exit }
+    grab && /^\+[^+]/ {
+      line = $0
+      sub(/^\+/, "", line)
+      if (line ~ /[^[:space:]]/) {
+        print line
+        exit
+      }
+    }
+  ' "$patch"
 }
 
 patch_marker() {
@@ -90,6 +109,21 @@ patch_marker() {
     echo "$m"
     return
   fi
+  m="$(grep -E '^\+.*MiniHub: server-cluster .cpp already in libCHIP' "$1" | head -1 | sed 's/^+//' || true)"
+  if [[ -n "$m" ]]; then
+    echo "$m"
+    return
+  fi
+  m="$(grep -E '^\+.*BLE host down before central scan' "$1" | head -1 | sed 's/^+//' || true)"
+  if [[ -n "$m" ]]; then
+    echo "$m"
+    return
+  fi
+  m="$(grep -E '^\+.*refuse ChipDeviceScanner::StartScan' "$1" | head -1 | sed 's/^+//' || true)"
+  if [[ -n "$m" ]]; then
+    echo "$m"
+    return
+  fi
   grep -E '^\+[^+]' "$1" | head -1 | sed 's/^+//'
 }
 
@@ -101,26 +135,52 @@ is_applied() {
 
 apply_one() {
   local patch_file="$1"
-  local apply_root rel target marker
+  local apply_root
+  local -a targets=()
+  local rel target marker
+  local present=0 need_apply=0
+
   apply_root="$(patch_apply_root "$patch_file")"
-  rel="$(patch_target "$patch_file")"
-  if [[ -z "$rel" ]]; then
+
+  while IFS= read -r rel; do
+    [[ -n "$rel" ]] && targets+=("$rel")
+  done < <(patch_targets "$patch_file")
+
+  if [[ ${#targets[@]} -eq 0 ]]; then
     echo "skip (no path): $(basename "$patch_file")" >&2
     return 0
   fi
-  target="$apply_root/$rel"
-  if [[ ! -f "$target" ]]; then
+
+  # Multi-file: every present target must carry its own hunk marker, or a
+  # partial revert would report "already applied" and leave a Load-fault path.
+  # Single-file: keep patch_marker() specials (rainmaker / ota-provider, …).
+  for rel in "${targets[@]}"; do
+    target="$apply_root/$rel"
+    if [[ ! -f "$target" ]]; then
+      continue
+    fi
+    present=$((present + 1))
+    if [[ ${#targets[@]} -eq 1 ]]; then
+      marker="$(patch_marker "$patch_file")"
+    else
+      marker="$(patch_marker_for_rel "$patch_file" "$rel")"
+    fi
+    if [[ -z "$marker" ]]; then
+      echo "skip (no marker for $rel): $(basename "$patch_file")" >&2
+      return 1
+    fi
+    if ! is_applied "$target" "$marker"; then
+      need_apply=1
+    fi
+  done
+
+  if [[ "$present" -eq 0 ]]; then
     # Component may be absent for this profile (e.g. esp-boost only with LCD/GUI).
-    # Do not fail the whole build — patch applies once the component is present.
-    echo "skip (missing target): $(basename "$patch_file") → $target" >&2
+    echo "skip (missing target): $(basename "$patch_file") → $apply_root/${targets[0]}" >&2
     return 0
   fi
-  marker="$(patch_marker "$patch_file")"
-  if [[ -z "$marker" ]]; then
-    echo "skip (no marker line): $(basename "$patch_file")" >&2
-    return 1
-  fi
-  if is_applied "$target" "$marker"; then
+
+  if [[ "$need_apply" -eq 0 ]]; then
     echo "already applied: $(basename "$patch_file")"
     return 0
   fi
