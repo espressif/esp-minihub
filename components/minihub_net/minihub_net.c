@@ -637,18 +637,28 @@ esp_err_t minihub_net_init(void)
     return ESP_OK;
 }
 
+#if CONFIG_MINIHUB_NET_WIFI_STA
+static bool s_wifi_started;
+#endif
+
 esp_err_t minihub_net_start_wifi(void)
 {
 #if !CONFIG_MINIHUB_NET_WIFI_STA
     return ESP_OK;
 #else
-    static bool s_wifi_started;
     if (!s_started) {
         ESP_LOGE(TAG, "minihub_net_start_wifi: call minihub_net_init first");
         return ESP_ERR_INVALID_STATE;
     }
     if (s_wifi_started) {
         return ESP_OK;
+    }
+    s_wifi_sta_disabled = false;
+    if (s_sta_netif == NULL) {
+        s_sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+        if (s_sta_netif == NULL) {
+            s_sta_netif = esp_netif_create_default_wifi_sta();
+        }
     }
     esp_err_t err = start_wifi_sta();
     if (err == ESP_OK) {
@@ -657,6 +667,49 @@ esp_err_t minihub_net_start_wifi(void)
         ESP_LOGW(TAG, "Wi-Fi start failed: %s", esp_err_to_name(err));
     }
     return err;
+#endif
+}
+
+esp_err_t minihub_net_stop_wifi(void)
+{
+#if !CONFIG_MINIHUB_NET_WIFI_STA
+    return ESP_OK;
+#else
+    /* Latch first so STA_DISCONNECTED does not immediately esp_wifi_connect(). */
+    s_wifi_sta_disabled = true;
+    s_wifi_started = false;
+
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    if (esp_wifi_get_mode(&mode) == ESP_ERR_WIFI_NOT_INIT) {
+        ESP_LOGI(TAG, "Wi-Fi STA stop: driver not init");
+        return ESP_OK;
+    }
+    if (minihub_provision_busy()) {
+        ESP_LOGW(TAG, "Wi-Fi STA stop: provisioning busy; disconnect only");
+        (void)esp_wifi_disconnect();
+        return ESP_OK;
+    }
+
+    (void)esp_wifi_disconnect();
+    /* STA-only: stop + deinit so INTERNAL|DMA buffers return to the heap.
+     * Matter BLE central needs that pool (btdm_osal_elem_mempool_init);
+     * leaving Wi-Fi inited with adapters.wifi disabled OOMs the BT controller.
+     * AP / APSTA keeps SoftAP for web provisioning. */
+    if (mode == WIFI_MODE_STA) {
+        esp_err_t err = esp_wifi_stop();
+        if (err != ESP_OK && err != ESP_ERR_WIFI_NOT_STARTED) {
+            ESP_LOGW(TAG, "esp_wifi_stop: %s", esp_err_to_name(err));
+        }
+        err = esp_wifi_deinit();
+        if (err != ESP_OK && err != ESP_ERR_WIFI_NOT_INIT) {
+            ESP_LOGW(TAG, "esp_wifi_deinit: %s", esp_err_to_name(err));
+            return err;
+        }
+        s_sta_netif = NULL;
+    }
+    refresh_default_netif();
+    ESP_LOGI(TAG, "Wi-Fi STA stopped (adapter disabled)");
+    return ESP_OK;
 #endif
 }
 

@@ -15,6 +15,19 @@ upstreamed and the product depends on it:
   `chip::ScopedNodeId`.
 - `esp-matter-ota-provider-cluster-include.patch` — CHIP renamed
   `ota-provider-cluster.h` → `OTAProviderCluster.h`; update esp-matter includes.
+- `esp-matter-controller-no-dup-server-cluster.patch` — controller must not
+  `SRC_DIRS` CHIP `src/app/server-cluster` when OTA provider + dynamic server
+  are on (`Apply-Root: ../esp-matter`). Those `.cpp` already live in libCHIP;
+  compiling them again link-fails on `DefaultServerCluster` /
+  `ServerClusterInterface`. Keep headers via `include_dirs_list` only.
+- `esp-matter-chip-ble-central-scan-rearm.patch` — re-arm CHIPoBLE /
+  InitESPBleLayer before Matter BLE central scan when the NimBLE host is
+  down (`Apply-Root: ../esp-matter/connectedhomeip/connectedhomeip`).
+- `esp-matter-chip-ble-central-scan-startscan-guard.patch` — refuse
+  `ChipDeviceScanner::StartScan` via NULL-safe `ble_hs_get_enabled_state()`
+  when host ctx is NULL (`STATIC_TO_DYNAMIC` Load-fault at mutex `0x24`).
+  Kept as a separate patch so apply idempotency cannot skip one file while
+  marking the other applied.
 
 **Dropped (superseded by `esp_sha_compat.c`, 2026-10-02):** the two soft-SHA fallback
 patches (`esp-rainmaker-1.16.0-soft-sha-fallback.patch` and its `-managed` variant) made
@@ -64,6 +77,9 @@ if a symptom returns:
    decide whether the patch is already applied, so a lone `#if` makes it re-apply
    forever. A missing target file is skipped, not an error, so a patch for an
    optional component (esp-boost only builds with LCD/GUI) does not fail the build.
+   Prefer **one file per `.patch`**. Multi-file patches are supported: every
+   present `--- a/` target must carry its own hunk marker, or a partial revert
+   would look "already applied" and leave a broken file.
 
 ## Applying
 

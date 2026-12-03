@@ -38,10 +38,14 @@ static esp_err_t wifi_adapter_start(void)
 
 static esp_err_t wifi_adapter_stop(void)
 {
-    /* Do not tear down the Wi-Fi controller on adapter stop/reload. */
+    /* adapters.wifi.enabled=false / hub reload: halt STA reconnect. Leaving the
+     * driver running used to spam "Wi-Fi STA disconnected reason=201". */
     s_started = false;
-    ESP_LOGI(TAG, "Wi-Fi adapter stop (controller left running)");
-    return ESP_OK;
+    esp_err_t err = minihub_net_stop_wifi();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Wi-Fi STA stop: %s", esp_err_to_name(err));
+    }
+    return err;
 }
 
 static esp_err_t wifi_adapter_poll(void)

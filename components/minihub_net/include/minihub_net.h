@@ -49,6 +49,18 @@ esp_err_t minihub_net_init(void);
 esp_err_t minihub_net_start_wifi(void);
 
 /**
+ * @brief Stop Wi-Fi STA uplink (adapter disabled / hub reload).
+ *
+ * Disconnects, stops auto-reconnect, and stops the Wi-Fi driver when it is in
+ * STA-only mode. SoftAP / APSTA provisioning is left alone. Safe if STA was
+ * never started.
+ *
+ * @return
+ *     - ESP_OK: Succeed (including already stopped).
+ */
+esp_err_t minihub_net_stop_wifi(void);
+
+/**
  * @brief True if any enabled uplink has a non-zero IPv4 address; false otherwise.
  *
  * Order: Ethernet, Wi-Fi STA, then SoftAP (provisioning hotspot).
