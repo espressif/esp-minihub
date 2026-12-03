@@ -1,0 +1,30 @@
+From: MiniHub Contributors
+Subject: esp-matter: do not rebuild server-cluster in controller
+
+CHIP already compiles src/app/server-cluster into libCHIP. The controller
+SRC_DIRS entry for the same tree caused multiple-definition link errors
+(DefaultServerCluster, ServerClusterInterface, ...) when
+CONFIG_CHIP_DEVICE_ENABLE_DYNAMIC_SERVER and OTA provider are on.
+
+Component: esp-matter (sibling checkout via ESP_MATTER_PATH)
+Apply-Root: ../esp-matter
+
+Apply: ./tools/apply_component_patches.sh
+---
+diff --git a/components/esp_matter_controller/CMakeLists.txt b/components/esp_matter_controller/CMakeLists.txt
+index 0f867277..a3da45cb 100644
+--- a/components/esp_matter_controller/CMakeLists.txt
++++ b/components/esp_matter_controller/CMakeLists.txt
+@@ -47,8 +47,10 @@ if (CONFIG_ESP_MATTER_CONTROLLER_ENABLE)
+     endif()
+ 
+     if (CONFIG_CHIP_DEVICE_ENABLE_DYNAMIC_SERVER AND CONFIG_ESP_MATTER_OTA_PROVIDER_ENABLED)
+-        list(APPEND src_dirs_list "${MATTER_SDK_PATH}/src/app/clusters/ota-provider"
+-                                  "${MATTER_SDK_PATH}/src/app/server-cluster")
++        # MiniHub: server-cluster .cpp already in libCHIP - do not compile again
++        # (DefaultServerCluster / ServerClusterInterface multiple definition).
++        list(APPEND src_dirs_list "${MATTER_SDK_PATH}/src/app/clusters/ota-provider")
++        list(APPEND include_dirs_list "${MATTER_SDK_PATH}/src/app/server-cluster")
+         list(APPEND exclude_srcs_list "${MATTER_SDK_PATH}/src/app/clusters/ota-provider/CodegenIntegration.cpp")
+     endif()
+ endif()
