@@ -1,0 +1,18 @@
+# minihub_type,create_kind
+# create_kind selects esp_matter endpoint::*::add in matter_bridge.cpp
+minihub_type,create_kind
+light,extended_color_light
+light_strip,extended_color_light
+fan_light,extended_color_light
+switch,on_off_plug
+sensor_contact,contact_sensor
+sensor_occupancy,occupancy_sensor
+sensor_motion,occupancy_sensor
+sensor_temp_humidity,temperature_sensor
+sensor_illuminance,light_sensor
+sensor_water,water_leak_detector
+curtain,window_covering
+cover,window_covering
+airer,window_covering
+speaker,on_off_plug
+air-conditioner,on_off_plug

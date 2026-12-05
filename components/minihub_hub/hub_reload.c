@@ -17,8 +17,10 @@
 #include "minihub_scenes.h"
 #include "minihub_task.h"
 #include "sdkconfig.h"
-#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_THREAD_ADAPTER
+#if CONFIG_MINIHUB_MATTER_ADAPTER
 #include "minihub_matter.h"
+#endif
+#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_THREAD_ADAPTER
 #include "minihub_thread.h"
 #endif
 #include "esp_log.h"
@@ -85,6 +87,14 @@ static esp_err_t hub_soft_reload_locked(const char *adapter_name)
     if (sync_err != ESP_OK && sync_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(TAG, "rainmaker sync after soft reload: %s", esp_err_to_name(sync_err));
     }
+#if CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+    {
+        esp_err_t bsync = minihub_matter_bridge_sync_points();
+        if (bsync != ESP_OK && bsync != ESP_ERR_INVALID_STATE && bsync != ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(TAG, "matter bridge sync after soft reload: %s", esp_err_to_name(bsync));
+        }
+    }
+#endif
     ESP_LOGI(TAG, "soft reload complete (%s)", adapter_name);
     return ESP_OK;
 }
@@ -149,7 +159,24 @@ static esp_err_t hub_reload_locked(void)
 
     minihub_adapter_lifecycle_unlock_quiesced();
 
-#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_THREAD_ADAPTER
+#if CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+    /* Bridge is not a protocol adapter; start after Zigbee/Mesh/etc. so points
+     * already exist to map into bridged endpoints. */
+    {
+        esp_err_t berr = minihub_matter_init();
+        if (berr != ESP_OK && berr != ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(TAG, "Matter bridge init: %s", esp_err_to_name(berr));
+        } else if (minihub_matter_ready()) {
+            esp_err_t serr = minihub_matter_bridge_sync_points();
+            if (serr != ESP_OK && serr != ESP_ERR_INVALID_STATE) {
+                ESP_LOGW(TAG, "Matter bridge sync: %s", esp_err_to_name(serr));
+            }
+        }
+    }
+#endif
+
+#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_THREAD_ADAPTER && \
+    CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
     /* Boot path attaches in main/bringup; reload must re-bind CHIP→OT after
      * Thread is (re)started so FindOperational keeps using OT DNS. */
     if (minihub_thread_ready() && minihub_matter_ready()) {

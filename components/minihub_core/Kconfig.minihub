@@ -1,5 +1,14 @@
 menu "Core"
 
+    config MINIHUB_MAX_POINTS
+        int "Max registered MiniHub points"
+        default 64
+        range 8 128
+        help
+            Cap on points in the registry. Matter bridge size and
+            CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT (bridge builds)
+            must stay in sync: dynamic endpoints ≥ this + aggregator + 1.
+
     config MINIHUB_POINT_DEBOUNCE_MS
         int "Point update debounce (ms, 0=off)"
         default 1000

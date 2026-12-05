@@ -29,6 +29,11 @@ esp_err_t minihub_matter_init(void)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+esp_err_t minihub_matter_bridge_sync_points(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
 bool minihub_matter_ready(void)
 {
     return false;
@@ -258,5 +263,23 @@ esp_err_t minihub_matter_ota_offer(const char *point_id, const char *file_path)
 {
     (void)point_id;
     (void)file_path;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t minihub_matter_fabric_reset(void)
+{
+    set_error("Matter adapter disabled");
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t minihub_matter_open_commissioning_window(void)
+{
+    set_error("Matter adapter disabled");
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t minihub_matter_close_commissioning_window(void)
+{
+    set_error("Matter adapter disabled");
     return ESP_ERR_NOT_SUPPORTED;
 }

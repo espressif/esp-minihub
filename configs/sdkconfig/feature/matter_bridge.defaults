@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Matter bridge (Google Home / Apple Home / other fabrics). Mutually exclusive
+# with feature/matter.defaults (commissioner). Pair with matter_memory /
+# matter_ble / matter_over_eth as needed. Local LAN control — no speaker hub
+# required for IP commissioning.
+
+CONFIG_MINIHUB_MATTER_ADAPTER=y
+CONFIG_MINIHUB_MATTER_ROLE_BRIDGE=y
+# CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER is not set
+# CONFIG_MINIHUB_MATTER_THREAD_VIA_BLE_COMMISSION is not set
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+# Bridge is a Matter server (commissionable). No client commissioner.
+# CONFIG_ENABLE_CHIP_CONTROLLER_BUILD is not set
+# CONFIG_ESP_MATTER_CONTROLLER_ENABLE is not set
+# CONFIG_ESP_MATTER_COMMISSIONER_ENABLE is not set
+CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER=y
+# esp_matter_bridge only adds INCLUDE_DIRS when DATA_MODEL is on (depends on
+# SERVER; default y). Spell it out so a half-edited sdkconfig cannot compile
+# matter_bridge.cpp without <esp_matter_bridge.h>.
+CONFIG_ESP_MATTER_ENABLE_DATA_MODEL=y
+# Keep in lockstep with CONFIG_MINIHUB_MAX_POINTS (minihub_core):
+# DYNAMIC = MAX_POINTS + AGGREGATOR + 1 (root). Build asserts this.
+CONFIG_MINIHUB_MAX_POINTS=64
+CONFIG_ESP_MATTER_AGGREGATOR_ENDPOINT_COUNT=1
+CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=66
+# Attestation / ECDSA on EXAMPLE_DAC can blow a 15 KB CHIP task; hung CHIP
+# task holds ChipStackLock — HTTP paths use non-blocking TryLock (see TryChipStackLock).
+CONFIG_CHIP_TASK_STACK_SIZE=20480
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=10240
+CONFIG_NUM_UDP_ENDPOINTS=16
+CONFIG_LWIP_IPV6_NUM_ADDRESSES=12
+CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT=y
+CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
+CONFIG_LWIP_IPV6_AUTOCONFIG=y
+CONFIG_WIFI_NETWORK_COMMISSIONING_DRIVER=n
+# Matter server needs ≥1 NetworkCommissioning driver (esp-matter static_assert).
+# Advertise Ethernet (Hub already has IP via minihub_net). Do NOT advertise
+# Thread — commissioner apps then demand a Thread BR. ESPEthernetDriver::Init
+# is patched to no-op when ETH_DEF already exists (no second PHY).
+CONFIG_ETHERNET_NETWORK_COMMISSIONING_DRIVER=y
+# CONFIG_THREAD_NETWORK_COMMISSIONING_DRIVER is not set
+# CONFIG_ENABLE_MATTER_OVER_THREAD is not set
+CONFIG_CHIP_PROJECT_CONFIG="../../components/minihub_matter/matter_project_config.h"
+# CONFIG_ESP_MATTER_OTA_PROVIDER_ENABLED is not set
+# CONFIG_CHIP_DEVICE_ENABLE_DYNAMIC_SERVER is not set
+# CONFIG_ESP_MATTER_MEM_ALLOC_MODE_INTERNAL is not set
+CONFIG_ESP_MATTER_MEM_ALLOC_MODE_EXTERNAL=y
+# CONFIG_CHIP_MEM_ALLOC_MODE_DEFAULT is not set
+CONFIG_CHIP_MEM_ALLOC_MODE_EXTERNAL=y

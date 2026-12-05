@@ -19,6 +19,12 @@ extern "C" {
 esp_err_t minihub_matter_init(void);
 bool minihub_matter_ready(void);
 
+/**
+ * @brief Re-scan Core points into Matter bridged endpoints (bridge role only).
+ * No-op / ESP_ERR_NOT_SUPPORTED when built as commissioner.
+ */
+esp_err_t minihub_matter_bridge_sync_points(void);
+
 #if !defined(CONFIG_MINIHUB_THREAD_ADAPTER) || (CONFIG_MINIHUB_THREAD_ADAPTER == 0)
 static inline bool minihub_thread_ready(void) { return false;}
 #endif
@@ -201,6 +207,30 @@ cJSON *minihub_matter_subscriptions_json(void);
 
 cJSON *minihub_matter_status_json(void);
 const char *minihub_matter_last_error(void);
+
+/**
+ * @brief Erase Matter fabrics (and bridge endpoint NVS when role=bridge), then reboot.
+ *
+ * Does **not** wipe Hub Wi-Fi / web login (unlike system factory reset). Schedules
+ * work on a short-lived task; the HTTP handler should return immediately.
+ */
+esp_err_t minihub_matter_fabric_reset(void);
+
+/**
+ * @brief Open a basic commissioning window (bridge / Matter server builds).
+ *
+ * Lets a Matter commissioner app (Google Home, Apple Home, …) add this Hub.
+ * Returns ESP_ERR_NOT_SUPPORTED on commissioner-only builds.
+ */
+esp_err_t minihub_matter_open_commissioning_window(void);
+
+/**
+ * @brief Close the commissioning window (bridge / Matter server builds).
+ *
+ * Ends BLE/on-network pairing advertising. Returns ESP_ERR_NOT_SUPPORTED on
+ * commissioner-only builds.
+ */
+esp_err_t minihub_matter_close_commissioning_window(void);
 
 /**
  * @brief Next free Matter node id (>= 2).

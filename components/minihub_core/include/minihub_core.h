@@ -54,9 +54,13 @@ extern "C" {
 #define MINIHUB_EVENT_MAX     32
 
 /**
- * @brief Maximum number of registered points.
+ * @brief Maximum number of registered points (Kconfig CONFIG_MINIHUB_MAX_POINTS).
  */
+#ifdef CONFIG_MINIHUB_MAX_POINTS
+#define MINIHUB_MAX_POINTS    CONFIG_MINIHUB_MAX_POINTS
+#else
 #define MINIHUB_MAX_POINTS    64
+#endif
 /**
  * @brief Maximum number of command handlers.
  */

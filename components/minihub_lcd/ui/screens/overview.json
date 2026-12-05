@@ -871,7 +871,7 @@
                     "borderColor": "#6366f1"
                   },
                   "placement": {
-                    "width": "96dp",
+                    "width": "112dp",
                     "height": "26dp"
                   },
                   "children": [

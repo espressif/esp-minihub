@@ -9,12 +9,50 @@ menu "Matter"
         default 63 if IDF_TARGET_ESP32S31
 
     config MINIHUB_MATTER_ADAPTER
-        bool "Enable Matter adapter / commissioner"
+        bool "Enable Matter stack"
         default n
+        help
+            Builds the Matter stack. Pick Commissioner or Bridge below — the
+            two roles are mutually exclusive (esp-matter Matter Server vs
+            Commissioner Kconfig, and Apple Home needs a commissionable
+            bridge node).
+
+    choice MINIHUB_MATTER_ROLE
+        prompt "Matter role"
+        depends on MINIHUB_MATTER_ADAPTER
+        default MINIHUB_MATTER_ROLE_COMMISSIONER
+        help
+            Commissioner: pair and control Matter end devices (current Hub).
+            Bridge: expose MiniHub points as bridged Matter endpoints so
+            Apple Home / other fabrics can control lights and switches
+            locally. Do not enable both in one image.
+
+    config MINIHUB_MATTER_ROLE_COMMISSIONER
+        bool "Commissioner (pair Matter end devices)"
+        help
+            Client-only commissioner. Hub fabric; not an Apple Home accessory.
+
+    config MINIHUB_MATTER_ROLE_BRIDGE
+        bool "Bridge (expose points to Matter fabrics / Apple Home)"
+        select ESP_MATTER_ENABLE_MATTER_SERVER
+        select ESP_MATTER_ENABLE_DATA_MODEL
+        help
+            Matter Server + Aggregator. Phone commissions this Hub into its
+            fabric; bridged light/switch points appear in Apple Home.
+            Mutually exclusive with Commissioner.
+
+            Forces ESP_MATTER_ENABLE_MATTER_SERVER and DATA_MODEL so
+            esp_matter_bridge exports its headers (empty INCLUDE_DIRS when
+            DATA_MODEL is off). Still apply feature/matter_bridge.defaults
+            (or build_firmware … matter_bridge) to turn off commissioner /
+            controller leftovers in a saved sdkconfig — select does not
+            clear those.
+
+    endchoice
 
     config MINIHUB_MATTER_THREAD_VIA_BLE_COMMISSION
         bool "Commission new Thread devices over BLE"
-        depends on MINIHUB_MATTER_ADAPTER
+        depends on MINIHUB_MATTER_ROLE_COMMISSIONER
         depends on MINIHUB_THREAD_ADAPTER
         default y
         help
@@ -28,7 +66,7 @@ menu "Matter"
         int "Max Matter nodes tracked (device / subscription / identity tables)"
         default 128
         range 16 1024
-        depends on MINIHUB_MATTER_ADAPTER
+        depends on MINIHUB_MATTER_ROLE_COMMISSIONER
         help
             Hard safety cap for the Matter device, subscription and identity
             tables. The tables are heap-allocated from PSRAM at init; raising
@@ -39,7 +77,7 @@ menu "Matter"
         int "Commission watchdog timeout (ms)"
         default 300000
         range 60000 900000
-        depends on MINIHUB_MATTER_ADAPTER
+        depends on MINIHUB_MATTER_ROLE_COMMISSIONER
         help
             How long minihub_matter_commission_wait() blocks waiting for a
             commission to finish before the watchdog declares "commission
@@ -49,5 +87,9 @@ menu "Matter"
             so give it headroom beyond the previous 180 s. Raise this if a
             slow fabric still trips the watchdog; lower it for faster test
             feedback.
+
+    # Bridged endpoint slots use CONFIG_MINIHUB_MAX_POINTS (see minihub_core).
+    # CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT must be ≥ MAX_POINTS +
+    # AGGREGATOR + 1; enforced in CMake + static_assert when ROLE_BRIDGE.
 
 endmenu

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Matter bridge on Wi-Fi STA products (no Ethernet) — e.g. minihub_lcd.
+# matter_bridge.defaults prefers Ethernet NC (depends on ENABLE_ETHERNET_TELEMETRY);
+# without eth that symbol is unavailable and esp-matter static_asserts
+# NetworkCommissioningCluster count > 0. Flip to Wi-Fi NC instead.
+# Appended after matter_bridge.defaults when the Host has no `eth` feature.
+
+CONFIG_WIFI_NETWORK_COMMISSIONING_DRIVER=y
+# CONFIG_ETHERNET_NETWORK_COMMISSIONING_DRIVER is not set

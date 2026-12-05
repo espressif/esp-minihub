@@ -22,13 +22,15 @@ Apps (-app / --app; folder under application/):
   Sdkconfig recipe: application/<app>/configs/sdkconfig/app.yml
 
 Stacks (lowercase, optional):
-  ble_mesh | zigbee | matter | thread
-  thread and zigbee may both be linked. If adapters.json enables both,
-  the one that starts later is skipped (Zigbee is registered first).
-  Omit stacks to use defaults (zigbee ble_mesh), then reconcile with the
-  product sdkconfig: drop stacks that are disabled there; pull in matter /
-  thread when those Kconfig options are already =y. Pass a stack name to
-  force-enable it when it is not explicitly disabled in sdkconfig.
+  ble_mesh | zigbee | matter | matter_bridge | thread
+  matter = commissioner; matter_bridge = Apple Home / fabric bridge.
+  Those two are mutually exclusive. thread and zigbee may both be linked;
+  if adapters.json enables both, the one that starts later is skipped
+  (Zigbee is registered first). Omit stacks to use defaults (zigbee ble_mesh),
+  then reconcile with the product sdkconfig: drop stacks that are disabled
+  there; pull in matter/thread when those Kconfig options are already =y.
+  Pass a stack name to force-enable it when it is not explicitly disabled
+  in sdkconfig.
 
 Flags:
   --release   Production log recipe (Warning). Loads
@@ -73,7 +75,7 @@ from compose_sdkconfig import (  # noqa: E402
     feature_layers,
 )
 
-STACKS = frozenset({"ble_mesh", "zigbee", "matter", "thread"})
+STACKS = frozenset({"ble_mesh", "zigbee", "matter", "matter_bridge", "thread"})
 DEFAULT_STACKS = ("zigbee", "ble_mesh")
 IDF_VERBS = frozenset(
     {
@@ -168,9 +170,10 @@ def usage(code: int = 0) -> None:
 Apps: minihub (default) | minihub_lcd (LCD-only)
 Product: -app / MINIHUB_APP (application/<name>/); -app works after -p PORT,
          everywhere before a literal `--`.
-Stacks (optional): ble_mesh | zigbee | matter | thread
+Stacks (optional): ble_mesh | zigbee | matter | matter_bridge | thread
   default if omitted: zigbee ble_mesh; then reconcile with product sdkconfig
   (drop disabled; add matter/thread when already =y).
+  matter and matter_bridge are mutually exclusive (commissioner vs bridge).
 thread and zigbee may both be linked; adapters.json decides which runs.
 --release: Warning-level logs (feature/release.defaults + rewrite sdkconfig).
 
@@ -420,6 +423,12 @@ def validate_stacks(stacks: list[str]) -> None:
     if unknown:
         print(f"Unknown stack(s): {', '.join(unknown)}", file=sys.stderr)
         usage(2)
+    if "matter" in stacks and "matter_bridge" in stacks:
+        print(
+            "ERROR: stacks 'matter' (commissioner) and 'matter_bridge' are mutually exclusive",
+            file=sys.stderr,
+        )
+        usage(2)
     if "thread" in stacks and "zigbee" in stacks:
         print(
             "thread and zigbee both linked (IEEE 802.15.4). "
@@ -427,6 +436,11 @@ def validate_stacks(stacks: list[str]) -> None:
             "if both are enabled, the one that starts later is skipped.",
             flush=True,
         )
+
+
+def matter_stack_selected(stacks: list[str]) -> bool:
+    """True when either Matter role stack is requested."""
+    return "matter" in stacks or "matter_bridge" in stacks
 
 
 def manifest_app_name() -> str:
@@ -452,8 +466,14 @@ def write_stacks_gen(stacks: list[str]) -> None:
     else:
         lines.append("# CONFIG_MINIHUB_ZIGBEE_SDK is not set")
         lines.append("# CONFIG_ZB_ENABLED is not set")
-    if "matter" in stacks:
+    if matter_stack_selected(stacks):
         lines.append("CONFIG_MINIHUB_MATTER_ADAPTER=y")
+        if "matter_bridge" in stacks:
+            lines.append("CONFIG_MINIHUB_MATTER_ROLE_BRIDGE=y")
+            lines.append("# CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER is not set")
+        else:
+            lines.append("CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER=y")
+            lines.append("# CONFIG_MINIHUB_MATTER_ROLE_BRIDGE is not set")
     else:
         lines.append("# CONFIG_MINIHUB_MATTER_ADAPTER is not set")
     if "thread" in stacks:
@@ -486,7 +506,7 @@ def sync_stack_symbols_in_sdkconfig(stacks: list[str]) -> None:
     specs = [
         ("CONFIG_MINIHUB_BLE_MESH_SDK", "ble_mesh" in stacks),
         ("CONFIG_MINIHUB_ZIGBEE_SDK", "zigbee" in stacks),
-        ("CONFIG_MINIHUB_MATTER_ADAPTER", "matter" in stacks),
+        ("CONFIG_MINIHUB_MATTER_ADAPTER", matter_stack_selected(stacks)),
         ("CONFIG_MINIHUB_THREAD_ADAPTER", "thread" in stacks),
     ]
 
@@ -722,6 +742,40 @@ def sync_release_defaults_in_sdkconfig(*, cli_release: bool = False) -> None:
     _apply_defaults_fragment_to_sdkconfig(release_defaults_files())
 
 
+def matter_role_defaults_files(stacks: list[str]) -> list[Path]:
+    """Matter role fragments that must rewrite a saved product sdkconfig.
+
+    Switching matter ↔ matter_bridge only via SDKCONFIG_DEFAULTS leaves the
+    previous role's CONTROLLER / SERVER / NC lines in sdkconfig; apply the
+    active fragment(s) so the compile sees the matching headers.
+    """
+    if not matter_stack_selected(stacks):
+        return []
+    keys: list[str] = []
+    if "matter_bridge" in stacks:
+        keys.append("matter_bridge")
+        if app_has_feature(ROOT, APP_NAME, "eth"):
+            keys.append("matter_over_eth")
+        else:
+            keys.append("matter_bridge_wifi")
+    else:
+        keys.append("matter")
+        if app_has_feature(ROOT, APP_NAME, "eth"):
+            keys.append("matter_over_eth")
+    out: list[Path] = []
+    for key in keys:
+        for rel in feature_layers(ROOT, APP_NAME, key):
+            path = ROOT / rel
+            if path.is_file() and path not in out:
+                out.append(path)
+    return out
+
+
+def sync_matter_role_defaults_in_sdkconfig(stacks: list[str]) -> None:
+    """Rewrite product sdkconfig from the active Matter role defaults."""
+    _apply_defaults_fragment_to_sdkconfig(matter_role_defaults_files(stacks))
+
+
 def sdkconfig_has(option_y: str) -> bool:
     """True if application sdkconfig sets CONFIG_FOO=y."""
     path = APP_DIR / "sdkconfig"
@@ -751,6 +805,7 @@ _STACK_KCONFIG = {
     "ble_mesh": "CONFIG_MINIHUB_BLE_MESH_SDK",
     "zigbee": "CONFIG_MINIHUB_ZIGBEE_SDK",
     "matter": "CONFIG_MINIHUB_MATTER_ADAPTER",
+    "matter_bridge": "CONFIG_MINIHUB_MATTER_ADAPTER",
     "thread": "CONFIG_MINIHUB_THREAD_ADAPTER",
 }
 
@@ -771,15 +826,20 @@ def drop_sdkconfig_disabled_stacks(stacks: list[str]) -> list[str]:
 
 
 def ensure_matter_stack(stacks: list[str]) -> list[str]:
-    """If MATTER_ADAPTER=y in sdkconfig, pull in the matter stack automatically."""
-    if "matter" in stacks:
+    """If MATTER_ADAPTER=y in sdkconfig, pull in a Matter role stack automatically."""
+    if matter_stack_selected(stacks):
         return stacks
     if not sdkconfig_has("CONFIG_MINIHUB_MATTER_ADAPTER"):
         return stacks
     out = list(stacks)
-    out.append("matter")
+    if sdkconfig_has("CONFIG_MINIHUB_MATTER_ROLE_BRIDGE"):
+        out.append("matter_bridge")
+        role = "matter_bridge"
+    else:
+        out.append("matter")
+        role = "matter"
     print(
-        "CONFIG_MINIHUB_MATTER_ADAPTER=y → adding stack 'matter' "
+        f"CONFIG_MINIHUB_MATTER_ADAPTER=y → adding stack '{role}' "
         "(clear the Kconfig option to build without ESP-Matter)",
         flush=True,
     )
@@ -838,6 +898,14 @@ def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
         features.extend(["matter", "matter_memory", "matter_ble"])
         if app_has_feature(ROOT, APP_NAME, "eth") or "eth" in features:
             features.append("matter_over_eth")
+    if "matter_bridge" in stacks:
+        features.extend(["matter_bridge", "matter_memory", "matter_ble"])
+        if app_has_feature(ROOT, APP_NAME, "eth") or "eth" in features:
+            features.append("matter_over_eth")
+        else:
+            # Wi-Fi STA only (e.g. minihub_lcd): Ethernet NC is unavailable
+            # without ENABLE_ETHERNET_TELEMETRY — use Wi-Fi NC instead.
+            features.append("matter_bridge_wifi")
     # After matter_memory: radio coexist reserve (24576) must not be overwritten.
     if "zigbee" in stacks or "ble_mesh" in stacks or "thread" in stacks:
         features.append("radio_coexist_memory")
@@ -1038,6 +1106,7 @@ def run_build(
     validate_stacks(stacks)
     write_stacks_gen(stacks)
     sync_stack_symbols_in_sdkconfig(stacks)
+    sync_matter_role_defaults_in_sdkconfig(stacks)
     sync_radio_memory_in_sdkconfig(stacks)
     sync_rainmaker_defaults_in_sdkconfig()
     sync_release_defaults_in_sdkconfig(cli_release=release)
@@ -1045,13 +1114,17 @@ def run_build(
     defaults = sdkconfig_defaults(stacks, release=release)
     idf_path = Path(os.environ.get("IDF_PATH", str(ROOT / "esp-idf")))
     espbaud = os.environ.get("ESPBAUD", "2000000")
-    use_matter = "matter" in stacks
+    use_matter = matter_stack_selected(stacks)
     use_rainmaker = rainmaker_build_enabled()
 
     print(f"product={APP_NAME} ({APP_DIR})")
     print(f"stacks={','.join(stacks)}")
     print(f"MINIHUB_APP={APP_NAME}")
     print(f"MINIHUB_BUILD_MATTER={1 if use_matter else 0}")
+    if "matter_bridge" in stacks:
+        print("MINIHUB_MATTER_ROLE=bridge")
+    elif "matter" in stacks:
+        print("MINIHUB_MATTER_ROLE=commissioner")
     print(f"MINIHUB_BUILD_RAINMAKER={1 if use_rainmaker else 0}")
     print(f"MINIHUB_RELEASE={1 if use_release else 0}")
     print(f"SDKCONFIG_DEFAULTS={defaults}")

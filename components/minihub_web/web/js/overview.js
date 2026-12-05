@@ -349,15 +349,53 @@ function sectionHeader(ad, count) {
         return '<div class="section-h auth-section-h" data-ad="' + esc(ad) + '"><span>' + esc(adapterLabel(ad)) + '</span>' + verTag + acct + syncBadge + '<span>' + count + '</span>' + upg + (acts ? '<span class="section-actions">' + acts + '</span>' : '') + '</div>';
     }
     if (ad === 'matter') {
-        const st = matterStatus.ready ? '<span class="mod-acct">' + t('ov.matter_controller_ready') + '</span>' : (showActs ? '<span class="mod-acct off">' + t('ov.not_ready') + '</span>' : '');
-        /* One commissioner slot. While a join is running the header is 取消入网
-         * so another code cannot be started; otherwise it is 添加. The card
-         * does not carry its own cancel button. */
-        const running = matterStatus.commission === 'running';
-        const acts = showActs ? (running
-            ? '<button class="btn-sm bad" type="button" onclick="cancelMatterCommission()">' + t('ov.cancel_commission') + '</button>'
-            : '<button class="btn-sm on" type="button" onclick="openMatterAdd()">' + t('ov.add') + '</button>') : '';
-        return '<div class="section-h matter-section-h"><span>' + mhAdapterLabel(ad) + '</span>' + verTag + st + '<span>' + count + '</span>' + upg + (acts ? '<span class="section-actions">' + acts + '</span>' : '') + '</div>';
+        /* mode arrives with /api/matter/status; until then do not assume commissioner
+         * (that briefly flashed 「添加」 on bridge builds). */
+        const mode = matterStatus && matterStatus.mode;
+        const isBridge = mode === 'bridge';
+        const isCommissioner = mode === 'commissioner';
+        const fabrics = (matterStatus && typeof matterStatus.fabric_count === 'number')
+            ? matterStatus.fabric_count : 0;
+        const winOpen = !!(matterStatus && matterStatus.commissioning_window_open);
+        let readyLab = isBridge ? t('ov.matter_bridge_ready') : t('ov.matter_controller_ready');
+        if (isBridge && matterStatus.ready) {
+            if (winOpen) {
+                readyLab = t('ov.matter_window_open');
+            } else if (fabrics > 0) {
+                readyLab = t('ov.matter_on_fabric');
+            } else {
+                readyLab = t('ov.matter_not_on_fabric');
+            }
+        }
+        const st = matterStatus.ready ? '<span class="mod-acct">' + readyLab + '</span>' : (showActs ? '<span class="mod-acct off">' + t('ov.not_ready') + '</span>' : '');
+        /* Bridge: open pairing / reset fabric. Commissioner: 添加 / 取消入网.
+         * Unknown mode: no actions until status returns. */
+        let acts = '';
+        if (showActs && isBridge && matterStatus.ready) {
+            if (!winOpen) {
+                acts += '<button class="btn-sm on" type="button" onclick="openMatterCommissioningWindow()">' +
+                    t('ov.matter_open_window') + '</button>';
+            } else {
+                acts += '<button class="btn-sm" type="button" onclick="showMatterPairingQr()">' +
+                    t('ov.matter_show_qr') + '</button>';
+                acts += '<button class="btn-sm bad" type="button" onclick="closeMatterCommissioningWindow()">' +
+                    t('ov.matter_close_window') + '</button>';
+            }
+            if (fabrics > 0) {
+                acts += '<button class="btn-sm bad" type="button" onclick="resetMatterFabric()">' +
+                    t('ov.matter_fabric_reset') + '</button>';
+            }
+        } else if (showActs && isCommissioner) {
+            const running = matterStatus.commission === 'running';
+            acts = running
+                ? '<button class="btn-sm bad" type="button" onclick="cancelMatterCommission()">' + t('ov.cancel_commission') + '</button>'
+                : '<button class="btn-sm on" type="button" onclick="openMatterAdd()">' + t('ov.add') + '</button>';
+        }
+        /* Bridge: label the count as 入桥设备 — bare "3" looked like fabric count. */
+        const nShow = isBridge && typeof matterStatus.bridged_devices === 'number'
+            ? t('ov.matter_bridged_n', { n: matterStatus.bridged_devices })
+            : String(count);
+        return '<div class="section-h matter-section-h"><span>' + mhAdapterLabel(ad) + '</span>' + verTag + st + '<span>' + esc(nShow) + '</span>' + upg + (acts ? '<span class="section-actions">' + acts + '</span>' : '') + '</div>';
     }
     if (ad === 'zigbee') {
         const zbOn = !!radioProv.zigbee_permit_join;
@@ -374,6 +412,74 @@ function sectionHeader(ad, count) {
         return '<div class="section-h radio-section-h"><span>' + esc(adapterLabel(ad)) + '</span>' + verTag + st + '<span>' + count + '</span>' + upg + (acts ? '<span class="section-actions">' + acts + '</span>' : '') + '</div>';
     }
     return '<div class="section-h">' + esc(adapterLabel(ad)) + verTag + '<span>' + count + '</span>' + upg + '</div>';
+}
+
+/* Inline under Matter section header while the commissioning window is open.
+ * Must stay at script scope — app.js / openMatterCommissioningWindow call these. */
+function matterCommissioningPanelHtml() {
+    if (!matterStatus || matterStatus.mode !== 'bridge' || !matterStatus.commissioning_window_open) {
+        return '';
+    }
+    const manual = (matterStatus.manual_pairing_code && String(matterStatus.manual_pairing_code)) || '—';
+    return '<div class="matter-pair-panel" id="matter-pair-panel">' +
+        '<div class="matter-pair-qr" id="matter-inline-qr" aria-hidden="false"></div>' +
+        '<div class="matter-pair-meta">' +
+        '<div class="matter-pair-title">' + esc(t('ov.matter_qr_title')) + '</div>' +
+        '<div class="matter-pair-hint">' + esc(t('ov.matter_qr_hint')) + '</div>' +
+        '<div class="matter-manual-label">' + esc(t('ov.matter_manual_label')) + '</div>' +
+        '<code class="matter-manual-code" id="matter-inline-code">' + esc(manual) + '</code>' +
+        '</div></div>';
+}
+
+function paintMatterInlineQr() {
+    const box = document.getElementById('matter-inline-qr');
+    if (!box) return;
+    const payload = (matterStatus && matterStatus.qr_code) || '';
+    box.innerHTML = '';
+    if (!payload) {
+        box.innerHTML = '<div class="modal-hint">' + esc(t('ov.matter_qr_missing')) + '</div>';
+        return;
+    }
+    if (typeof qrcode !== 'function') {
+        box.textContent = payload;
+        return;
+    }
+    try {
+        const qr = qrcode(0, 'M');
+        qr.addData(payload);
+        qr.make();
+        box.innerHTML = qr.createImgTag(4, 8);
+        const img = box.querySelector('img');
+        if (img) {
+            img.alt = t('ov.matter_qr_alt');
+            img.style.display = 'block';
+        }
+    } catch (e) {
+        box.textContent = payload;
+    }
+}
+
+function syncMatterCommissioningPanel(root) {
+    const el = root || document.getElementById('content');
+    if (!el) return;
+    const header = el.querySelector('.matter-section-h');
+    if (!header || !header.parentElement) return;
+    const section = header.parentElement;
+    const next = header.nextElementSibling;
+    const existing = (next && next.classList && next.classList.contains('matter-pair-panel'))
+        ? next
+        : section.querySelector('.matter-pair-panel');
+    const html = matterCommissioningPanelHtml();
+    if (!html) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) {
+        existing.outerHTML = html;
+    } else {
+        header.insertAdjacentHTML('afterend', html);
+    }
+    paintMatterInlineQr();
 }
 let pointsLoading = false,
     lastPtsSig = '',
@@ -1967,7 +2073,141 @@ function onMatterWifiToggle() {
     refreshMatterAddUi();
 }
 
+function renderMatterPairingQr(qrPayload, manualCode) {
+    const box = document.getElementById('matter-qr-box');
+    const codeEl = document.getElementById('matter-manual-code');
+    const hintEl = document.getElementById('matter-qr-hint');
+    if (box) {
+        box.innerHTML = '';
+        if (qrPayload && typeof qrcode === 'function') {
+            try {
+                const qr = qrcode(0, 'M');
+                qr.addData(qrPayload);
+                qr.make();
+                box.innerHTML = qr.createImgTag(5, 10);
+                const img = box.querySelector('img');
+                if (img) {
+                    img.alt = t('ov.matter_qr_alt');
+                    img.style.display = 'block';
+                    img.style.margin = '0 auto';
+                }
+            } catch (e) {
+                box.textContent = qrPayload;
+            }
+        } else if (qrPayload) {
+            box.textContent = qrPayload;
+        } else {
+            box.innerHTML = '<div class="modal-hint">' + t('ov.matter_qr_missing') + '</div>';
+        }
+    }
+    if (codeEl) {
+        codeEl.textContent = manualCode || '—';
+    }
+    if (hintEl) {
+        hintEl.textContent = t('ov.matter_qr_hint');
+    }
+}
+
+function showMatterPairingQr(prefill) {
+    const qr = (prefill && prefill.qr_code) || (matterStatus && matterStatus.qr_code) || '';
+    const manual = (prefill && prefill.manual_pairing_code)
+        || (matterStatus && matterStatus.manual_pairing_code) || '';
+    renderMatterPairingQr(qr, manual);
+    const m = document.getElementById('matter-qr-modal');
+    if (m) m.hidden = false;
+}
+
+function closeMatterPairingQr() {
+    const m = document.getElementById('matter-qr-modal');
+    if (m) m.hidden = true;
+}
+
+async function openMatterCommissioningWindow(opts) {
+    const silent = !!(opts && opts.silent);
+    try {
+        const r = await fetch('/api/matter/commissioning_window', { method: 'POST' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && (j.result === 'ok' || j.result === 'pending')) {
+            matterOpenWindowPending = j.result === 'pending';
+            if (!silent) {
+                toast(j.result === 'pending' ? t('ov.matter_window_pending') : t('ov.matter_window_opened'));
+            }
+            if (typeof refreshMatterStatus === 'function') {
+                await refreshMatterStatus();
+            } else {
+                try {
+                    const mt = await fetch('/api/matter/status');
+                    if (mt.ok) {
+                        const raw = await mt.json();
+                        matterStatus = (typeof mergeMatterStatus === 'function') ? mergeMatterStatus(raw) : raw;
+                        if (matterStatus && matterStatus.commissioning_window_open) {
+                            matterOpenWindowPending = false;
+                        }
+                    }
+                } catch (e2) { /* keep previous */ }
+                if (typeof renderOverview === 'function') renderOverview();
+            }
+            if (typeof syncMatterCommissioningPanel === 'function') {
+                syncMatterCommissioningPanel();
+            }
+        } else if (!silent) {
+            toast(t('ov.matter_window_fail') + (j.message || j.error ? ': ' + (j.message || j.error) : ''));
+        }
+    } catch (e) {
+        if (!silent) toast(t('ov.matter_window_fail'));
+    }
+}
+
+async function closeMatterCommissioningWindow() {
+    try {
+        const r = await fetch('/api/matter/commissioning_window', { method: 'DELETE' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            matterOpenWindowPending = false;
+            toast(t('ov.matter_window_closed'));
+            if (typeof refreshMatterStatus === 'function') {
+                await refreshMatterStatus();
+            } else if (typeof loadMeta === 'function') {
+                loadMeta();
+            }
+            if (typeof syncMatterCommissioningPanel === 'function') {
+                syncMatterCommissioningPanel();
+            }
+        } else {
+            toast(t('ov.matter_window_close_fail') + (j.message || j.error ? ': ' + (j.message || j.error) : ''));
+        }
+    } catch (e) {
+        toast(t('ov.matter_window_close_fail'));
+    }
+}
+
+async function resetMatterFabric() {
+    if (!window.confirm(t('ov.matter_fabric_reset_confirm'))) {
+        return;
+    }
+    toast(t('ov.matter_fabric_resetting'));
+    try {
+        const r = await fetch('/api/matter/fabric_reset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: true })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            toast(t('ov.matter_fabric_reset_ok'));
+        } else {
+            toast(t('ov.matter_fabric_reset_fail') + (j.message || j.error ? ': ' + (j.message || j.error) : ''));
+        }
+    } catch (e) {
+        toast(t('ov.matter_fabric_reset_ok'));
+    }
+}
+
 function openMatterAdd() {
+    if (matterStatus && matterStatus.mode === 'bridge') {
+        toast(t('ov.matter_bridge_hint'));
+        return;
+    }
     matterWifiEnabled = false;
     document.getElementById('matter-code').value = '';
     document.getElementById('matter-node').value = '';

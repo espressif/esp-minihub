@@ -5,9 +5,9 @@
 #
 # CHIP only exposes Ethernet via ENABLE_ETHERNET_TELEMETRY (sets
 # CHIP_DEVICE_CONFIG_ENABLE_ETHERNET + chip_enable_ethernet / EspDnssd).
-# Keep ETHERNET_NETWORK_COMMISSIONING_DRIVER off: MiniHub owns EMAC on S31;
-# ESPEthernetDriver::Init would install a second PHY with wrong default GPIOs.
-# Hub is commissioner-only (no Matter server NetworkCommissioning endpoint).
+# Default: leave ETHERNET_NETWORK_COMMISSIONING_DRIVER off (commissioner has no
+# Matter server NC endpoint). matter_bridge.defaults turns it on; CHIP
+# ESPEthernetDriver::Init no-ops when ETH_DEF already exists (MiniHub owns EMAC).
 #
 # CHIP GPIO_RANGE_MAX is unprompted: sdkconfig assignments are ignored; the
 # S31 default must live in Kconfig (chip Kconfig and/or minihub_matter

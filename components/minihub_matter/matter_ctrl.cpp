@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include "sdkconfig.h"
+
+#if CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
+
 #include "minihub_matter.h"
 
 #include <inttypes.h>
@@ -51,6 +55,9 @@ extern "C" esp_err_t minihub_hub_resync_adapter_async(const char *adapter_name) 
 #if CONFIG_ENABLE_MATTER_OVER_THREAD
 #include <platform/ThreadStackManager.h>
 #include <platform/ESP32/OpenthreadLauncher.h>
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+#include <platform/OpenThread/OpenThreadDnssdImpl.h>
+#endif
 #include "esp_ot_config.h"
 #include "esp_openthread.h"
 #include "esp_openthread_types.h"
@@ -801,15 +808,11 @@ static void app_event_cb(const chip::DeviceLayer::ChipDeviceEvent *event, intptr
 extern "C" esp_err_t minihub_matter_wifi_bootstrap(void);
 
 #if CONFIG_ENABLE_MATTER_OVER_THREAD
-/* CHIP must own the otInstance before DeviceControllerFactory::Init runs: the
- * controller factory initializes DNS-SD, which derives the SRP hostname from the
- * 802.15.4 MAC and clears the SRP host — both fail with CHIP_ERROR_INCORRECT_STATE
- * while mOTInst is null, and OpenThreadDnssdInit propagates that out as
- * CHIP_ERROR_NOT_FOUND, aborting the whole commissioner init. esp_matter::start()
- * skips the attach for us because CONFIG_ESP_MATTER_ENABLE_OPENTHREAD is off
- * (MiniHub owns the Border Router), so do it here — outside the CHIP lock, since
- * InitThreadStack takes the OpenThread lock and its state callback posts CHIP
- * events (deadlock under PlatformMgr's lock). */
+/* CHIP must own the otInstance before DeviceControllerFactory::Init runs.
+ * OpenThreadDnssdInit needs mOTInst; ChipDnssdInit (ESP32) now treats OT as
+ * best-effort when Esp mDNS already succeeded, so commissioner/bridge can
+ * start on Ethernet alone. Attach here when the MiniHub BR is up — outside
+ * the CHIP lock (InitThreadStack posts CHIP events). */
 static esp_err_t matter_thread_stack_attach(void)
 {
     static bool s_attached;
@@ -839,6 +842,26 @@ static esp_err_t matter_thread_stack_attach(void)
         ESP_LOGE(TAG, "ThreadStackMgr InitThreadStack: %" CHIP_ERROR_FORMAT, cerr.Format());
         return ESP_FAIL;
     }
+
+#if CONFIG_OPENTHREAD_SRP_CLIENT
+    /* Finish the OT half of ChipDnssdInit that was deferred while mOTInst was null. */
+    cerr = chip::Dnssd::OpenThreadDnssdInit(
+        [](void * /* ctx */, CHIP_ERROR /* e */) {},
+        [](void * /* ctx */, CHIP_ERROR e) {
+            ESP_LOGW(TAG, "OpenThread Dnssd error: %" CHIP_ERROR_FORMAT, e.Format());
+        },
+        nullptr);
+    if (cerr != CHIP_NO_ERROR) {
+        ESP_LOGW(TAG, "OpenThreadDnssdInit after attach: %" CHIP_ERROR_FORMAT, cerr.Format());
+    } else {
+        chip::DeviceLayer::ChipDeviceEvent ev = {};
+        ev.Type = chip::DeviceLayer::DeviceEventType::kDnssdRestartNeeded;
+        CHIP_ERROR perr = chip::DeviceLayer::PlatformMgr().PostEvent(&ev);
+        if (perr != CHIP_NO_ERROR) {
+            ESP_LOGW(TAG, "post kDnssdRestartNeeded: %" CHIP_ERROR_FORMAT, perr.Format());
+        }
+    }
+#endif
 
     s_attached = true;
     ESP_LOGI(TAG, "CHIP ThreadStack attached (provisioned=%d)",
@@ -2297,3 +2320,46 @@ esp_err_t minihub_matter_interview_identity(uint64_t node_id)
     ESP_LOGI(TAG, "interview Basic Information node=%" PRIu64, node_id);
     return ESP_OK;
 }
+
+esp_err_t minihub_matter_bridge_sync_points(void)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+static void fabric_reset_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(300));
+    ESP_LOGW(TAG, "Matter fabric reset (commissioner): ScheduleFactoryReset");
+    (void)esp_matter::factory_reset();
+    vTaskDelete(nullptr);
+}
+
+esp_err_t minihub_matter_fabric_reset(void)
+{
+    if (!s_started) {
+        set_error("Matter not started");
+        return ESP_ERR_INVALID_STATE;
+    }
+    BaseType_t ok = xTaskCreate(fabric_reset_task, "matter_fab_rst", 4096, nullptr, 5, nullptr);
+    if (ok != pdPASS) {
+        set_error("fabric reset task create failed");
+        return ESP_ERR_NO_MEM;
+    }
+    set_error(nullptr);
+    return ESP_OK;
+}
+
+esp_err_t minihub_matter_open_commissioning_window(void)
+{
+    set_error("Matter commissioner: Hub is not a commissionee");
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+esp_err_t minihub_matter_close_commissioning_window(void)
+{
+    set_error("Matter commissioner: Hub is not a commissionee");
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+#endif /* CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER */

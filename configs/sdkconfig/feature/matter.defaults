@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Matter commissioner (multi-admin). Pair with matter_memory / matter_ble / matter_over_eth as needed.
+# Mutually exclusive with feature/matter_bridge.defaults.
 
 CONFIG_MINIHUB_MATTER_ADAPTER=y
+CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER=y
+# CONFIG_MINIHUB_MATTER_ROLE_BRIDGE is not set
 CONFIG_MINIHUB_MATTER_THREAD_VIA_BLE_COMMISSION=y
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y

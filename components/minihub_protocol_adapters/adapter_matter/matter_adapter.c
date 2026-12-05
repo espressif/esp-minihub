@@ -6,7 +6,7 @@
 
 #include "sdkconfig.h"
 
-#if CONFIG_MINIHUB_MATTER_ADAPTER
+#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
 
 #include "minihub_adapter.h"
 #include "minihub_core.h"
@@ -1270,4 +1270,81 @@ const minihub_adapter_t matter_adapter = {
 
 REGISTER_ADAPTER(matter_adapter);
 
-#endif /* CONFIG_MINIHUB_MATTER_ADAPTER */
+#elif CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+
+#include "minihub_adapter.h"
+#include "minihub_matter.h"
+#include "minihub_module.h"
+#include "matter_rpc.h"
+
+#include "esp_log.h"
+#include "cJSON.h"
+
+static const char *TAG = "adapter_matter_bridge";
+static bool s_started;
+
+static esp_err_t matter_bridge_adapter_init(const cJSON *config)
+{
+    (void)config;
+    s_started = false;
+    (void)minihub_module_register_rpc("matter", matter_module_rpc);
+    return ESP_OK;
+}
+
+static esp_err_t matter_bridge_adapter_start(void)
+{
+    esp_err_t err = minihub_matter_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "minihub_matter_init: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = minihub_matter_bridge_sync_points();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "bridge_sync_points: %s", esp_err_to_name(err));
+    }
+    s_started = true;
+    return ESP_OK;
+}
+
+static esp_err_t matter_bridge_adapter_stop(void)
+{
+    s_started = false;
+    return ESP_OK;
+}
+
+static esp_err_t matter_bridge_adapter_handle_command(const minihub_command_t *cmd)
+{
+    (void)cmd;
+    /* Bridged endpoints are driven from MiniHub points (zigbee/…); Matter is
+     * the export path, not a command sink for fabric→Hub. */
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+static esp_err_t matter_bridge_adapter_poll(void)
+{
+    return ESP_OK;
+}
+
+static esp_err_t matter_bridge_adapter_resync(const cJSON *cfg)
+{
+    (void)cfg;
+    if (!s_started && !minihub_matter_ready()) {
+        return matter_bridge_adapter_start();
+    }
+    return minihub_matter_bridge_sync_points();
+}
+
+const minihub_adapter_t matter_adapter = {
+    .name = "matter",
+    .version = "0.1.0-bridge",
+    .init = matter_bridge_adapter_init,
+    .start = matter_bridge_adapter_start,
+    .stop = matter_bridge_adapter_stop,
+    .handle_command = matter_bridge_adapter_handle_command,
+    .poll = matter_bridge_adapter_poll,
+    .resync = matter_bridge_adapter_resync,
+};
+
+REGISTER_ADAPTER(matter_adapter);
+
+#endif /* CONFIG_MINIHUB_MATTER_ADAPTER && ROLE_* */

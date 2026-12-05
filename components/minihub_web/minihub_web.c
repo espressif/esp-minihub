@@ -5222,6 +5222,93 @@ static esp_err_t handle_api_matter_status(httpd_req_t *req)
     return err;
 }
 
+static esp_err_t handle_api_matter_fabric_reset(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    char *buf = NULL;
+    size_t buflen = 0;
+    esp_err_t body_err = read_http_body(req, &buf, &buflen, 128);
+    if (body_err != ESP_OK || !buf) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "confirm required");
+    }
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+    if (!root || !cJSON_IsTrue(cJSON_GetObjectItem(root, "confirm"))) {
+        cJSON_Delete(root);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "confirm required");
+    }
+    cJSON_Delete(root);
+
+    err = minihub_matter_fabric_reset();
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "result", "error");
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+        if (minihub_matter_last_error()) {
+            cJSON_AddStringToObject(resp, "message", minihub_matter_last_error());
+        }
+        esp_err_t send_err = send_json(req, resp);
+        cJSON_Delete(resp);
+        return send_err;
+    }
+    cJSON_AddStringToObject(resp, "result", "ok");
+    err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return err;
+}
+
+static esp_err_t handle_api_matter_commissioning_window(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    const bool closing = (req->method == HTTP_DELETE);
+    err = closing ? minihub_matter_close_commissioning_window() : minihub_matter_open_commissioning_window();
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    /* NOT_FINISHED = ChipStack busy; Hub queued open for the next status poll. */
+    if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
+        cJSON_AddStringToObject(resp, "result", "error");
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+        if (minihub_matter_last_error()) {
+            cJSON_AddStringToObject(resp, "message", minihub_matter_last_error());
+        }
+        esp_err_t send_err = send_json(req, resp);
+        cJSON_Delete(resp);
+        return send_err;
+    }
+    cJSON_AddStringToObject(resp, "result", err == ESP_ERR_NOT_FINISHED ? "pending" : "ok");
+    /* Attach live onboarding payload so the Web UI can show QR without a second round-trip. */
+    if (!closing) {
+        cJSON *st = minihub_matter_status_json();
+        if (st) {
+            const cJSON *qr = cJSON_GetObjectItem(st, "qr_code");
+            const cJSON *manual = cJSON_GetObjectItem(st, "manual_pairing_code");
+            if (cJSON_IsString(qr) && qr->valuestring) {
+                cJSON_AddStringToObject(resp, "qr_code", qr->valuestring);
+            }
+            if (cJSON_IsString(manual) && manual->valuestring) {
+                cJSON_AddStringToObject(resp, "manual_pairing_code", manual->valuestring);
+            }
+            cJSON_Delete(st);
+        }
+    }
+    err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return err;
+}
+
 static esp_err_t handle_api_matter_commission(httpd_req_t *req)
 {
     esp_err_t err = api_auth(req);
@@ -6513,6 +6600,12 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                                    .handler = handle_api_module_preview };
 #if CONFIG_MINIHUB_MATTER_ADAPTER
     httpd_uri_t matter_status = { .uri = "/api/matter/status", .method = HTTP_GET, .handler = handle_api_matter_status };
+    httpd_uri_t matter_fabric_reset = { .uri = "/api/matter/fabric_reset", .method = HTTP_POST,
+                                        .handler = handle_api_matter_fabric_reset };
+    httpd_uri_t matter_comm_window = { .uri = "/api/matter/commissioning_window", .method = HTTP_POST,
+                                       .handler = handle_api_matter_commissioning_window };
+    httpd_uri_t matter_comm_window_del = { .uri = "/api/matter/commissioning_window", .method = HTTP_DELETE,
+                                           .handler = handle_api_matter_commissioning_window };
     httpd_uri_t matter_commission = { .uri = "/api/matter/commission", .method = HTTP_POST,
                                       .handler = handle_api_matter_commission };
     httpd_uri_t matter_devices = { .uri = "/api/matter/devices", .method = HTTP_POST,
@@ -6616,6 +6709,11 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &module_preview), TAG, "/api/modules/*/preview");
 #if CONFIG_MINIHUB_MATTER_ADAPTER
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_status), TAG, "/api/matter/status");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_fabric_reset), TAG, "/api/matter/fabric_reset");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_comm_window), TAG,
+                        "/api/matter/commissioning_window");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_comm_window_del), TAG,
+                        "/api/matter/commissioning_window DELETE");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_commission), TAG, "/api/matter/commission");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &matter_devices), TAG, "/api/matter/devices");
 #endif
