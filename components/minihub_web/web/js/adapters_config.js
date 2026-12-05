@@ -15,6 +15,9 @@ const ADAPTER_RADIO_WIFI_GROUP = ['wifi', 'ble_mesh'];
 let adaptersCfg = null;
 let adaptersCfgLoadedOnce = false;
 let adaptersSupport = {};
+/* Keys cleared from enabled→false on load because firmware lacks them. Draft
+ * only until Save; warn reminds the operator to persist. */
+let adaptersCfgClearedUnsupported = [];
 
 function adaptersCfgHtml(s) {
     return String(s == null ? '' : s)
@@ -119,14 +122,19 @@ function adaptersCfgSlot(key) {
 
 function adaptersCfgRowHtml(key, slot) {
     const jsKey = adaptersCfgJs(key);
-    const on = slot && typeof slot === 'object' && !Array.isArray(slot) && slot.enabled !== false;
     const unsupported = adaptersSupport[key] === false;
+    /* Firmware-missing adapters are never shown checked — load clears them in
+     * the draft. Conflict rows that are still on stay clickable so they can
+     * be turned off. */
+    let on = slot && typeof slot === 'object' && !Array.isArray(slot) && slot.enabled !== false;
+    if (unsupported) {
+        on = false;
+    }
     const conflict = adaptersCfgToggleConflict(key, adaptersCfg);
-    /* An already-on row must stay clickable so it can be switched off, even
-     * when the saved document contains a conflict. */
-    const blocked = !on && (unsupported || !!conflict);
+    const blocked = unsupported || (!on && !!conflict);
     const why = unsupported ? t('sys.adapters_unsupported') : conflict;
-    return '<label class="adapter-row' + (blocked ? ' blocked' : (unsupported ? ' unsupported' : '')) + '">' +
+    return '<label class="adapter-row' + (blocked ? ' blocked' : '') +
+        (unsupported ? ' unsupported' : '') + '">' +
         '<input type="checkbox" ' + (on ? 'checked' : '') + (blocked ? ' disabled' : '') +
         ' onchange="adaptersCfgSetEnabled(\'' + jsKey + '\',this.checked)" />' +
         '<span class="adapter-name">' + adaptersCfgHtml(adaptersCfgLabel(key)) + '</span>' +
@@ -156,9 +164,30 @@ function adaptersCfgRender() {
     const warn = document.getElementById('sys-adapters-warn');
     if (warn) {
         const problems = adaptersCfgValidate(adaptersCfg);
+        if (adaptersCfgClearedUnsupported.length) {
+            problems.unshift(t('sys.adapters_unsupported_cleared', {
+                names: adaptersCfgClearedUnsupported.join(', ')
+            }));
+        }
         warn.textContent = problems.join(' ');
         warn.hidden = problems.length === 0;
     }
+}
+
+/* Drop enabled flags the running firmware cannot honour so the UI never shows
+ * a checked +「固件不支持」pair (adapters.json from another build often leaves
+ * wifi/zigbee on). */
+function adaptersCfgClearUnsupportedEnabled() {
+    adaptersCfgClearedUnsupported = [];
+    if (!adaptersCfg || !adaptersCfg.adapters) return;
+    Object.keys(adaptersCfg.adapters).forEach(function (key) {
+        if (adaptersSupport[key] !== false) return;
+        const slot = adaptersCfg.adapters[key];
+        if (!slot || typeof slot !== 'object' || Array.isArray(slot)) return;
+        if (slot.enabled === false) return;
+        slot.enabled = false;
+        adaptersCfgClearedUnsupported.push(key);
+    });
 }
 
 async function adaptersCfgLoad() {
@@ -170,6 +199,7 @@ async function adaptersCfgLoad() {
         }
         adaptersCfg = adaptersCfgShape(await r.json());
         await adaptersCfgLoadSupport();
+        adaptersCfgClearUnsupportedEnabled();
         adaptersCfgLoadedOnce = true;
         adaptersCfgRender();
         return true;
@@ -188,6 +218,19 @@ function adaptersCfgSetEnabled(key, on) {
     }
     /* Only touch `enabled` in the draft; every other field stays untouched. */
     adaptersCfgSlot(key).enabled = !!on;
+    if (adaptersSupport[key] === false) {
+        /* Keep cleared list in sync if the operator somehow flips state. */
+        adaptersCfgClearedUnsupported = adaptersCfgClearedUnsupported.filter(function (k) {
+            return k !== key;
+        });
+        if (!on) {
+            adaptersCfgClearedUnsupported.push(key);
+        }
+    } else if (!on) {
+        adaptersCfgClearedUnsupported = adaptersCfgClearedUnsupported.filter(function (k) {
+            return k !== key;
+        });
+    }
     adaptersCfgRender();
 }
 
@@ -214,6 +257,7 @@ async function adaptersCfgSave() {
             toast(mhHttpErrorText(r.status, await r.text()));
             return false;
         }
+        adaptersCfgClearedUnsupported = [];
         toast(t('sys.adapters_saved'));
         if (typeof loadAdapters === 'function') loadAdapters();
         await adaptersCfgLoad();

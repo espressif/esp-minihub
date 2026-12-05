@@ -4,9 +4,16 @@ Matter
 :link_to_translation:`zh_CN:[中文]`
 
 MiniHub uses `Espressif's SDK for Matter <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/>`_
-as a **Matter controller** (commissioner), not as a simple end-device sample. Matter
-sits above RF (Wi-Fi / Ethernet / Thread). Devices live under ``adapters.matter``
-with optional per-device ``transport``: ``wifi``, ``ethernet``, or ``thread``.
+in one of two **mutually exclusive** roles (Kconfig ``MINIHUB_MATTER_ROLE``):
+
+* :ref:`matter-role-commissioner` (default) — Matter controller: pair and control
+  Matter end devices.
+* :ref:`matter-role-bridge` — Matter server + Aggregator: expose MiniHub catalog
+  devices as bridged endpoints for Google Home, Apple Home, or another fabric.
+
+Do not enable both roles in one image: esp-matter Commissioner and Matter
+Server Kconfig conflict, and ``MINIHUB_MATTER_ROLE`` is a choice so the build
+picks exactly one.
 
 Upstream:
 
@@ -14,30 +21,39 @@ Upstream:
 * `Matter Controller <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/matter_controller.html>`_
 * `ESP-IDF <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/>`_
 
-Build
------
+.. _matter-role-commissioner:
 
-Enable ``CONFIG_MINIHUB_MATTER_ADAPTER``, export ``ESP_MATTER_PATH``, then build;
-the script pulls in Matter when that option is ``=y``. For Matter-over-Thread
-also enable ``CONFIG_MINIHUB_THREAD_ADAPTER`` (mutually exclusive with Zigbee);
-Thread holds the 2.4 GHz radio, so the Hub's own uplink is then Ethernet
-(:doc:`radios`).
+Commissioner
+------------
+
+Hub is a Matter **controller**. It commissions Matter end devices onto a fabric
+and drives them through Hub points under ``adapters.matter``. Per-device
+``transport`` may be ``wifi``, ``ethernet``, or ``thread``.
+
+Build
+^^^^^
+
+Enable ``CONFIG_MINIHUB_MATTER_ADAPTER``, export ``ESP_MATTER_PATH``, then build
+with stack ``matter`` (not ``matter_bridge``). For Matter-over-Thread also enable
+``CONFIG_MINIHUB_THREAD_ADAPTER`` (mutually exclusive with Zigbee); Thread holds
+the 2.4 GHz radio, so the Hub's own uplink is then Ethernet (:doc:`radios`).
 
 .. code-block:: bash
 
    export ESP_MATTER_PATH=/path/to/esp-matter
-   ./tools/build_firmware.py -app minihub build
+   ./tools/build_firmware.py -app minihub matter build
 
-Compose then includes ``matter.defaults``, ``matter_over_eth.defaults``, and
-``matter_ble.defaults``; Thread adds ``thread.defaults``.
+Compose includes ``matter.defaults``, plus ``matter_over_eth.defaults`` and
+``matter_ble.defaults`` as needed; Thread adds ``thread.defaults``.
 
 Thread dataset: ``GET/POST /api/thread/dataset``, then commission Thread end
 devices.
 
 Runtime configuration
----------------------
+^^^^^^^^^^^^^^^^^^^^^
 
-Enable in ``/data/config/adapters.json`` (factory JSON: ``application/minihub/configs/adapters.json``):
+Enable in ``/data/config/adapters.json`` (factory JSON:
+``application/minihub/configs/adapters.json``):
 
 .. code-block:: JSON
 
@@ -60,7 +76,7 @@ Enable in ``/data/config/adapters.json`` (factory JSON: ``application/minihub/co
 JSON fields: :ref:`adapters-JSON`.
 
 REST endpoints
---------------
+^^^^^^^^^^^^^^
 
 * ``GET /api/matter/status`` — commissioner ready / pairing state and per-node
   ``subscriptions`` liveness (JSON)
@@ -68,7 +84,7 @@ REST endpoints
 * ``POST /api/matter/devices`` — commission (optional) + upsert into ``adapters.json``
 
 Commission (pairing only)
-^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 **Network discovery** (device already on LAN / multi-admin):
 
@@ -99,7 +115,7 @@ Commission (pairing only)
 On error: ``status`` is an ``ESP_ERR_*`` name; optional ``message`` string.
 
 Discovery values (``discovery`` field)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The Web add-device dialog always pairs over BLE and injects credentials, then
 resolves the joined device with DNS-SD on the fabric:
@@ -121,7 +137,7 @@ Stop an in-flight commissioning with ``POST /api/matter/commission`` and
 ``cancelled``.
 
 Commission + persist devices
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``POST /api/matter/devices`` with ``pairing_code`` **upserts the device immediately**
 with ``commission_phase: "waiting"`` (overview shows **waiting to join**,
@@ -176,7 +192,7 @@ overview card drops the waiting state.
    { "delete": true, "point_id": "matter.light.2", "reload": true }
 
 Control
--------
+^^^^^^^
 
 After CASE session succeeds, control lights via standard Hub command API:
 
@@ -192,7 +208,7 @@ optimistic — see :ref:`matter-state-reporting` for how the device's own value 
 .. _matter-state-reporting:
 
 State reporting
----------------
+^^^^^^^^^^^^^^^
 
 ``/api/command`` stores the requested value the moment the OnOff command is handed to
 CHIP, so the card shows what MiniHub asked for, not what the device ended up doing.
@@ -210,7 +226,7 @@ Report delivery is one callback slot: ``minihub_matter_set_attr_cb()``. The Matt
 adapter registers it at ``init`` and never clears it, so today it is the only consumer.
 
 Whether reports are arriving
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 
@@ -252,7 +268,7 @@ an empty array. The numbers above show the field shape, not a bench reading.
   **new** node id and the old row would otherwise stay armed forever.
 
 Bench demo
-^^^^^^^^^^
+~~~~~~~~~~
 
 The observable that must appear — this is the acceptance condition:
 
@@ -275,7 +291,8 @@ button-press-to-card latency.
 Limits
 ^^^^^^
 
-Each cap below, with the line of code that sets it, is listed in :doc:`limits`.
+Each cap below, with the symbol or Kconfig option that sets it, is listed in
+:doc:`limits`.
 
 * **Node and endpoint caps.** The subscription table is sized by
   ``CONFIG_MINIHUB_MATTER_MAX_NODES`` — default **128**, configurable 16–1024 — and
@@ -286,9 +303,9 @@ Each cap below, with the line of code that sets it, is listed in :doc:`limits`.
   ``matter_project_config.h`` sets ``CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES`` to
   **8**, and that is the ceiling on commissioned peers. The per-node endpoint list
   is 16, the same limit as one commissioning. Note the
-  Hub-wide ``MINIHUB_MAX_POINTS`` = 64: every Matter **endpoint** is its own point,
-  so 64 endpoints across all radios is the real ceiling on the point registry,
-  well below what the Matter tables allow.
+  Hub-wide ``CONFIG_MINIHUB_MAX_POINTS`` (default **64**, see :doc:`limits`) is
+  the shared cap for the point registry, RainMaker bridge slots, and Matter
+  bridge slots.
 * **Boolean attributes only.** A report whose TLV does not decode as a bool is dropped.
   OnOff is the only attribute armed; level, color and cover position each need their own
   decode plus a per-cluster value mapping.
@@ -316,7 +333,7 @@ Each cap below, with the line of code that sets it, is listed in :doc:`limits`.
   so no Matter events are subscribed or delivered today.
 
 Point identity and plugin extras
---------------------------------
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Each commissioned Matter **endpoint** is **one** Host point (existing
 ``{transport}.matter_n{node}_ep{ep}`` — ``transport`` being ``thread``,
@@ -358,7 +375,7 @@ Matter-over-Thread end-devices are **Matter** points; see :doc:`thread`.
 ``.mhub`` packing needs ``MINIHUB_PLUGIN_DIRS``.
 
 Who owns Wi-Fi?
----------------
+^^^^^^^^^^^^^^^
 
 ``MINIHUB_NET_WIFI_STA`` selects CHIP ``ENABLE_WIFI_STATION`` when
 ``MINIHUB_MATTER_ADAPTER`` is on and ``MINIHUB_THREAD_ADAPTER`` is off.
@@ -378,7 +395,91 @@ exist. Default-route selection only picks the netif with IPv4 — see
 :doc:`networking`.
 
 Terminology
------------
+^^^^^^^^^^^
 
 Use **Matter controller** (ESP-Matter). **Commissioning** = pairing a device to the
 fabric. See :doc:`faq`.
+
+.. _matter-role-bridge:
+
+Bridge
+------
+
+Hub is a Matter **server** with an Aggregator endpoint. Catalog devices already
+on the Hub (``light``, ``switch``, ``curtain``, …) appear as bridged Matter
+endpoints so Google Home, Apple Home, or another controller can drive them on
+the LAN. Mapping lives in
+``components/minihub_matter/model/matter_bridge_*.csv``. IP commissioning does
+**not** require a speaker hub.
+
+Build
+^^^^^
+
+Pass stack ``matter_bridge`` instead of ``matter``. Other radio stacks
+(Zigbee, BLE Mesh, …) may share the same image.
+
+.. code-block:: bash
+
+   export ESP_MATTER_PATH=/path/to/esp-matter
+   ./tools/build_firmware.py -app minihub zigbee ble_mesh matter_bridge build
+
+Compose includes ``matter_bridge.defaults``, plus ``matter_over_eth.defaults`` /
+``matter_ble.defaults`` as needed.
+
+``CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT`` must be at least
+``MINIHUB_MAX_POINTS + CONFIG_ESP_MATTER_AGGREGATOR_ENDPOINT_COUNT + 1``
+(root + aggregator + one dynamic endpoint per point). ``matter_bridge.defaults``
+sets 64 / 66 and the build asserts the formula. Hub-wide
+``CONFIG_MINIHUB_MAX_POINTS`` (default **64**) also caps Matter bridge slots;
+see :doc:`limits`.
+
+Pair into a fabric
+^^^^^^^^^^^^^^^^^^
+
+On the Web overview, open a Matter commissioning window (section action under
+the Matter header). ``GET /api/matter/status`` then reports ``mode: "bridge"``
+plus ``qr_code``, ``manual_pairing_code``, ``fabric_count``, and
+``commissioning_window_open``. Scan the QR (or enter the manual code) from
+Google Home / Apple Home.
+
+The LCD product (``minihub_lcd``) switches the Matter bar by compile-time role:
+Bridge shows fabric / bridged status with Open pair / End pair (QR remains on
+Web); Commissioner keeps Add and points you to the Web console.
+
+REST:
+
+* ``GET /api/matter/status`` — bridge fields above
+* ``POST /api/matter/commissioning_window`` — open a basic commissioning window;
+  response may include ``qr_code`` / ``manual_pairing_code``
+* ``DELETE /api/matter/commissioning_window`` — close the commissioning window
+* ``POST /api/matter/fabric_reset`` — erase Matter fabrics and reboot (also
+  clears the persisted point↔endpoint map)
+
+Bridged endpoints and reboot
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Each Hub point that maps to a supported type gets one dynamic Matter endpoint.
+The bridge persists ``point_id`` ↔ endpoint id in NVS so Google Home keeps the
+same parts across Hub reboot. Unmapped leftover endpoints may be reclaimed;
+boot does not factory-reset the fabric.
+
+Matter → Hub control
+^^^^^^^^^^^^^^^^^^^^
+
+Attribute writes from the fabric enqueue Hub commands asynchronously (CHIP
+callbacks must not block on cloud RTT). Display state follows Hub
+``point.updated`` on the bus.
+
+* **OnOff** owns power. ``turn_on`` / ``turn_off`` are the only Matter→Hub power
+  path.
+* **LevelControl** never maps ``CurrentLevel`` min (1) to Hub power-off. CHIP's
+  On EffectCallback writes minLevel before ramping to OnLevel; treating that as
+  Off undoes Matter On. ``MoveToLevelWithOnOff`` to min still turns the Hub off
+  through OnOff. Do not call miot ``set_brightness(0)`` from Level — many bulbs
+  treat that as power-on.
+* While Matter OnOff is Off, Level writes are ignored so brightness for the next
+  On is kept without waking the bulb.
+
+Hub → Matter reports follow point updates. Conflicting Hub power values are
+suppressed until Hub has matched the last Matter OnOff once (slow cloud / poll
+flakes are common).

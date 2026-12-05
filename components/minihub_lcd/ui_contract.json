@@ -144,6 +144,7 @@
     "MATTER_BAR": "/overview/overview_main/overview_toolbar/matter_bar",
     "MATTER_STATUS": "/overview/overview_main/overview_toolbar/matter_bar/matter_status",
     "MATTER_ADD_BTN": "/overview/overview_main/overview_toolbar/matter_bar/matter_add_btn",
+    "MATTER_ADD_LBL": "/overview/overview_main/overview_toolbar/matter_bar/matter_add_btn/matter_add_lbl",
     "ZIGBEE_BAR": "/overview/overview_main/overview_toolbar/zigbee_bar",
     "ZIGBEE_STATUS": "/overview/overview_main/overview_toolbar/zigbee_bar/zigbee_status",
     "ZIGBEE_JOIN_BTN": "/overview/overview_main/overview_toolbar/zigbee_bar/zigbee_join_btn",

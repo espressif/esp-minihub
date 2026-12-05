@@ -815,9 +815,29 @@
       "zh": "控制器就绪",
       "en": "Controller ready"
     },
+    "matter_bridge_ready": {
+      "zh": "桥就绪",
+      "en": "Bridge ready"
+    },
     "matter_not_ready": {
       "zh": "未就绪",
       "en": "Not ready"
+    },
+    "matter_on_fabric": {
+      "zh": "已入网",
+      "en": "On fabric"
+    },
+    "matter_not_on_fabric": {
+      "zh": "未入网",
+      "en": "Not commissioned"
+    },
+    "matter_window_open": {
+      "zh": "配网窗已开",
+      "en": "Pairing open"
+    },
+    "matter_bridged": {
+      "zh": "入桥",
+      "en": "bridged"
     },
     "matter_add": {
       "zh": "添加",
@@ -826,6 +846,22 @@
     "matter_add_hint": {
       "zh": "请扫左侧栏二维码打开 Web 控制台完成配对",
       "en": "Scan the sidebar QR code to finish pairing in the Web console"
+    },
+    "matter_open_window": {
+      "zh": "开配网窗",
+      "en": "Open pair"
+    },
+    "matter_close_window": {
+      "zh": "结束配网",
+      "en": "End pair"
+    },
+    "matter_window_fail": {
+      "zh": "配网窗操作失败",
+      "en": "Pairing window failed"
+    },
+    "matter_window_web_hint": {
+      "zh": "请在 Web 扫码完成配网",
+      "en": "Scan QR in Web console"
     },
     "web_qr_hint": {
       "zh": "配网后扫码进 Web",

@@ -15,8 +15,38 @@ let rtspCamStatus = null;
 let authStatusByAdapter = {};
 let matterStatus = {
     ready: false,
-    commissioner: false
+    mode: null /* filled by /api/matter/status: bridge | commissioner | stub */
 };
+/* Bridge open-window was accepted but ChipStack was busy — firmware retries on
+ * each /api/matter/status; UI keeps asking until window_open or clear. */
+let matterOpenWindowPending = false;
+
+function mergeMatterStatus(next) {
+    if (!next || typeof next !== 'object') {
+        return matterStatus;
+    }
+    if (!next.chip_stack_busy || !matterStatus) {
+        return next;
+    }
+    /* Busy poll: keep last fabric / window / QR so the header does not flicker. */
+    const keep = ['fabric_count', 'commissioning_window_open', 'qr_code', 'manual_pairing_code'];
+    const out = Object.assign({}, next);
+    keep.forEach(function (k) {
+        if ((out[k] === undefined || out[k] === null || out[k] === '' || out[k] === 0 || out[k] === false)
+            && matterStatus[k] !== undefined && matterStatus[k] !== null && matterStatus[k] !== '') {
+            /* Allow false/0 only when previous had a meaningful value; fabric 0 is valid
+             * when cache empty — firmware already serves cache when possible. */
+            if (k === 'fabric_count' && typeof matterStatus.fabric_count === 'number') {
+                out.fabric_count = matterStatus.fabric_count;
+            } else if (k === 'commissioning_window_open' && matterStatus.commissioning_window_open) {
+                out.commissioning_window_open = true;
+            } else if ((k === 'qr_code' || k === 'manual_pairing_code') && matterStatus[k]) {
+                out[k] = matterStatus[k];
+            }
+        }
+    });
+    return out;
+}
 let radioProv = {
     zigbee_permit_join: false,
     ble_mesh_permit_provision: false,
@@ -375,7 +405,16 @@ function pointIdScoped(pointId) {
 function pointInAdapter(p, ad) {
     if (!ad || !p || !pointIdScoped(p.point_id)) return false;
     if (pointGroup(p) === ad) return true;
-    return pointProtocol(p) === ad;
+    if (pointProtocol(p) === ad) return true;
+    /* Bridge: Hub points stay on miot_js/…; Matter section lists those in status.devices. */
+    if (ad === 'matter' && matterStatus && matterStatus.mode === 'bridge'
+        && Array.isArray(matterStatus.devices)) {
+        for (let i = 0; i < matterStatus.devices.length; i++) {
+            const d = matterStatus.devices[i];
+            if (d && d.point_id === p.point_id) return true;
+        }
+    }
+    return false;
 }
 
 function pointDisplayName(p) {
@@ -583,24 +622,62 @@ async function loadAdapters() {
         return false;
     }
 }
+async function refreshMatterStatus(opts) {
+    const paint = !(opts && opts.silent);
+    if (!adapterEnabled('matter')) {
+        matterStatus = {
+            ready: false,
+            mode: null
+        };
+        matterOpenWindowPending = false;
+        return;
+    }
+    const mt = await fetch('/api/matter/status').catch(() => null);
+    if (mt && mt.ok) {
+        const raw = await mt.json().catch(() => null);
+        if (raw) matterStatus = mergeMatterStatus(raw);
+        if (matterOpenWindowPending && matterStatus && matterStatus.commissioning_window_open) {
+            matterOpenWindowPending = false;
+        }
+    }
+    /* Do not wait for miot/module RPCs — Matter header/actions should paint ASAP. */
+    if (paint && view === 'overview' && typeof renderOverview === 'function') {
+        renderOverview();
+    }
+}
+
 async function loadMeta() {
     try {
+        /* Matter status used to run only after every auth moduleRpc — miot status
+         * can take seconds, so the Matter row stayed 「未就绪」with no buttons.
+         * Kick Matter (+ radio) immediately; refreshMatterStatus paints when done. */
+        const matterP = refreshMatterStatus();
+        const radioP = (async function () {
+            if (adapterEnabled('zigbee') || adapterEnabled('ble_mesh')) {
+                const rp = await fetch('/api/radio/provision').catch(() => null);
+                if (rp && rp.ok) radioProv = await rp.json().catch(() => radioProv);
+            } else {
+                radioProv = {
+                    zigbee_permit_join: false,
+                    ble_mesh_permit_provision: false,
+                    ble_mesh_provisioning: false,
+                    busy: false
+                };
+            }
+        })();
+
+        /* Auth module status RPCs (miot cloud …) used to run one-by-one and
+         * blocked the overview for seconds on 「登录状态检查中」. Run in parallel. */
         const next = {};
-        for (const mod of authModules()) {
+        await Promise.all(authModules().map(async function (mod) {
             const ad = mod.adapter;
             if (!adapterEnabled(ad) || mod.has_rpc === false) {
                 next[ad] = {
                     logged_in: false,
                     loaded: true
                 };
-                continue;
+                return;
             }
-            /* One module's status RPC failing (fetch rejected, or the server
-             * closed the connection mid-sync) must NOT abort the whole refresh:
-             * if loadMeta() throws here, authStatusByAdapter is never reassigned
-             * and a stale syncing:true freezes the "同步中" badge until a manual
-             * refresh — exactly the reported symptom. Keep the previous status
-             * for the failed module and let the poll retry. */
             try {
                 const st = await moduleRpc(mod.id, 'status');
                 if (st.json && st.json.logged_in != null) {
@@ -613,12 +690,13 @@ async function loadMeta() {
                     };
                 }
             } catch (e) {
+                /* Keep previous status for this module; poll will retry. */
                 next[ad] = authStatusByAdapter[ad] || {
                     logged_in: false,
                     loaded: false
                 };
             }
-        }
+        }));
         authStatusByAdapter = next;
         /* Reconcile the local click flag with the plugin's authoritative status.
          * The flag only bridges the gap between the click and the first status
@@ -646,26 +724,9 @@ async function loadMeta() {
             })) {
             pollAuthSyncWhileBusy();
         }
-        if (adapterEnabled('matter')) {
-            const mt = await fetch('/api/matter/status').catch(() => null);
-            if (mt && mt.ok) matterStatus = await mt.json().catch(() => matterStatus);
-        } else {
-            matterStatus = {
-                ready: false,
-                commissioner: false
-            };
-        }
-        if (adapterEnabled('zigbee') || adapterEnabled('ble_mesh')) {
-            const rp = await fetch('/api/radio/provision').catch(() => null);
-            if (rp && rp.ok) radioProv = await rp.json().catch(() => radioProv);
-        } else {
-            radioProv = {
-                zigbee_permit_join: false,
-                ble_mesh_permit_provision: false,
-                ble_mesh_provisioning: false,
-                busy: false
-            };
-        }
+
+        await Promise.all([matterP, radioP]);
+
         /* Cosmetic only, and must never block the render below: an aux fetch
          * that throws here would leave the freshly-fetched status (possibly
          * syncing:false) unrendered, freezing the badge on a stale 同步中. */
@@ -805,10 +866,10 @@ function renderOverview() {
         if (!(hasModAction(mod, 'login') && hasCredLogin(mod)) && !hasModAction(mod, 'session')) return;
         const st = authStatus(ad);
         if (!st.logged_in) {
+            /* While status RPC is in flight, only the section header shows
+             * 「检查中」— do not block the page with a full-width CTA. */
             if (!st.loaded) {
-                /* Status not yet known (first paint / right after reboot) — do not
-                 * show a false "not logged in" banner; show a neutral checking state. */
-                html += '<div class="cta"><div style="font-weight:700">' + esc('登录状态检查中…') + '</div></div>';
+                /* wait for status */
             } else {
                 const canLogin = hasModAction(mod, 'login') && hasCredLogin(mod);
                 const canSession = hasModAction(mod, 'session');
@@ -846,7 +907,10 @@ function renderOverview() {
             ? base.filter(p => pointIdScoped(p.point_id) && pointGroup(p) === ad)
             : base.filter(p => pointInAdapter(p, ad));
         const chips = adapterRoomChipsHtml(sectionPts);
-        return '<div class="section">' + sectionHeader(ad, groups[ad].length) + chips + '<div class="grid">' + groups[ad].map(cardHtml).join('') + '</div></div>';
+        const matterPanel = (ad === 'matter' && typeof matterCommissioningPanelHtml === 'function')
+            ? matterCommissioningPanelHtml()
+            : '';
+        return '<div class="section">' + sectionHeader(ad, groups[ad].length) + matterPanel + chips + '<div class="grid">' + groups[ad].map(cardHtml).join('') + '</div></div>';
     }).join('');
     /* No adapter header and no new chip — these ids do not name an adapter. */
     if (filter === 'all' && loose.length) {
@@ -863,9 +927,22 @@ function renderOverview() {
         el.innerHTML = html;
         rebuildCardEls(el);
         bindOverviewToggles(el);
+        if (typeof paintMatterInlineQr === 'function') paintMatterInlineQr();
+        if (typeof syncMatterCommissioningPanel === 'function') syncMatterCommissioningPanel(el);
         return;
     }
-    if (html === lastOverviewHtml) return;
+    /* Matter header/QR depend on /api/matter/status, not the point list — never
+     * skip refreshing them just because device cards are unchanged. */
+    if (html === lastOverviewHtml) {
+        const matterHFast = el.querySelector('.matter-section-h');
+        if (matterHFast && groups.matter) {
+            matterHFast.outerHTML = sectionHeader('matter', groups.matter.length);
+        }
+        if (typeof syncMatterCommissioningPanel === 'function') {
+            syncMatterCommissioningPanel(el);
+        }
+        return;
+    }
     /* Same card set/order: update in place to avoid re-fetching icons.
      * Force a full rebuild if any card newly appeared/disappeared (e.g. visibility
      * toggled) or a cached node is detached (e.g. view switch). */
@@ -885,6 +962,7 @@ function renderOverview() {
         el.innerHTML = html;
         rebuildCardEls(el);
         bindOverviewToggles(el);
+        if (typeof paintMatterInlineQr === 'function') paintMatterInlineQr();
         return;
     }
     lastOverviewHtml = html;
@@ -909,6 +987,9 @@ function renderOverview() {
     const matterH = el.querySelector('.matter-section-h');
     if (matterH && groups.matter) {
         matterH.outerHTML = sectionHeader('matter', groups.matter.length);
+    }
+    if (typeof syncMatterCommissioningPanel === 'function') {
+        syncMatterCommissioningPanel(el);
     }
 }
 

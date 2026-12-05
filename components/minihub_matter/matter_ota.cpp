@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include "sdkconfig.h"
+
+#if CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
+
 #include "minihub_matter.h"
 
 #include <inttypes.h>
@@ -679,3 +683,5 @@ esp_err_t minihub_matter_ota_offer(const char *point_id, const char *file_path)
 }
 
 #endif
+
+#endif /* CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER */

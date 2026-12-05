@@ -102,6 +102,7 @@ extern "C" esp_err_t minihub_factory_reset_schedule(void);
 #include "freertos/task.h"
 #include "minihub_zigbee.h"
 #include "minihub_ble_mesh.h"
+#include "minihub_matter.h"
 esp_err_t esp_vfs_littlefs_unregister(const char *partition_label);
 /* minihub_net.h pulls esp_netif.h, which is not on this component's include
  * path (and a REQUIRES edge to it would be dropped by cycle resolution), so
@@ -2137,22 +2138,84 @@ static bool overview_filter_shows_adapter(const char *ad)
             strcmp(s_overview_filter_ad, ad) == 0);
 }
 
+void refresh_matter_bar();
+
 void apply_filter_chip_visibility()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    const bool show_matter =
-        minihub_module_overview_adapter_visible("matter") &&
-        overview_filter_shows_adapter("matter");
-    set_view_hidden(LCD_VIEW_MATTER_BAR, !show_matter);
-    set_label_text(LCD_VIEW_MATTER_STATUS,
-                   show_matter ? lcd_tr(LCD_STR_MATTER_READY) : lcd_tr(LCD_STR_MATTER_NOT_READY));
+    refresh_matter_bar();
     if (!overview_filter_is_all() &&
         !minihub_module_overview_adapter_visible(s_overview_filter_ad)) {
         s_overview_filter_ad[0] = '\0';
     }
     refresh_radio_bars();
+}
+
+/* Matter bar follows compile-time role (CONFIG_MINIHUB_MATTER_ROLE_*):
+ * bridge → fabric / window / bridged count + open|close pairing;
+ * commissioner → ready + Add (Web hint). */
+void refresh_matter_bar()
+{
+    const bool show_matter =
+        minihub_module_overview_adapter_visible("matter") &&
+        overview_filter_shows_adapter("matter");
+    set_view_hidden(LCD_VIEW_MATTER_BAR, !show_matter);
+    if (!show_matter) {
+        return;
+    }
+
+#if !CONFIG_MINIHUB_MATTER_ADAPTER
+    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
+    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
+    return;
+#elif CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+    cJSON *st = minihub_matter_status_json();
+    const bool ready = st && cJSON_IsTrue(cJSON_GetObjectItem(st, "ready"));
+    const bool win_open =
+        st && cJSON_IsTrue(cJSON_GetObjectItem(st, "commissioning_window_open"));
+    int fabric_count = 0;
+    int bridged = 0;
+    if (st) {
+        const cJSON *fc = cJSON_GetObjectItem(st, "fabric_count");
+        const cJSON *bd = cJSON_GetObjectItem(st, "bridged_devices");
+        if (cJSON_IsNumber(fc)) {
+            fabric_count = fc->valueint;
+        }
+        if (cJSON_IsNumber(bd)) {
+            bridged = bd->valueint;
+        }
+        cJSON_Delete(st);
+    }
+
+    char status[72];
+    if (!ready) {
+        snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_NOT_READY));
+    } else if (win_open) {
+        snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_WINDOW_OPEN));
+    } else if (fabric_count > 0) {
+        snprintf(status, sizeof(status), "%s · %s%d", lcd_tr(LCD_STR_MATTER_ON_FABRIC),
+                 lcd_tr(LCD_STR_MATTER_BRIDGED), bridged);
+    } else {
+        snprintf(status, sizeof(status), "%s · %s%d", lcd_tr(LCD_STR_MATTER_NOT_ON_FABRIC),
+                 lcd_tr(LCD_STR_MATTER_BRIDGED), bridged);
+    }
+    set_label_text(LCD_VIEW_MATTER_STATUS, status);
+    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, !ready);
+    set_label_text(LCD_VIEW_MATTER_ADD_LBL,
+                   win_open ? lcd_tr(LCD_STR_MATTER_CLOSE_WINDOW)
+                            : lcd_tr(LCD_STR_MATTER_OPEN_WINDOW));
+#elif CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
+    const bool ready = minihub_matter_ready();
+    set_label_text(LCD_VIEW_MATTER_STATUS,
+                   ready ? lcd_tr(LCD_STR_MATTER_READY) : lcd_tr(LCD_STR_MATTER_NOT_READY));
+    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, !ready);
+    set_label_text(LCD_VIEW_MATTER_ADD_LBL, lcd_tr(LCD_STR_MATTER_ADD));
+#else
+    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
+    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
+#endif
 }
 
 void refresh_radio_bars()
@@ -2201,9 +2264,31 @@ void refresh_radio_bars()
 
 void handle_matter_add()
 {
+#if CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+    cJSON *st = minihub_matter_status_json();
+    const bool win_open =
+        st && cJSON_IsTrue(cJSON_GetObjectItem(st, "commissioning_window_open"));
+    if (st) {
+        cJSON_Delete(st);
+    }
+    esp_err_t err = win_open ? minihub_matter_close_commissioning_window()
+                             : minihub_matter_open_commissioning_window();
+    if (err != ESP_OK && err != ESP_ERR_NOT_FINISHED) {
+        const char *msg = minihub_matter_last_error();
+        set_label_text(LCD_VIEW_MATTER_STATUS,
+                       (msg && msg[0]) ? msg : lcd_tr(LCD_STR_MATTER_WINDOW_FAIL));
+        ESP_LOGW(TAG, "matter commissioning window: %s", esp_err_to_name(err));
+    } else if (!win_open && err == ESP_OK) {
+        set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_WINDOW_WEB_HINT));
+    }
+    refresh_matter_bar();
+#elif CONFIG_MINIHUB_MATTER_ADAPTER && CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER
     /* Full commissioning needs a pairing code + polling; on-device we degrade
      * to a hint, same as the "feature parity, degraded interaction" rule. */
     set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_ADD_HINT));
+#else
+    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
+#endif
 }
 
 void handle_zigbee_join_toggle()

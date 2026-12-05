@@ -85,6 +85,8 @@ if(CONFIG_MINIHUB_LCD_UI)
         # cycle resolution; symbols remain in the final link via adapters.
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_zigbee/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_ble_mesh/include"
+        # Matter status / commissioning window (bridge vs commissioner by Kconfig).
+        "${CMAKE_CURRENT_LIST_DIR}/../minihub_matter/include"
     )
     # Brookesia/LVGL: PRIV_REQUIRES above is stripped by IDF cycle resolution
     # (same as pack/web/store). Main's idf_component.yml still pulls them into

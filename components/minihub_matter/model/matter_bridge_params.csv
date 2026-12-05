@@ -1,0 +1,31 @@
+# minihub_type,param,codec,dir
+# codec names match MH_BRIDGE_CODEC_* / matter_bridge_codec_* in matter_bridge.cpp
+# dir: r | w | rw
+minihub_type,param,codec,dir
+light,power,onoff,rw
+light,brightness,level_pct,rw
+light,cct,color_temp_kelvin,rw
+light,hue,color_hue,rw
+light,saturation,color_sat,rw
+light_strip,power,onoff,rw
+light_strip,brightness,level_pct,rw
+light_strip,cct,color_temp_kelvin,rw
+light_strip,hue,color_hue,rw
+light_strip,saturation,color_sat,rw
+fan_light,power,onoff,rw
+fan_light,brightness,level_pct,rw
+fan_light,cct,color_temp_kelvin,rw
+fan_light,hue,color_hue,rw
+fan_light,saturation,color_sat,rw
+switch,power,onoff,rw
+speaker,power,onoff,rw
+air-conditioner,power,onoff,rw
+sensor_contact,contact,bool_state,r
+sensor_occupancy,occupancy,occupancy,r
+sensor_motion,motion,occupancy,r
+sensor_temp_humidity,temperature,temp_c_x100,r
+sensor_illuminance,illuminance,illuminance_lux,r
+sensor_water,leak,bool_state,r
+curtain,position,window_lift_pct,rw
+cover,position,window_lift_pct,rw
+airer,position,window_lift_pct,rw

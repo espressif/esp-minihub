@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # source spec: ("define", rel, SYMBOL) | ("kconfig", rel, SYMBOL) | ("line", rel, PATTERN)
 ROWS: list[tuple] = [
     ("core", "Registered points, all radios together", "所有射频合计的注册点位", "64", 64,
-     ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_MAX_POINTS")),
+     ("kconfig", "components/minihub_core/Kconfig.minihub", "MINIHUB_MAX_POINTS")),
     ("core", "point_id length", "point_id 长度", "64", 64,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_POINT_ID_MAX")),
     ("core", "type string length", "type 字符串长度", "32", 32,
