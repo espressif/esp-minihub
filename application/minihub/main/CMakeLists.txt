@@ -141,27 +141,76 @@ else()
 endif()
 
 set(_minihub_ui_dep)
-if(CONFIG_MINIHUB_LCD_UI AND EXISTS ${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui/root.json)
-    file(GLOB_RECURSE _minihub_ui_src CONFIGURE_DEPENDS
-         ${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui/*)
+if(CONFIG_MINIHUB_LCD_UI)
+    set(_MINIHUB_LCD_PACK "")
+    if(CONFIG_MINIHUB_LCD_UI_PACK_AURORA)
+        list(APPEND _MINIHUB_LCD_PACK aurora)
+    endif()
+    if(CONFIG_MINIHUB_LCD_UI_PACK_COBALT)
+        list(APPEND _MINIHUB_LCD_PACK cobalt)
+    endif()
+    if(CONFIG_MINIHUB_LCD_UI_PACK_HALO)
+        list(APPEND _MINIHUB_LCD_PACK halo)
+    endif()
+    if(CONFIG_MINIHUB_LCD_UI_PACK_OBSIDIAN)
+        list(APPEND _MINIHUB_LCD_PACK obsidian)
+    endif()
+    if(NOT _MINIHUB_LCD_PACK)
+        message(FATAL_ERROR "MINIHUB_LCD_UI on but no MINIHUB_LCD_UI_PACK_* selected.")
+    endif()
+    set(_MINIHUB_LCD_STYLE "cobalt")
+    if(CONFIG_MINIHUB_LCD_UI_DEFAULT_AURORA)
+        set(_MINIHUB_LCD_STYLE "aurora")
+    elseif(CONFIG_MINIHUB_LCD_UI_DEFAULT_HALO)
+        set(_MINIHUB_LCD_STYLE "halo")
+    elseif(CONFIG_MINIHUB_LCD_UI_DEFAULT_OBSIDIAN)
+        set(_MINIHUB_LCD_STYLE "obsidian")
+    elseif(CONFIG_MINIHUB_LCD_UI_DEFAULT_COBALT)
+        set(_MINIHUB_LCD_STYLE "cobalt")
+    endif()
+    list(FIND _MINIHUB_LCD_PACK "${_MINIHUB_LCD_STYLE}" _minihub_lcd_def_idx)
+    if(_minihub_lcd_def_idx LESS 0)
+        message(FATAL_ERROR
+            "DEFAULT LCD style '${_MINIHUB_LCD_STYLE}' not in PACK (${_MINIHUB_LCD_PACK}).")
+    endif()
+    string(REPLACE ";" "," _MINIHUB_LCD_PACK_CSV "${_MINIHUB_LCD_PACK}")
+    set(_MINIHUB_LCD_STYLES_ROOT "${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui_styles")
+    set(_MINIHUB_LCD_SHARED_DIR "${_MINIHUB_LCD_STYLES_ROOT}/_shared")
+    set(_MINIHUB_LCD_UI_VERSION "${CONFIG_MINIHUB_LCD_UI_VERSION}")
+    set(_minihub_ui_src "")
+    foreach(_sid IN LISTS _MINIHUB_LCD_PACK)
+        set(_sdir "${_MINIHUB_LCD_STYLES_ROOT}/${_sid}")
+        if(NOT EXISTS "${_sdir}/root.json")
+            message(FATAL_ERROR "LCD UI PACK style '${_sid}' missing root.json at ${_sdir}.")
+        endif()
+        file(GLOB_RECURSE _sid_src CONFIGURE_DEPENDS ${_sdir}/*)
+        list(APPEND _minihub_ui_src ${_sid_src})
+    endforeach()
+    file(GLOB_RECURSE _shared_src CONFIGURE_DEPENDS ${_MINIHUB_LCD_SHARED_DIR}/*)
+    list(APPEND _minihub_ui_src ${_shared_src})
+    set(_minify_ui_args
+        --styles ${_MINIHUB_LCD_PACK_CSV}
+        --styles-root ${_MINIHUB_LCD_STYLES_ROOT}
+        --shared ${_MINIHUB_LCD_SHARED_DIR}
+        --dst ${MINIHUB_FS_DIR}/ui
+        --default-style ${_MINIHUB_LCD_STYLE}
+        -q)
+    if(_MINIHUB_LCD_UI_VERSION)
+        list(APPEND _minify_ui_args --ui-version "${_MINIHUB_LCD_UI_VERSION}")
+    endif()
     add_custom_command(
         OUTPUT ${MINIHUB_FS_DIR}/ui/.stamp
         COMMAND ${CMAKE_COMMAND} -E rm -rf ${MINIHUB_FS_DIR}/ui
-        # UI JSON keeps editor-friendly formatting in the source tree. Minify it
-        # into the image (as the Web console already does): the expanded layout
-        # alone costs ~147 KB and pushed littlefs into LFS_ERR_NOSPC at build
-        # time, which also surfaced as runtime "No more free space" on the board.
-        # Stamp CONFIG_MINIHUB_LCD_UI_VERSION into version.txt (same Kconfig
-        # tools/deploy.sh publishes as LCD_UI/v<ver>/), so a freshly flashed Hub
-        # and the store tree report the same LCD UI version.
+        COMMAND ${Python3_EXECUTABLE} ${MINIHUB_REPO_ROOT}/tools/check_lcd_ui_capabilities.py
+                --styles ${_MINIHUB_LCD_PACK_CSV}
         COMMAND ${Python3_EXECUTABLE} ${MINIHUB_REPO_ROOT}/tools/minify_lcd_ui_assets.py
-                --src ${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui
-                --dst ${MINIHUB_FS_DIR}/ui
-                --ui-version "${CONFIG_MINIHUB_LCD_UI_VERSION}"
-                -q
+                ${_minify_ui_args}
         COMMAND ${CMAKE_COMMAND} -E touch ${MINIHUB_FS_DIR}/ui/.stamp
         DEPENDS ${_minihub_ui_src} ${MINIHUB_REPO_ROOT}/tools/minify_lcd_ui_assets.py
-        COMMENT "Minify minihub_lcd UI JSON into littlefs image"
+                ${MINIHUB_REPO_ROOT}/tools/lcd_ui_style.py
+                ${MINIHUB_REPO_ROOT}/tools/check_lcd_ui_capabilities.py
+                ${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui_styles/capabilities.json
+        COMMENT "Minify LCD UI packs (${_MINIHUB_LCD_PACK_CSV}; default=${_MINIHUB_LCD_STYLE})"
         VERBATIM
     )
     set(_minihub_ui_dep ${MINIHUB_FS_DIR}/ui/.stamp)

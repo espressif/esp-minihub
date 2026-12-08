@@ -1,0 +1,235 @@
+{
+  "type": "viewScreen",
+  "id": "standby",
+  "mount_mode": "dynamic",
+  "commonProps": {
+    "clickable": true
+  },
+  "events": [
+    {
+      "type": "clicked",
+      "action": "standby_wake"
+    }
+  ],
+  "style": {
+    "bgColor": "#070b12",
+    "padding": "0dp"
+  },
+  "children": [
+    {
+      "type": "container",
+      "id": "standby_net",
+      "commonProps": {
+        "clickable": false
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "top_right",
+        "x": "-14dp",
+        "y": "14dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "layout": {
+        "type": "flex",
+        "flexFlow": "row",
+        "mainAlign": "end",
+        "crossAlign": "center",
+        "gap": "6dp"
+      },
+      "style": {
+        "bgOpa": "0",
+        "borderWidth": "0dp",
+        "padding": "0dp"
+      },
+      "children": [
+        {
+          "type": "container",
+          "id": "standby_wifi_cap",
+          "commonProps": {
+            "clickable": false
+          },
+          "placement": {
+            "width": "44dp",
+            "height": "32dp"
+          },
+          "style": {
+            "bgColor": "#1a2238",
+            "borderWidth": "1dp",
+            "borderColor": "#243049",
+            "radius": "999dp",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "image",
+              "id": "standby_wifi",
+              "commonProps": {
+                "clickable": false
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center",
+                "width": "24dp",
+                "height": "20dp"
+              },
+              "imageProps": {
+                "src": "${image.wifi}"
+              }
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "standby_eth_cap",
+          "commonProps": {
+            "clickable": false
+          },
+          "placement": {
+            "width": "44dp",
+            "height": "32dp"
+          },
+          "style": {
+            "bgColor": "#1a2238",
+            "borderWidth": "1dp",
+            "borderColor": "#243049",
+            "radius": "999dp",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "image",
+              "id": "standby_eth",
+              "commonProps": {
+                "clickable": false
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center",
+                "width": "18dp",
+                "height": "18dp"
+              },
+              "imageProps": {
+                "src": "${image.eth}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "label",
+      "id": "standby_time",
+      "commonProps": {
+        "clickable": false
+      },
+      "labelProps": {
+        "text": "--:--"
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "top_mid",
+        "x": "0dp",
+        "y": "78dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "style": {
+        "textColor": "#eef2ff",
+        "fontSize": "64sp",
+        "textAlign": "center"
+      }
+    },
+    {
+      "type": "label",
+      "id": "standby_date",
+      "commonProps": {
+        "clickable": false
+      },
+      "labelProps": {
+        "text": ""
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "top_mid",
+        "x": "0dp",
+        "y": "176dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "style": {
+        "textColor": "#6366f1",
+        "fontSize": "22sp",
+        "textAlign": "center"
+      }
+    },
+    {
+      "type": "label",
+      "id": "standby_env",
+      "commonProps": {
+        "clickable": false
+      },
+      "labelProps": {
+        "text": ""
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "top_left",
+        "x": "64dp",
+        "y": "244dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "style": {
+        "textColor": "#eef2ff",
+        "fontSize": "18sp",
+        "lineSpace": "12dp"
+      }
+    },
+    {
+      "type": "label",
+      "id": "standby_status",
+      "commonProps": {
+        "clickable": false
+      },
+      "labelProps": {
+        "text": ""
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "bottom_left",
+        "x": "64dp",
+        "y": "-52dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "style": {
+        "textColor": "#22c55e",
+        "fontSize": "18sp"
+      }
+    },
+    {
+      "type": "label",
+      "id": "standby_hint",
+      "commonProps": {
+        "clickable": false
+      },
+      "labelProps": {
+        "text": "${constant.strings.standby_wake_hint}"
+      },
+      "placement": {
+        "mode": "absolute",
+        "align": "bottom_mid",
+        "x": "0dp",
+        "y": "-18dp",
+        "width": "wrap",
+        "height": "wrap"
+      },
+      "style": {
+        "textColor": "#5c6b85",
+        "fontSize": "16sp",
+        "textAlign": "center"
+      }
+    }
+  ]
+}

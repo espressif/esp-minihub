@@ -195,7 +195,17 @@
     "DEVICE_DETAIL_INFO_MFR": "/overview/device_detail_modal/device_detail_card/device_detail_info/info_row_mfr/info_row_mfr_v",
     "DEVICE_DETAIL_INFO_MODEL": "/overview/device_detail_modal/device_detail_card/device_detail_info/info_row_model/info_row_model_v",
     "DEVICE_DETAIL_INFO_SW": "/overview/device_detail_modal/device_detail_card/device_detail_info/info_row_sw/info_row_sw_v",
-    "DEVICE_DETAIL_INFO_HW": "/overview/device_detail_modal/device_detail_card/device_detail_info/info_row_hw/info_row_hw_v"
+    "DEVICE_DETAIL_INFO_HW": "/overview/device_detail_modal/device_detail_card/device_detail_info/info_row_hw/info_row_hw_v",
+    "STANDBY": "/standby",
+    "STANDBY_TIME": "/standby/standby_time",
+    "STANDBY_DATE": "/standby/standby_date",
+    "STANDBY_ENV": "/standby/standby_env",
+    "STANDBY_STATUS": "/standby/standby_status",
+    "STANDBY_HINT": "/standby/standby_hint",
+    "STANDBY_WIFI": "/standby/standby_net/standby_wifi_cap/standby_wifi",
+    "STANDBY_ETH": "/standby/standby_net/standby_eth_cap/standby_eth",
+    "STANDBY_WIFI_CAP": "/standby/standby_net/standby_wifi_cap",
+    "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap"
   },
   "view_patterns": {
     "FILTER_CHIP": {
@@ -486,6 +496,12 @@
       "args": [
         "form_screens"
       ]
+    },
+    "WEB_QR_SLOT": {
+      "format": "/%s/sidebar/web_qr_slot",
+      "args": [
+        "screens"
+      ]
     }
   },
   "actions": {
@@ -602,7 +618,8 @@
     "NAV_RULES_FROM_CONFIG": "nav_rules_from_config",
     "NAV_SCENES_FROM_CONFIG": "nav_scenes_from_config",
     "USER_TAP_CONFIG": "user_tap_config",
-    "SYSTEM_ADAPTERS_SAVE": "system_adapters_save"
+    "SYSTEM_ADAPTERS_SAVE": "system_adapters_save",
+    "STANDBY_WAKE": "standby_wake"
   },
   "action_patterns": {
     "STORE_INSTALL_AVAIL": {

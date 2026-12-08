@@ -140,7 +140,8 @@ pack:store_resources:
   image: python:3.12-bookworm
   needs: []
   script:
-    - python3 tools/pack_store_resources.py --out-dir ci_deploy
+    # Web + every LCD UI style under ui_styles/index.json (PACK and OTA-ready).
+    - python3 tools/pack_store_resources.py --out-dir ci_deploy --all-ui-styles
     - python3 tools/test_pack_store_resources.py
   artifacts:
     when: on_success

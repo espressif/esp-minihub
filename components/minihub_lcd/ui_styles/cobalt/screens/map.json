@@ -417,8 +417,7 @@
               "type": "image",
               "id": "map_image",
               "imageProps": {
-                "src": "",
-                "innerAlign": "stretch"
+                "src": ""
               },
               "placement": {
                 "mode": "relative",

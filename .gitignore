@@ -78,3 +78,9 @@ docs/superpowers/
 
 # Local git worktrees
 .worktrees/
+
+# Playwright CLI session artifacts
+.playwright-cli/
+
+# Local UI design previews (keep on disk; do not commit)
+lcd_preview_*.html

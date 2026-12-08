@@ -1,6 +1,6 @@
 ---
 name: minihub-host
-description: Develop MiniHub Host firmware products (application folder, Kconfig, JSON seeds, radio stacks, OEM copy). Use when the user changes Host, app_main, partitions, sdkconfig features, adapters.json, or copies a new product from minihub; also when the console web assets do not update after app-flash, a serial port is busy during a flash, a Matter-stub build is needed, or web console sessions appear to evict each other.
+description: Develop MiniHub Host firmware products (application folder, Kconfig, JSON seeds, radio stacks, OEM copy). Use when the user changes Host, app_main, partitions, sdkconfig features, adapters.json, or copies a new product from minihub; also when the console web assets do not update after app-flash, a serial port is busy during a flash, a Matter-stub build is needed, web console sessions appear to evict each other, or LCD UI styles / ui_styles packs / shell layout / active.json need editing.
 ---
 
 # MiniHub Host
@@ -78,6 +78,97 @@ if no bounds at all, use `0..cur` (keep the current value in range) with
 `esp_rmaker_param_add_ui_type(..., ESP_RMAKER_UI_SLIDER)` — never gate it behind a
 `has_bounds && (mx > mn || st > 0.0)` guard that can silently skip it.
 
+## LCD UI styles (runtime packs)
+
+Product with LCD: `application/minihub_lcd` (`CONFIG_MINIHUB_LCD_UI=y`). Ordinary `application/minihub` has no LCD recipe.
+
+### Trees
+
+| Where | Layout |
+|-------|--------|
+| Source | `components/minihub_lcd/ui_styles/_shared/` (fonts, icons, i18n) + `ui_styles/<style>/` (screens, theme, flows, `manifest.json`, `root.json`, `ui_contract.json`) |
+| On device (`/data/ui`) | `shared/` + `styles/<style>/` + `active.json` `{ "style", "version", "shared_version" }` |
+| Store deploy | `LCD_UI/_shared/v<ver>/` + `LCD_UI/<style>/v<ver>/` (staged by `tools/minify_lcd_ui_assets.py --style …`) |
+
+CMake packs via `minify_lcd_ui_assets.py --src … --shared … --dst … --style <id> --ui-version …`. `root.json` shared asset paths are rewritten to absolute `/data/ui/shared/...` for Brookesia.
+
+### layout ≠ style
+
+`minihub_lcd_app.cpp` branches on **shell layout** from `manifest.json` → `shell.layout` (`sidebar` / `bottom` / `grid`), loaded at boot from `active.json` + that style's manifest — **not** on the style id string.
+
+| `shell.layout` | C chrome (examples) |
+|----------------|---------------------|
+| `grid` | Top channel bar, 2×2 home device grid |
+| `bottom` | Top-bar overlay, 4-col home row |
+| `sidebar` | Classic left rail |
+
+- **Same-layout skin** (new id, same contract/view ids, `layout` already supported) → JSON (+ optional OTA pack) only; **do not** edit C.
+- **Kconfig (three knobs)**:
+  - `MINIHUB_LCD_UI_PACK_*` (multi): styles minified into `/data/ui/styles/<id>/`.
+  - `MINIHUB_LCD_UI_DEFAULT_*` (single, ⊆ PACK): first-boot `active.json` + factory shell/theme headers.
+  - `MINIHUB_LCD_UI_CONTRACT_*` (multi, `depends on !PACK_*`): not on image, but merged into the **union** `ui_contract.gen.h` for OTA/Store prep.
+- **New layout or style-only chrome/behavior** → edit C (+ `ui_contract.json` → union generator).
+- A new style needs: `ui_styles/index.json`, PACK/DEFAULT/CONTRACT Kconfig entries, CMake `if(CONFIG_MINIHUB_LCD_UI_PACK_*)` lists in `components/minihub_lcd/CMakeLists.txt` + both `main/CMakeLists.txt`, and `ShellLayoutTest::test_standby_clock_enabled_for_shipped_styles`. `tools/pack_store_resources.py --all-ui-styles` / `deploy.sh` read `index.json`.
+
+Compile-time: **union** of PACK ∪ CONTRACT contracts → `ui_contract.gen.h` (DEFAULT first: its paths win; other styles only add missing keys); DEFAULT style → `lcd_shell_layout.gen.h`. Runtime overlay wins for shell geometry/theme when `/data/ui` packs are present; path remap on style switch is reserved.
+
+### theme.json paints the chrome
+
+What a JSON document cannot carry — home/device tiles, dropdown popups, the rename
+keyboard, the web QR frame — is drawn by the firmware, and it reads
+`s_shell.theme`: `tools/gen_lcd_shell_layout.py` emits `LCD_THEME_*` from the selected
+style's `constants/theme.json`, and `lcd_ui_load_active_and_shell()` re-reads that file
+from the flashed pack, so an OTA skin changes colour without a rebuild. The idle
+standby clock is `screens/standby.json` (not in `flows/main.json`); C mounts it with
+`push_transient_screen` on `GuiLayer::Top` and binds labels / net icons. Roles:
+`bg sidebar card card2 border text muted dim accent accent2 ok warn bad`, plus
+`standby_bg / standby_accent / standby_text / standby_muted / standby_ok` for a style
+whose screen-off panel is its own surface (a light pack may keep a dark clock).
+Optional chrome (omit → fallback): `weather` (←warn), `badge_weather/scene/rule`
+(←accent/accent2/accent), `badge_idle` (←dim), `tone_brightness/cct/volume/hue`,
+`chip` / `chip_border` (←card2/border), `on_accent` (←#ffffff). Used by bottom
+status bar, grid channel bar, badges, slider tones. New C paint uses
+`lv_color_hex(s_shell.theme.<role>)` — a literal there silently forces a dark style
+onto a light panel.
+
+The firmware also re-sizes the home / device tile grid, and that shape is declared in the
+same place: `manifest.json` → `shell.device_grid {cols, rows, tile_h, gap, row_gap}` →
+`LCD_SHELL_DEVICE_*` → `shell_device_cols() / shell_device_tile_h() / shell_device_block_h() /
+shell_device_gap()`. Do not add a `shell_is_bottom()` branch there — the per-layout defaults
+reproduce the old numbers, so a style that draws 4 across says so instead of inheriting 2.
+
+### Capability checklist (C vs pack)
+
+Source of truth: `components/minihub_lcd/ui_styles/capabilities.json` — per
+`shell.layout` which chrome the firmware paints, which manifest/theme keys are
+required, which theme keys are optional (with fallbacks). Companion checker:
+
+```bash
+python3 tools/check_lcd_ui_capabilities.py --style aurora
+python3 tools/check_lcd_ui_capabilities.py --all
+python3 tools/check_lcd_ui_capabilities.py --all --json   # machine-readable
+```
+
+Exit `1` lists **required** gaps (pack files, theme required colors, unknown
+layout, `ui_contract` macros the firmware reads but the style never declared).
+Missing optional theme keys print as warnings only (unless `--strict-optional`).
+
+### Verify
+
+```bash
+python3 tools/check_lcd_ui_capabilities.py --styles aurora
+python3 tools/gen_lcd_ui_contract.py --styles aurora,cobalt,halo,obsidian --out /tmp/ui_contract.gen.h
+MINIHUB_LCD_UI_STYLE=aurora  python3 tools/test_lcd_ui_contract.py
+MINIHUB_LCD_UI_STYLE=obsidian python3 tools/test_lcd_ui_contract.py
+MINIHUB_LCD_UI_STYLE=halo     python3 tools/test_lcd_ui_contract.py
+python3 tools/pack_store_resources.py --out-dir /tmp/ci_deploy --all-ui-styles
+./tools/build_firmware.py -app minihub_lcd build
+# UI JSON lives in storage littlefs — not app alone:
+./tools/build_firmware.py -app minihub_lcd -p /dev/cu.usbserial-210 app-flash storage-flash
+```
+
+Boot log should show `LCD UI active style=<id> layout=<0|1|2> root=/data/ui/styles/<id>/root.json` then shell/cards ready. Prefer `app-flash`+`storage-flash` over full `flash` so `/data` account state is kept.
+
 ## Plugins vs Host build
 
 | Goal | What to do |
@@ -127,6 +218,10 @@ export IDF_PATH=/path/to/esp-idf-v6.2
 | A `dropdownProps.options` (or any string-array) binding is rejected even though the JSON declares it | Array-valued bindings are parsed by `parse_string_array_from_store_string()` (`runtime_subtree.cpp:754-772`), which requires a **JSON array string** — `"a\nb"` fails with `"string array must be a JSON array"`. Build it with `cJSON_PrintUnformatted()`. Integer bindings (`…selectedIndex`) go through `std::from_chars`, so a plain decimal string is correct there. |
 | An LCD action fired from a *different* screen than the one owning the overlay silently does nothing | Screens are per-document nodes; a screen flow hides the inactive screen, and unhiding a **descendant** does not unhide its ancestor. An overlay must exist on every screen that can raise it (hence `/store/confirm_modal` next to `/system/confirm_modal`, resolved through `current_screen()`). |
 | Built `-app minihub_lcd` and the binary is still the 47-line stub, or `esp-lvgl` never appears in the size report | `feature/lcd.defaults` historically set `CONFIG_MINIHUB_LCD_UI=n` — the same file that "configures" the LCD turns it off. Check `CONFIG_MINIHUB_LCD_UI=y` in the composed table with `python3 tools/test_lcd_recipe.py`. `application/minihub` has no LCD recipe. |
+| New LCD skin but agent rewrote `minihub_lcd_app.cpp` | Same-layout skins do not need C. Branching is `shell_is_grid()` / `shell_is_bottom()`, not `style_id == "…"`. Only a new layout or new chrome needs C. |
+| Style passes `test_lcd_ui_contract.py` but `idf.py build` dies on an undefined `LCD_VIEW_*` | Every suite check runs declared → present; nothing used to check the firmware's macros are declared, and `ui_contract.gen.h` has no `#ifdef` fallback. `test_firmware_macros_all_resolve` now covers it per style. Measured 2026-12-08: obsidian and aurora resolve, `halo` is missing 4 (store uninstall), `cobalt` 124 — those two do not build, and CI's `check:lcd_contract` runs the default style (cobalt). |
+| Flashed app only; board still shows old LCD screens / wrong style tree | UI JSON is in the **storage** littlefs image (`minify_lcd_ui_assets.py` → `/data/ui/...`). Use `storage-flash` (with `app-flash` if firmware changed). |
+| Boot looks for `/data/ui/root.json` or a flat style tree | Current layout is `/data/ui/styles/<id>/root.json` + `/data/ui/shared/` + `active.json`. Rebuild storage after minify/CMake changes. |
 | `lv_fs_memfs.c:52: error: #error "Invalid drive letter"` while building the LCD stack | `CONFIG_LV_USE_FS_MEMFS=y` was on but `CONFIG_LV_FS_MEMFS_LETTER` was never set, and its Kconfig default is `0`. The recipe sets `65` for STDIO/POSIX/DEFAULT; MEMFS needs its own letter (`77` = `M`). |
 | LCD build dies inside `esp_board_manager` on `SOC_ADC_CHANNEL_NUM` undeclared | The korvo1 board declaration ships an `adc_oneshot` peripheral, so `periph_adc.c` gets compiled by `CONFIG_ESP_BOARD_PERIPH_ADC_SUPPORT`, and the pinned esp32s31 `soc_caps.h` has no such macro. `-a/--amend` cannot fix it (it only merges and appends, never removes); the product override under `application/minihub_lcd/boards/esp32_s31_korvo1/` drops the peripheral. Confirm which board was used from the `# Source:` line in `board_manager.defaults`. |
 

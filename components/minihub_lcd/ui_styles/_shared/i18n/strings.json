@@ -31,12 +31,12 @@
       "en": "Delete"
     },
     "nav_overview": {
-      "zh": "概览",
-      "en": "Overview"
+      "zh": "总览",
+      "en": "Home"
     },
     "nav_map": {
-      "zh": "地图",
-      "en": "Map"
+      "zh": "设备",
+      "en": "Devices"
     },
     "nav_rules": {
       "zh": "规则",
@@ -47,24 +47,24 @@
       "en": "Scenes"
     },
     "nav_store": {
-      "zh": "商店",
-      "en": "Store"
+      "zh": "插件",
+      "en": "Plugins"
     },
     "nav_system": {
       "zh": "系统",
       "en": "System"
     },
     "overview_points": {
-      "zh": "能力点",
-      "en": "Points"
+      "zh": "设备数",
+      "en": "Devices"
     },
     "overview_online": {
       "zh": "在线",
       "en": "Online"
     },
     "overview_adapters": {
-      "zh": "适配器",
-      "en": "Adapters"
+      "zh": "离线",
+      "en": "Offline"
     },
     "overview_updated_placeholder": {
       "zh": "更新 --:--:--",
@@ -96,7 +96,7 @@
     },
     "auth_logout": {
       "zh": "退出",
-      "en": "Sign out"
+      "en": "Logout"
     },
     "auth_sync": {
       "zh": "同步",
@@ -420,11 +420,11 @@
     },
     "sys_check_update": {
       "zh": "检查更新",
-      "en": "Check for update"
+      "en": "Check"
     },
     "sys_upgrade_now": {
       "zh": "立即升级",
-      "en": "Update now"
+      "en": "Upgrade"
     },
     "sys_reboot_device": {
       "zh": "重启设备",
@@ -466,7 +466,6 @@
       "zh": "界面已更新，请重启",
       "en": "LCD UI updated — reboot"
     },
-
     "sys_timezone": {
       "zh": "时区",
       "en": "Time zone"
@@ -739,6 +738,14 @@
       "zh": "重启 MiniHub？配置和设备数据都会保留。",
       "en": "Reboot MiniHub? Config and device data are kept."
     },
+    "confirm_lang_title": {
+      "zh": "切换语言",
+      "en": "Change language"
+    },
+    "confirm_lang_fmt": {
+      "zh": "切换为 %s 需要重启设备，继续？",
+      "en": "Switching to %s requires a reboot. Continue?"
+    },
     "confirm_factory_msg": {
       "zh": "恢复出厂会清除 NVS（Wi-Fi、登录密码）并重启。\nstorage 上的设备数据会保留。\n继续？",
       "en": "Factory reset clears NVS (Wi-Fi, login password) and reboots.\nDevice data on storage is kept.\nContinue?"
@@ -867,7 +874,6 @@
       "zh": "配网后扫码进 Web",
       "en": "Enter Web after IP"
     },
-
     "zigbee_section": {
       "zh": "Zigbee",
       "en": "Zigbee"
@@ -1012,7 +1018,6 @@
       "zh": "设备名称",
       "en": "Device name"
     },
-
     "rename_title": {
       "zh": "重命名设备",
       "en": "Rename device"
@@ -1089,9 +1094,25 @@
       "zh": "自动获取 (DHCP)",
       "en": "Automatic (DHCP)"
     },
+    "wifi_mode_auto": {
+      "zh": "自动模式",
+      "en": "Auto"
+    },
+    "wifi_mode_manual": {
+      "zh": "手动模式",
+      "en": "Manual"
+    },
+    "wifi_sta_dhcp_title": {
+      "zh": "Station 地址设置",
+      "en": "Station address"
+    },
+    "eth_dhcp_title": {
+      "zh": "Ethernet 地址设置",
+      "en": "Ethernet address"
+    },
     "wifi_static_ip": {
-      "zh": "静态 IP",
-      "en": "Static IP"
+      "zh": "手动设置",
+      "en": "Manual"
     },
     "wifi_ip": {
       "zh": "IP 地址",
@@ -1229,12 +1250,30 @@
       "zh": "无可用动作",
       "en": "No commands"
     },
-    "form_op_eq": { "zh": "等于", "en": "=" },
-    "form_op_ne": { "zh": "不等于", "en": "≠" },
-    "form_op_lt": { "zh": "小于", "en": "<" },
-    "form_op_le": { "zh": "小于等于", "en": "≤" },
-    "form_op_gt": { "zh": "大于", "en": ">" },
-    "form_op_ge": { "zh": "大于等于", "en": "≥" },
+    "form_op_eq": {
+      "zh": "等于",
+      "en": "="
+    },
+    "form_op_ne": {
+      "zh": "不等于",
+      "en": "≠"
+    },
+    "form_op_lt": {
+      "zh": "小于",
+      "en": "<"
+    },
+    "form_op_le": {
+      "zh": "小于等于",
+      "en": "≤"
+    },
+    "form_op_gt": {
+      "zh": "大于",
+      "en": ">"
+    },
+    "form_op_ge": {
+      "zh": "大于等于",
+      "en": "≥"
+    },
     "form_err_param": {
       "zh": "请选择触发参数与比较值",
       "en": "Pick a parameter and value"
@@ -1406,6 +1445,218 @@
     "sys_adapters_conflict_with_154": {
       "zh": "与 Zigbee/Thread 冲突",
       "en": "Conflicts with Zigbee / Thread"
+    },
+    "standby_wake_hint": {
+      "zh": "轻触唤醒",
+      "en": "Tap to wake"
+    },
+    "standby_date_fmt": {
+      "zh": "%u 月 %u 日 · 星期%s",
+      "en": "%u/%u · %s"
+    },
+    "standby_weekdays": {
+      "zh": "日|一|二|三|四|五|六",
+      "en": "Sun|Mon|Tue|Wed|Thu|Fri|Sat"
+    },
+    "standby_temp_lbl": {
+      "zh": "客厅温度",
+      "en": "Living room"
+    },
+    "standby_humidity_lbl": {
+      "zh": "相对湿度",
+      "en": "Humidity"
+    },
+    "standby_on_lbl": {
+      "zh": "设备开启",
+      "en": "Devices on"
+    },
+    "standby_no_data": {
+      "zh": "--",
+      "en": "--"
+    },
+    "standby_status_fmt": {
+      "zh": "%s · %u 台设备在线",
+      "en": "%s · %u devices online"
+    },
+    "standby_status_ok": {
+      "zh": "家中一切正常",
+      "en": "All good"
+    },
+    "standby_clock_unset": {
+      "zh": "--:--",
+      "en": "--:--"
+    },
+    "standby_time_pending": {
+      "zh": "时间未同步",
+      "en": "Clock not set"
+    },
+    "tiles_no_scenes": {
+      "zh": "暂无场景",
+      "en": "No scenes"
+    },
+    "tiles_no_devices": {
+      "zh": "暂无设备",
+      "en": "No devices"
+    },
+    "store_updates": {
+      "zh": "更新",
+      "en": "Updates"
+    },
+    "store_updates_count_fmt": {
+      "zh": "可升级插件 · %d 项",
+      "en": "Updates · %d"
+    },
+    "store_updates_empty": {
+      "zh": "暂无可升级插件",
+      "en": "No updates available"
+    },
+    "room_meta_fmt": {
+      "zh": "%d 台 · %d 在线",
+      "en": "%d devices · %d online"
+    },
+    "pair_cloud_no_adapter": {
+      "zh": "无云账号模块",
+      "en": "No cloud account adapter"
+    },
+    "pair_radio_ready": {
+      "zh": "协调器就绪 · 允许入网 关闭",
+      "en": "Coordinator ready · joining off"
+    },
+    "net_eth": {
+      "zh": "以太网",
+      "en": "Ethernet"
+    },
+    "net_connected": {
+      "zh": "已连接",
+      "en": "Connected"
+    },
+    "net_disconnected": {
+      "zh": "未连接",
+      "en": "Not connected"
+    },
+    "net_unavailable": {
+      "zh": "不可用",
+      "en": "Unavailable"
+    },
+    "scene_slot_home": {
+      "zh": "回家",
+      "en": "Home"
+    },
+    "scene_slot_away": {
+      "zh": "离家",
+      "en": "Away"
+    },
+    "scene_slot_movie": {
+      "zh": "观影",
+      "en": "Movie"
+    },
+    "scene_slot_sleep": {
+      "zh": "睡眠",
+      "en": "Sleep"
+    },
+    "scene_slot_home_sub": {
+      "zh": "灯 · 窗帘 · 空调",
+      "en": "Lights · curtain · A/C"
+    },
+    "scene_slot_away_sub": {
+      "zh": "关灯 · 断电 · 布防",
+      "en": "Lights off · power off · arm"
+    },
+    "scene_slot_movie_sub": {
+      "zh": "灯光 20%",
+      "en": "Lights 20%"
+    },
+    "scene_slot_sleep_sub": {
+      "zh": "全关 · 夜灯 5%",
+      "en": "All off · night light 5%"
+    },
+    "scene_rename_title": {
+      "zh": "重命名场景",
+      "en": "Rename scene"
+    },
+    "device_seg_default": {
+      "zh": "平铺显示",
+      "en": "Grid"
+    },
+    "device_seg_rooms": {
+      "zh": "房间分组",
+      "en": "Rooms"
+    },
+    "device_seg_pair": {
+      "zh": "新设备入网",
+      "en": "Add device"
+    },
+    "channel_devices_fmt": {
+      "zh": "设备 %d/%d",
+      "en": "Dev %d/%d"
+    },
+    "badge_time": {
+      "zh": "时",
+      "en": "T"
+    },
+    "badge_weather": {
+      "zh": "天气",
+      "en": "Weather"
+    },
+    "badge_scene": {
+      "zh": "景",
+      "en": "S"
+    },
+    "badge_rule": {
+      "zh": "规",
+      "en": "R"
+    },
+    "device_page_fmt": {
+      "zh": "↕ %d / %d · 共 %d 台",
+      "en": "↕ %d / %d · %d devices"
+    },
+    "home_page_fmt": {
+      "zh": "↕ %d / %d · 下滑更多设备",
+      "en": "↕ %d / %d · swipe for more"
+    },
+    "form_rule_edit_title": {
+      "zh": "编辑规则",
+      "en": "Edit rule"
+    },
+    "rules_new": {
+      "zh": "新建规则",
+      "en": "New rule"
+    },
+    "scenes_new": {
+      "zh": "新建场景",
+      "en": "New scene"
+    },
+    "wifi_dhcp_edit": {
+      "zh": "DHCP · 点此编辑",
+      "en": "DHCP · tap to edit"
+    },
+    "wifi_dhcp_edit_fmt": {
+      "zh": "%s · 点此编辑",
+      "en": "%s · tap to edit"
+    },
+    "eth_lcd_shared_hint": {
+      "zh": "与 LCD 共脚时可能不可用",
+      "en": "May be unavailable when sharing pins with LCD"
+    },
+    "sys_sec_status": {
+      "zh": "本机状态",
+      "en": "Local status"
+    },
+    "sys_sec_update": {
+      "zh": "更新",
+      "en": "Update"
+    },
+    "sys_fw_update": {
+      "zh": "固件更新",
+      "en": "Firmware update"
+    },
+    "sys_sec_pref": {
+      "zh": "偏好",
+      "en": "Preferences"
+    },
+    "sys_sec_ops": {
+      "zh": "设备操作",
+      "en": "Device actions"
     }
   }
 }

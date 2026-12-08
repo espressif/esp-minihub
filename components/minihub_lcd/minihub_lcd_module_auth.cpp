@@ -45,7 +45,7 @@ extern "C" bool minihub_auth_session_active(void);
 /* Log tag, not a UI action name; split the literal so the contract lint does
  * not misclassify it as a bare action macro name. */
 static const char *TAG = "auth" "_lcd";
-static const char *SC_FONT_PATH = "/data/ui/fonts/minihub_sc.otf";
+static const char *SC_FONT_PATH = "/data/ui/shared/fonts/minihub_sc.otf";
 static const char *CAPTCHA_DIR = "/data/tmp";
 static const char *CAPTCHA_PATH_JPG = "/data/tmp/auth_captcha.jpg";
 static const char *CAPTCHA_PATH_PNG = "/data/tmp/auth_captcha.png";

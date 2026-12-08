@@ -158,6 +158,23 @@
     position: absolute; border: 2px dashed var(--warn);
     box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none;
   }
+  .pv-gutter {
+    position: absolute; box-sizing: border-box; pointer-events: none;
+    background: repeating-linear-gradient(
+      -45deg, rgba(56, 189, 248, .10), rgba(56, 189, 248, .10) 4px,
+      rgba(56, 189, 248, .04) 4px, rgba(56, 189, 248, .04) 8px);
+    border: 1px solid rgba(56, 189, 248, .35);
+  }
+  .pv-channel {
+    position: absolute; box-sizing: border-box; pointer-events: none;
+    background: linear-gradient(180deg, #1a2433, #101821);
+    border-bottom: 1px solid #3a4b60;
+  }
+  .pv-gutter-label {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    color: #7dd3fc; font-size: 10px; white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none;
+  }
 </style>
 </head>
 <body>

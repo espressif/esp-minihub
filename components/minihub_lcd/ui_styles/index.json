@@ -1,0 +1,8 @@
+{
+  "schema": "minihub.lcd.ui_styles/1",
+  "default": "cobalt",
+  "shared": "_shared",
+  "styles": [
+    "cobalt"
+  ]
+}

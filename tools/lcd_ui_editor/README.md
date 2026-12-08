@@ -1,17 +1,17 @@
 # LCD UI 编辑器
 
 树形编辑器，改 **设备小屏 UI** 的 Brookesia JSON 资产
-（`components/minihub_lcd/ui/`），不用手改 JSON。
+（`components/minihub_lcd/ui_styles/<style>/`），不用手改 JSON。
 
 ## 它改什么 / 不改什么
 
 | 路径 | 本工具 |
 |------|--------|
-| `components/minihub_lcd/ui/screens/*.json` | ✅ 可改（`viewScreen`） |
-| `components/minihub_lcd/ui/templates/*.json` | ✅ 可改（`viewTemplate`） |
-| `components/minihub_lcd/ui/flows/*.json` | ✅ 可改（`screenFlow`） |
-| `components/minihub_lcd/ui/constants/` `assets/` | ✅ 可改 |
-| `components/minihub_lcd/ui_contract.json` | ❌ 不改：它是 C++ 侧的名字注册表，不是画面树 |
+| `components/minihub_lcd/ui_styles/<style>/screens/*.json` | ✅ 可改（`viewScreen`） |
+| `components/minihub_lcd/ui_styles/<style>/templates/*.json` | ✅ 可改（`viewTemplate`） |
+| `components/minihub_lcd/ui_styles/<style>/flows/*.json` | ✅ 可改（`screenFlow`） |
+| `components/minihub_lcd/ui_styles/<style>/constants/` `assets/` | ✅ 可改 |
+| `components/minihub_lcd/ui_styles/<style>/ui_contract.json` | ❌ 不改：它是 C++ 侧的名字注册表，不是画面树 |
 | `components/minihub_lcd/minihub_lcd_app.cpp` | ❌ 不改：C++ 只按生成的宏引用名字，不写死路径 |
 
 画面树与 C++ 的关系：画面长什么样看 `ui/*.json`，C++ 用哪个节点看

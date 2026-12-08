@@ -1,4 +1,5 @@
 {
+  "mount_mode": "dynamic",
   "type": "viewScreen",
   "id": "system",
   "style": {

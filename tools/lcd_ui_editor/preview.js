@@ -1,6 +1,6 @@
 /* MiniHub LCD UI editor - screen preview.
  *
- * Renders a Brookesia screen asset (components/minihub_lcd/ui/screens/*.json)
+ * Renders a Brookesia screen asset (components/minihub_lcd/ui_styles/<style>/screens/*.json)
  * in the browser so the layout can be judged without flashing the board.
  *
  * WHAT THIS IS
@@ -43,6 +43,7 @@ const PV = {
   // for when the profile endpoint is unavailable.
   base: {
     width: 800, height: 480, sidebar: 112, main: 688,
+    mainX: 112, mainY: 0, mainH: 480, channelH: 0,
     fontScale: 1, firmwareDensity: 1, source: null,
   },
   density: 1,
@@ -55,12 +56,20 @@ const PV = {
 /** Adopt the firmware's screen profile and pick a target (device) width. */
 function pvSetProfile(profile, targetWidth) {
   const p = profile || {};
-  const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
+  const num = (v, d) => {
+    if (v === undefined || v === null || v === '') return d;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : d;
+  };
   PV.base = {
     width: num(p.base_width, 800),
     height: num(p.base_height, 480),
     sidebar: num(p.sidebar_width, 112),
     main: num(p.main_width, 688),
+    mainX: num(p.main_x, num(p.sidebar_width, 112)),
+    mainY: num(p.main_y, 0),
+    mainH: num(p.main_height, num(p.base_height, 480)),
+    channelH: num(p.channel_bar_h, 0),
     fontScale: num(p.font_scale, 1),
     firmwareDensity: num(p.density, 1),
     source: p.source || null,
@@ -377,23 +386,40 @@ function pvPaintChildren(parentEl, node, boxW, boxH, ctx) {
  * the first thing to fix when adapting to another screen - show it instead of
  * letting someone discover it on hardware.
  */
+function pvGutter(parent, x, y, w, h, label) {
+  if (w <= 0 || h <= 0) return;
+  const g = document.createElement('div');
+  g.className = 'pv-gutter';
+  g.style.left = x + 'px';
+  g.style.top = y + 'px';
+  g.style.width = w + 'px';
+  g.style.height = h + 'px';
+  g.title = label;
+  const t = document.createElement('span');
+  t.className = 'pv-gutter-label';
+  t.textContent = label;
+  g.appendChild(t);
+  parent.appendChild(g);
+}
+
 function pvFixedGeometryOverlay() {
   const layer = document.createElement('div');
   layer.className = 'pv-fixed-layer';
   const boxes = [
-    { title: 'sidebar (C++ 固定 px)', x: 0, y: 0,
+    { title: 'sidebar (shell)', x: 0, y: 0,
       w: PV.base.sidebar, h: PV.base.height },
-    { title: 'main (C++ 固定 px)', x: PV.base.sidebar, y: 0,
-      w: PV.base.main, h: PV.base.height },
+    { title: 'main (shell.manifest)', x: PV.base.mainX, y: PV.base.mainY,
+      w: PV.base.main, h: PV.base.mainH },
   ];
   for (const b of boxes) {
+    if (b.w <= 0 || b.h <= 0) continue;
     const box = document.createElement('div');
     box.className = 'pv-fixed-box';
     box.style.left = b.x + 'px';
     box.style.top = b.y + 'px';
     box.style.width = b.w + 'px';
     box.style.height = b.h + 'px';
-    box.title = `${b.title}: ${b.w}×${b.h} px（不随 density 缩放）`;
+    box.title = `${b.title}: (${b.x},${b.y}) ${b.w}×${b.h} px`;
     layer.appendChild(box);
   }
   return layer;
@@ -414,12 +440,63 @@ function pvBuildScreen(assetKey, assets, opts) {
   screen.style.width = PV.W + 'px';
   screen.style.height = PV.H + 'px';
   screen.style.transform = 'scale(' + z + ')';
+  screen.style.background = '#070b10';
 
   const root = asset.type === 'viewTemplate' ? asset.node : asset;
   const style = (root && root.style) || {};
-  if (style.bgColor) screen.style.background = style.bgColor;
+  const d = PV.density;
+  const panelW = PV.W;
+  const panelH = PV.H;
+  const mainX = Math.round(PV.base.mainX * d);
+  const mainY = Math.round(PV.base.mainY * d);
+  const mainW = Math.round(PV.base.main * d);
+  const mainH = Math.round(PV.base.mainH * d);
+  const channelH = Math.round(PV.base.channelH * d);
+  /* Device: pin_shell_geometry shifts main down by channelH and shortens it. */
+  const contentY = mainY + channelH;
+  const contentH = Math.max(0, mainH - channelH);
+  const rightGutter = Math.max(0, panelW - (mainX + mainW));
+  const bottomGutter = Math.max(0, panelH - (mainY + mainH));
 
-  pvPaint(screen, root, 0, 0, PV.W, PV.H, { path: [], asset: assetKey });
+  /* Always paint L/R/T/B gutters so shell.main margins are visible. */
+  pvGutter(screen, 0, 0, mainX, panelH, `左 ${Math.round(mainX / d)}px`);
+  pvGutter(screen, mainX + mainW, 0, rightGutter, panelH,
+           `右 ${Math.round(rightGutter / d)}px`);
+  if (channelH > 0) {
+    const ch = document.createElement('div');
+    ch.className = 'pv-channel';
+    ch.style.left = '0';
+    ch.style.top = '0';
+    ch.style.width = panelW + 'px';
+    ch.style.height = channelH + 'px';
+    ch.title = `顶栏频道 channel ${Math.round(channelH / d)}px`;
+    const ct = document.createElement('span');
+    ct.className = 'pv-gutter-label';
+    ct.textContent = `顶栏 ${Math.round(channelH / d)}px`;
+    ch.appendChild(ct);
+    screen.appendChild(ch);
+  }
+  if (mainY > 0) {
+    pvGutter(screen, mainX, channelH, mainW, mainY,
+             `上 ${Math.round(mainY / d)}px`);
+  }
+  if (bottomGutter > 0) {
+    pvGutter(screen, mainX, mainY + mainH, mainW, bottomGutter,
+             `下 ${Math.round(bottomGutter / d)}px`);
+  }
+
+  const host = document.createElement('div');
+  host.style.position = 'absolute';
+  host.style.left = mainX + 'px';
+  host.style.top = contentY + 'px';
+  host.style.width = mainW + 'px';
+  host.style.height = contentH + 'px';
+  host.style.overflow = 'hidden';
+  host.style.background = style.bgColor || '#101821';
+  host.style.outline = '1px solid rgba(99,102,241,.35)';
+  screen.appendChild(host);
+
+  pvPaint(host, root, 0, 0, mainW, contentH, { path: [], asset: assetKey });
   if (o.showFixed) screen.appendChild(pvFixedGeometryOverlay());
   stage.appendChild(screen);
   return stage;

@@ -24,9 +24,36 @@ On the Web console **System** page, see Host firmware and Web versions; on the L
 Set release versions
 --------------------
 
+LCD Brookesia UI styles use three Kconfig knobs
+(:file:`components/minihub_lcd/Kconfig.minihub`):
+
+* ``MINIHUB_LCD_UI_PACK_*`` (multi) — styles minified into ``/data/ui/styles/<id>/``
+* ``MINIHUB_LCD_UI_DEFAULT_*`` (single, ⊆ PACK) — first-boot ``active.json`` and
+  factory shell/theme headers
+* ``MINIHUB_LCD_UI_CONTRACT_*`` (multi, not PACKed) — merged into the union
+  ``ui_contract.gen.h`` for OTA/Store prep without preinstalling the pack
+
+Shipped style ids: ``aurora``, ``cobalt`` (classic), ``halo``, ``obsidian``.
+Packed styles land under ``/data/ui/styles/<style>/`` beside ``/data/ui/shared/``,
+with ``/data/ui/active.json`` naming the DEFAULT style on a fresh image.
+Each style carries its own version in ``ui_styles/<style>/manifest.json``;
+``MINIHUB_LCD_UI_VERSION`` overrides it when set explicitly. The Host build stamps
+``/data/ui/styles/<style>/version.txt``; ``tools/deploy.sh`` publishes
+``LCD_UI/<style>/v<ver>/`` beside ``LCD_UI/_shared/v<ver>/``, served as
+``GET /api/ui``. ``POST /api/update/apply`` with ``"type":"ui"`` writes
+``/data/ui``; reboot after apply.
+
 Use dotted numeric versions without a leading ``v`` in product config. ``tools/deploy.sh``
 looks for ``build/sdkconfig`` under the product first, then ``sdkconfig``. Example version
 ``0.1.0`` and chip ``esp32s31``:
+
+``aurora``, ``halo`` and ``obsidian`` opt into an idle standby clock through
+``standby.enabled`` and ``standby.idle_seconds`` in their manifests. After 30 s without
+touch input the panel shows an ambient clock with date, room readings and device status;
+a tap wakes it. ``cobalt`` keeps ``standby.enabled`` false.
+
+A Hub can report firmware, Web, and LCD UI versions at once. Check each when comparing
+a device to this guide:
 
 * ``CONFIG_MINIHUB_VERSION``: firmware version; reference products set it in repo
   ``configs/sdkconfig/common.defaults``. Deploy path ``Firmwares/esp32s31/0.1.0/``.

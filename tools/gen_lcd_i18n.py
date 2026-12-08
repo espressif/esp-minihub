@@ -17,10 +17,13 @@ import re
 import sys
 from pathlib import Path
 
+from lcd_ui_style import resolve
+
 ROOT = Path(__file__).resolve().parent.parent
 LCD = ROOT / "components" / "minihub_lcd"
-SOURCE = LCD / "ui" / "i18n" / "strings.json"
-CONSTANTS = LCD / "ui" / "constants"
+_shared = resolve()[1]
+SOURCE = _shared / "i18n" / "strings.json"
+CONSTANTS = _shared / "constants"
 
 SCHEMA = "minihub.lcd.i18n/1"
 LANGUAGES = ("zh", "en")
@@ -115,11 +118,18 @@ def write_if_changed(path: Path, text: str) -> bool:
 
 
 def main() -> int:
+    global SOURCE, CONSTANTS
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--source", type=Path, help="override strings.json path")
+    ap.add_argument("--constants", type=Path, help="override generated constants directory")
     ap.add_argument("--header", type=Path, help="write the C++ header here")
     ap.add_argument("--check", action="store_true",
                     help="fail when the checked-in language assets are stale")
     args = ap.parse_args()
+    if args.source:
+        SOURCE = args.source
+    if args.constants:
+        CONSTANTS = args.constants
 
     data = load_source()
     strings = data["strings"]

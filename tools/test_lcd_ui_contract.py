@@ -22,14 +22,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from test_lcd_recipe import composed, STORE_C  # noqa: E402  (one source of symbols)
+from lcd_ui_style import available_styles, resolve  # noqa: E402
 
 LCD = ROOT / "components" / "minihub_lcd"
 LCD_H = LCD / "include" / "minihub_lcd.h"
 LCD_C = LCD / "minihub_lcd.c"
 LCD_APP_CPP = LCD / "minihub_lcd_app.cpp"
 LCD_OTA_C = ROOT / "components" / "minihub_ota" / "minihub_ota.c"
-CONTRACT = LCD / "ui_contract.json"
-UI = LCD / "ui"
+STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve()
+STYLE_ID = STYLE_MANIFEST["id"]
+CONTRACT = STYLE_DIR / "ui_contract.json"
+UI = STYLE_DIR
+SHARED = SHARED_DIR
 GEN = ROOT / "tools" / "gen_lcd_ui_contract.py"
 
 
@@ -41,11 +45,17 @@ def contract_root_assets() -> list[str]:
     return json.loads((UI / "root.json").read_text(encoding="utf-8"))["assets"]
 
 
+def asset_path(entry: str) -> Path:
+    """Resolve a root.json asset from the style layer, falling back to shared."""
+    path = UI / entry
+    return path if path.is_file() else SHARED / entry
+
+
 def ui_assets() -> list[dict]:
     out = []
     for entry in contract_root_assets():
-        path = UI / entry
-        assert path.is_file(), f"root.json lists {entry} but it is missing"
+        path = asset_path(entry)
+        assert path.is_file(), f"root.json lists {entry} but it is missing in {UI} or {SHARED}"
         out.append(json.loads(path.read_text(encoding="utf-8")))
     return out
 
@@ -124,6 +134,11 @@ def view_paths() -> tuple[set[str], set[str], set[str]]:
             # Only the shared action is real; template node ids stay relative.
             collect_actions(asset.get("node") or {}, actions)
         if isinstance(asset, dict) and asset.get("type") == "viewScreen":
+            screen_id = asset.get("id")
+            if isinstance(screen_id, str) and screen_id:
+                # Screen root itself (e.g. transient /standby) is a valid view path.
+                paths.add(f"/{screen_id}")
+                collect_actions(asset, actions)
             walk({"children": asset.get("children") or []}, f"/{asset['id']}")
     return paths, templates, actions
 
@@ -193,7 +208,8 @@ class ContractStructureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ui_contract.gen.h"
             subprocess.run(
-                [sys.executable, str(GEN), "--out", str(out)],
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
                 check=True, cwd=str(ROOT), capture_output=True, text=True,
             )
             text = out.read_text(encoding="utf-8")
@@ -203,13 +219,37 @@ class ContractStructureTest(unittest.TestCase):
         for key, val in c["views"].items():
             self.assertIn(f'#define LCD_VIEW_{key} "{val}"', text)
 
+    def test_firmware_macros_all_resolve(self):
+        """The opposite direction of every other check in this suite.
+
+        Firmware is built against the **union** of PACK ∪ CONTRACT styles, so
+        this check merges every shipped style's contract (not only the one
+        under test) before comparing to LCD_* macros in minihub_lcd_app.cpp.
+        """
+        # Put STYLE_ID first so baked paths match the style under test; other
+        # styles only contribute missing keys (first-wins merge).
+        others = [s for s in available_styles() if s != STYLE_ID]
+        styles_csv = ",".join([STYLE_ID] + others)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ui_contract.gen.h"
+            subprocess.run(
+                [sys.executable, str(GEN), "--styles", styles_csv, "--out", str(out)],
+                check=True, cwd=str(ROOT), capture_output=True, text=True,
+            )
+            defined = set(re.findall(r"#define\s+(LCD_[A-Z0-9_]+)",
+                                     out.read_text(encoding="utf-8")))
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        used = set(re.findall(r"\bLCD_(?:VIEW|ACTION|ENUM|COUNT|TEMPLATE)[A-Z0-9_]*", src))
+        self.assertEqual([], sorted(used - defined),
+                         "union ui_contract does not declare everything the firmware reads")
+
     def test_binding_keys_match_what_the_json_declares(self):
         """A binding the C++ writes but no node declares is applied nowhere: the
         runtime only logs "no binding declaration matched key". Keep the
         contract's list and the JSON's declarations the same set."""
         declared = set()
         for entry in contract_root_assets():
-            asset = json.loads((UI / entry).read_text(encoding="utf-8"))
+            asset = json.loads(asset_path(entry).read_text(encoding="utf-8"))
 
             def walk(node):
                 if isinstance(node, dict):
@@ -268,7 +308,8 @@ class ContractCoverageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ui_contract.gen.h"
             subprocess.run(
-                [sys.executable, str(GEN), "--out", str(out)],
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
                 check=True, cwd=str(ROOT), capture_output=True, text=True,
             )
             text = out.read_text(encoding="utf-8")
@@ -408,9 +449,10 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertEqual(spec["template_id"], "device_param_row")
         self.assertEqual(spec["count_key"], "param_slots")
         self.assertEqual(c["counts"]["param_slots"], 16)
+        # Detail modal is hosted on overview or map; parent keeps %s for detail_host_screen().
         self.assertEqual(
             spec["parent"],
-            "/overview/device_detail_modal/device_detail_card/device_detail_params")
+            "/%s/device_detail_modal/device_detail_card/device_detail_params")
         paths, templates, actions = view_paths()
         self.assertIn("device_param_row", templates)
         self.assertIn("/overview/device_detail_modal", paths)
@@ -481,7 +523,13 @@ class FontContractTest(unittest.TestCase):
 
     def test_freetype_sc_font_is_required(self):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
-        self.assertIn("/data/ui/fonts/minihub_sc.otf", src)
+        # Shared layer (fonts/icons/i18n) stages to /data/ui/shared, not a flat
+        # /data/ui tree; every consumer of the subset must use the shared path.
+        self.assertIn("/data/ui/shared/fonts/minihub_sc.otf", src)
+        overlay = (LCD / "minihub_lcd_module_auth.cpp").read_text(encoding="utf-8")
+        self.assertIn('SC_FONT_PATH = "/data/ui/shared/fonts/minihub_sc.otf"', overlay,
+                      "module-auth overlay stats a stale font path and falls back to "
+                      "LV_FONT_DEFAULT, so its CJK labels render as tofu")
         self.assertIn('sc.id = "sc_14"', src)
         self.assertIn('set_default_font_for_language("zh", "sc_14")', src)
         self.assertNotIn('"cjk_16"', src)
@@ -758,12 +806,16 @@ class StoreActionsTest(unittest.TestCase):
         body = body[:body.index("\n}")]
         self.assertFalse("store_set_tab(true);" in body,
                          "a refresh must re-apply the current tab, not reset it")
-        self.assertTrue("store_set_tab(s_store_tab_available);" in body,
+        self.assertTrue("store_set_tab(s_store_tab);" in body,
                         "refresh must re-apply the remembered tab")
-        tab = src[src.index("void store_set_tab(bool available)"):]
+        tab = src[src.index("void store_set_tab(StoreTab tab)"):]
         tab = tab[:tab.index("\n}")]
-        self.assertTrue("s_store_tab_available = available;" in tab,
+        self.assertTrue("s_store_tab = tab;" in tab,
                         "store_set_tab must remember the choice")
+        self.assertIn("LCD_ACTION_STORE_TAB_UPDATES", src,
+                      "the third 更新 tab must be wired")
+        self.assertIn("LCD_ACTION_PATTERN_STORE_UPD_ROW_TAP", src,
+                      "updates rows must open the same choice sheet")
 
     def test_sheet_acts_on_the_identity_captured_when_it_opened(self):
         """The row cache is rebuilt by every refresh, so an index held while the
@@ -789,27 +841,35 @@ class TimezonePickerTest(unittest.TestCase):
     def test_contract_declares_the_dropdown_and_action(self):
         c = load_contract()
         self.assertIn("SYSTEM_TZ", c["views"])
-        self.assertEqual("/system/system_main/sys_grid/sys_tz_row/sys_tz_val",
+        self.assertEqual("/system/system_main/sys_row_pref/sys_tz_row/sys_tz_val",
                          c["views"]["SYSTEM_TZ"])
         self.assertIn("SYSTEM_TZ_PICK", c["actions"])
         self.assertEqual("system_tz_pick", c["actions"]["SYSTEM_TZ_PICK"])
 
     def test_tz_and_lang_rows_sit_after_modstore_before_wifi(self):
-        """User asked for tz/lang AFTER 模块仓库; network moved to the Config page."""
+        """Proposal System: status mets → update → pref (lang/tz); Wi-Fi stays on Config."""
         system = screen_asset("system")
         main = next(n for n in system["children"] if n["id"] == "system_main")
-        grid = next(n for n in main["children"] if n["id"] == "sys_grid")
-        ids = [n["id"] for n in grid["children"]]
-        self.assertIn("sys_tz_row", ids)
-        self.assertIn("sys_lang_row", ids)
-        self.assertLess(ids.index("sys_card_modstore"), ids.index("sys_tz_row"))
+        ids = [n["id"] for n in main["children"]]
+        self.assertIn("sys_metrics_3", ids)
+        self.assertIn("sys_row_pref", ids)
+        self.assertLess(ids.index("sys_metrics_3"), ids.index("sys_row_pref"))
+        pref = next(n for n in main["children"] if n["id"] == "sys_row_pref")
+        pref_ids = [n["id"] for n in pref["children"]]
+        self.assertIn("sys_tz_row", pref_ids)
+        self.assertIn("sys_lang_row", pref_ids)
         self.assertNotIn("sys_card_wifi", ids)
         config = screen_asset("config")
         cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
         cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
         cfg_ids = [n["id"] for n in cfg_grid["children"]]
-        self.assertIn("sys_card_wifi", cfg_ids)
+        self.assertIn("sys_wifi_row", cfg_ids)
+        self.assertIn("sys_eth_row", cfg_ids)
         self.assertIn("sys_card_adapters", cfg_ids)
+        wifi_row = next(n for n in cfg_grid["children"] if n["id"] == "sys_wifi_row")
+        net_ids = [n["id"] for n in wifi_row["children"]]
+        self.assertIn("sys_card_wifi", net_ids)
+        self.assertLess(cfg_ids.index("sys_wifi_row"), cfg_ids.index("sys_card_adapters"))
 
     def test_system_json_uses_a_dropdown_node(self):
         system = screen_asset("system")
@@ -848,6 +908,138 @@ class TimezonePickerTest(unittest.TestCase):
             self.assertTrue(f'"{key}"' in src, f"C++ never writes binding key {key}")
 
 
+class ShellLayoutTest(unittest.TestCase):
+    """Shell geometry and the QR slot lookup must follow the selected style."""
+
+    def test_pin_shell_geometry_uses_generated_layout(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("#include \"lcd_shell_layout.gen.h\"", src)
+        self.assertIn("LCD_SHELL_SIDEBAR_W", src)
+        self.assertIn("LCD_SHELL_MAIN_W", src)
+        self.assertNotIn("lv_obj_set_size(sidebar, kShellSidebarW", src,
+                         "shell geometry fell back to the hard-coded left rail")
+        pin = src[src.index("void pin_shell_geometry("):]
+        pin = pin[:pin.index("\nvoid pin_screen_shell_layout(")]
+        self.assertIn("kChannelBarH", pin)
+        self.assertIn("status_strip_h", pin)
+        self.assertNotIn("kChannelBarReserve", pin)
+        self.assertIn("shell_main_content_h()", src)
+        self.assertIn("panel_width()", src)
+        self.assertNotIn("lv_obj_set_size(s_channel_bar, 800,", src)
+        self.assertNotIn("lv_obj_set_size(s_sb_root, 800,", src)
+        self.assertIn("overview_device_page_slots()", src)
+        self.assertNotIn("LCD_COUNT_OVERVIEW_TILES < 8", src,
+                         "do not hard-require eight overview tiles in C")
+
+    def test_qr_slot_lookup_is_path_based(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_VIEW_PATTERN_WEB_QR_SLOT", src)
+        body = src[src.index("static lv_obj_t *find_visible_web_qr_slot()"):]
+        body = body[:body.index("\n}")]
+        self.assertIn("find_view", body,
+                      "QR slot must be resolved from the declared view path")
+
+    def test_device_grid_comes_from_the_manifest(self):
+        """The tile grid is declared, not branched.
+
+        The firmware used to pick cols / tile height with shell_is_bottom(), which
+        forced every non-bottom style into 2x2 tiles. manifest.json ->
+        shell.device_grid now carries it, so a style that draws 4 across says so.
+        """
+        manifest = json.loads((STYLE_DIR / "manifest.json").read_text(encoding="utf-8"))
+        declared = (manifest.get("shell") or {}).get("device_grid") or {}
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "layout.h"
+            subprocess.run([sys.executable, str(script), "--style", STYLE_ID,
+                            "--out", str(out)], check=True, capture_output=True)
+            h = out.read_text(encoding="utf-8")
+        for key, macro in (("cols", "LCD_SHELL_DEVICE_COLS"),
+                           ("rows", "LCD_SHELL_DEVICE_ROWS"),
+                           ("tile_h", "LCD_SHELL_DEVICE_TILE_H"),
+                           ("gap", "LCD_SHELL_DEVICE_GAP"),
+                           ("row_gap", "LCD_SHELL_DEVICE_ROW_GAP")):
+            if key in declared:
+                self.assertIn(f"#define {macro:<24s} {declared[key]}", h,
+                              f"manifest device_grid.{key} did not reach {macro}")
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        body = src[src.index("static inline lv_coord_t shell_device_tile_h()"):]
+        body = body[:body.index("/* Device card width")]
+        self.assertNotIn("shell_is_bottom()", body,
+                         "the tile grid fell back to a per-shell branch")
+        self.assertIn("s_shell.device_cols", src)
+
+    def test_generated_shell_header_matches_manifest(self):
+        manifest = json.loads((STYLE_DIR / "manifest.json").read_text(encoding="utf-8"))
+        shell = manifest.get("shell") or {}
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "layout.h"
+            subprocess.run([sys.executable, str(script), "--style", STYLE_ID,
+                            "--out", str(out)], check=True, capture_output=True)
+            h = out.read_text(encoding="utf-8")
+        expected_mode = {"sidebar": 0, "bottom": 1, "grid": 2}[shell.get("layout", "sidebar")]
+        self.assertIn(f'#define LCD_UI_STYLE_ID          "{STYLE_ID}"', h)
+        self.assertIn(f"#define LCD_SHELL_LAYOUT_MODE    {expected_mode}", h)
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_UI_STYLE_ID", src)
+        self.assertNotIn("CONFIG_MINIHUB_LCD_UI_DEFAULT_AURORA", src,
+                         "C must not re-list DEFAULT style ids; use LCD_UI_STYLE_ID")
+
+    def test_standby_clock_enabled_for_shipped_styles(self):
+        styles = LCD / "ui_styles"
+        # Cobalt is the classic always-on panel; the three preview skins idle into
+        # the standby clock. Keyed per style so a new style cannot skip this gate.
+        expected = {"aurora": True, "cobalt": False, "halo": True, "obsidian": True}
+        self.assertEqual(sorted(expected), sorted(available_styles()),
+                         "ui_styles/index.json drifted from the standby expectation table")
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        for style_id, enabled in expected.items():
+            manifest = json.loads(
+                (styles / style_id / "manifest.json").read_text(encoding="utf-8"))
+            standby = manifest.get("standby") or {}
+            self.assertEqual(enabled, bool(standby.get("enabled")),
+                             f"{style_id}: standby.enabled")
+            self.assertEqual(30, standby.get("idle_seconds"),
+                             f"{style_id}: standby.idle_seconds")
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / "layout.h"
+                subprocess.run([sys.executable, str(script), "--style", style_id,
+                                "--out", str(out)], check=True, capture_output=True)
+                h = out.read_text(encoding="utf-8")
+            self.assertIn(f"#define LCD_STANDBY_ENABLED      {1 if enabled else 0}", h)
+            if enabled:
+                self.assertIn("#define LCD_STANDBY_IDLE_MS      30000", h)
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("lv_display_get_inactive_time", src)
+        self.assertIn("standby_poll()", src)
+        self.assertIn("push_transient_screen", src)
+        self.assertIn("pop_transient_screen", src)
+        self.assertIn("LCD_ACTION_STANDBY_WAKE", src)
+        self.assertIn("LCD_VIEW_STANDBY_TIME", src)
+        for style_id in expected:
+            standby = json.loads(
+                (styles / style_id / "screens" / "standby.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(standby.get("id"), "standby")
+            self.assertNotIn(
+                "standby",
+                json.loads((styles / style_id / "flows" / "main.json").read_text(
+                    encoding="utf-8")).get("screens") or [],
+                f"{style_id}: standby must stay out of main flow screens")
+            root_assets = json.loads(
+                (styles / style_id / "root.json").read_text(encoding="utf-8")
+            ).get("assets") or []
+            self.assertIn("screens/standby.json", root_assets)
+            contract = json.loads(
+                (styles / style_id / "ui_contract.json").read_text(encoding="utf-8"))
+            for key in ("STANDBY", "STANDBY_TIME", "STANDBY_DATE", "STANDBY_ENV",
+                        "STANDBY_STATUS", "STANDBY_HINT", "STANDBY_WIFI",
+                        "STANDBY_ETH", "STANDBY_WIFI_CAP", "STANDBY_ETH_CAP"):
+                self.assertIn(key, contract["views"], f"{style_id} missing view {key}")
+            self.assertEqual(contract["actions"].get("STANDBY_WAKE"), "standby_wake")
+
+
 class CommonPropsSchemaTest(unittest.TestCase):
     """A commonProps key written at node top level is silently dropped.
 
@@ -884,10 +1076,49 @@ class CommonPropsSchemaTest(unittest.TestCase):
                     walk(item, where)
 
         for entry in contract_root_assets():
-            path = UI / entry
+            path = asset_path(entry)
             walk(json.loads(path.read_text(encoding="utf-8")), entry)
         self.assertEqual([], offenders,
                          "move these into commonProps; the parser drops them silently")
+
+
+class NodePropsSchemaTest(unittest.TestCase):
+    """Type-specific *Props must sit on a node that accepts them.
+
+    Brookesia's parser rejects `labelProps` on anything but label/checkbox
+    (parser_node.cpp). This is a runtime parse error: the whole document fails
+    to mount and the panel stays blank. The contract suite must catch it
+    statically; `device_segments` once shipped three `button` nodes carrying
+    `labelProps` directly and bricked the UI on the board.
+    """
+
+    TYPE_PROPS = {"labelProps": ("label", "checkbox")}
+
+    def test_type_specific_props_match_node_type(self):
+        offenders = []
+
+        def walk(node, where):
+            if isinstance(node, dict):
+                here = f"{where}/{node['id']}" if node.get("id") else where
+                t = node.get("type")
+                for key, allowed in self.TYPE_PROPS.items():
+                    if key in node and t not in allowed:
+                        offenders.append(
+                            f"{here}: '{key}' on type '{t}' (allowed: {allowed})")
+                for child in (node.get("children") or []):
+                    walk(child, here)
+                if isinstance(node.get("node"), dict):
+                    walk(node["node"], here)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item, where)
+
+        files = [asset_path(e) for e in contract_root_assets()]
+        files += sorted((UI / "templates").glob("*.json"))
+        for path in files:
+            walk(json.loads(path.read_text(encoding="utf-8")), str(path.relative_to(ROOT)))
+        self.assertEqual([], offenders,
+                         "Brookesia rejects these at parse time; wrap in a child node")
 
 
 class ActionUniquenessTest(unittest.TestCase):
@@ -926,7 +1157,7 @@ class ActionUniquenessTest(unittest.TestCase):
                     walk(item, rel, prefix)
 
         for entry in contract_root_assets():
-            path = UI / entry
+            path = asset_path(entry)
             if not path.is_file():
                 continue
             asset = json.loads(path.read_text(encoding="utf-8"))
@@ -962,24 +1193,40 @@ class LcdI18nTest(unittest.TestCase):
 
     def test_generated_language_assets_are_current(self):
         result = subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "gen_lcd_i18n.py"), "--check"],
+            [sys.executable, str(ROOT / "tools" / "gen_lcd_i18n.py"),
+             "--source", str(SHARED / "i18n" / "strings.json"),
+             "--constants", str(SHARED / "constants"), "--check"],
             cwd=str(ROOT), capture_output=True, text=True)
         self.assertEqual(
             0, result.returncode,
             "run tools/gen_lcd_i18n.py to refresh the language assets: "
             + result.stdout + result.stderr)
 
+    def test_standby_clock_strings_are_translated(self):
+        strings = json.loads(
+            (SHARED / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
+        keys = ("standby_wake_hint", "standby_date_fmt", "standby_weekdays",
+                "standby_temp_lbl", "standby_humidity_lbl", "standby_on_lbl",
+                "standby_no_data", "standby_status_fmt", "standby_status_ok",
+                "standby_clock_unset", "standby_time_pending")
+        for key in keys:
+            self.assertIn(key, strings, f"missing standby i18n key {key}")
+            self.assertTrue(strings[key].get("zh") and strings[key].get("en"),
+                            f"standby i18n key {key} needs zh and en")
+
     def test_every_string_reference_has_a_dictionary_key(self):
         strings = json.loads(
-            (UI / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
+            (SHARED / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
         refs = set()
-        for path in UI.rglob("*.json"):
-            rel = path.relative_to(UI).as_posix()
-            if rel == "i18n/strings.json" or rel.startswith("constants/i18n_"):
-                continue
-            refs.update(re.findall(
-                r"\$\{constant\.strings\.([a-z0-9_]+)\}",
-                path.read_text(encoding="utf-8")))
+        for base in (UI, SHARED):
+            for path in base.rglob("*.json"):
+                rel = path.relative_to(base).as_posix()
+                if (rel in ("i18n/strings.json", "manifest.json", "index.json",
+                            "ui_contract.json") or rel.startswith("constants/i18n_")):
+                    continue
+                refs.update(re.findall(
+                    r"\$\{constant\.strings\.([a-z0-9_]+)\}",
+                    path.read_text(encoding="utf-8")))
         missing = sorted(refs - set(strings))
         self.assertEqual([], missing,
                          "UI JSON references undefined i18n keys: " + repr(missing))

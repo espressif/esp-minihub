@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "tools" / "lcd_ui_editor"))
 
 import server  # noqa: E402  (path set above)
 
-UI_DIR = ROOT / "components" / "minihub_lcd" / "ui"
+UI_DIR = server.UI_DIR
 
 # `unittest -v` prints: "FAIL: test_x (pkg.mod.Class.test_x)"
 UI_FAILURE_OUTPUT = (
@@ -72,6 +72,7 @@ class WriteTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.ui = Path(self.tmp.name) / "ui"
         shutil.copytree(UI_DIR, self.ui)
+        shutil.copytree(server.SHARED_DIR, self.ui, dirs_exist_ok=True)
         self._ui_dir = server.UI_DIR
         server.UI_DIR = self.ui
 

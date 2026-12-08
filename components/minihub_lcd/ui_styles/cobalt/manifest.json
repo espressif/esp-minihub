@@ -1,0 +1,28 @@
+{
+  "schema": "minihub.lcd.ui_style/1",
+  "id": "cobalt",
+  "name": "Cobalt",
+  "name_zh": "钴蓝",
+  "version": "1.0.0",
+  "description": "Classic dark tech UI: left sidebar, seven screens.",
+  "description_zh": "经典深色科技风：左侧导航，七个功能屏。",
+  "shell": {
+    "layout": "sidebar",
+    "sidebar": {
+      "x": 0,
+      "y": 0,
+      "w": 112,
+      "h": 480
+    },
+    "main": {
+      "x": 112,
+      "y": 0,
+      "w": 688,
+      "h": 480
+    }
+  },
+  "standby": {
+    "enabled": false,
+    "idle_seconds": 30
+  }
+}
