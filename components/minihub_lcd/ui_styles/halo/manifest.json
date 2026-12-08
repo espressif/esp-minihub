@@ -1,0 +1,35 @@
+{
+  "schema": "minihub.lcd.ui_style/1",
+  "id": "halo",
+  "name": "Halo",
+  "name_zh": "光环",
+  "version": "1.0.0",
+  "description": "Halo (v3). Amber accent; no sidebar, top channel bar, 8-tile grid home, and a 30 s idle standby clock.",
+  "description_zh": "光环 Halo（v3）。琥珀强调色；无侧栏、顶栏频道、8 宫格首页，30 秒无操作进入待机环境钟。",
+  "shell": {
+    "layout": "grid",
+    "sidebar": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "main": {
+      "x": 16,
+      "y": 4,
+      "w": 768,
+      "h": 472
+    },
+    "device_grid": {
+      "cols": 2,
+      "rows": 2,
+      "tile_h": 148,
+      "gap": 10,
+      "row_gap": 12
+    }
+  },
+  "standby": {
+    "enabled": true,
+    "idle_seconds": 30
+  }
+}

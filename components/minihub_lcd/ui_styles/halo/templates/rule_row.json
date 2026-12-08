@@ -1,0 +1,190 @@
+{
+  "type": "viewTemplate",
+  "id": "rule_row",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "gap": "8dp"
+    },
+    "placement": {
+      "width": "379dp",
+      "height": "156dp"
+    },
+    "style": {
+      "bgColor": "#243041",
+      "borderWidth": "1dp",
+      "borderColor": "#3a4b60",
+      "padding": "16dp",
+      "radius": "18dp"
+    },
+    "children": [
+      {
+        "type": "container",
+        "id": "row",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "start",
+          "crossAlign": "center",
+          "gap": "10dp"
+        },
+        "placement": {
+          "width": "100%",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "ic",
+            "labelProps": {
+              "text": "R"
+            },
+            "placement": {
+              "width": "40dp",
+              "height": "40dp"
+            },
+            "style": {
+              "bgColor": "#243a66",
+              "textColor": "#9dbaff",
+              "fontSize": "16sp",
+              "radius": "12dp",
+              "textAlign": "center"
+            }
+          },
+          {
+            "type": "label",
+            "id": "name",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.name"
+            },
+            "placement": {
+              "width": "wrap",
+              "flexGrow": 1
+            },
+            "style": {
+              "textColor": "#f4f6fa",
+              "fontSize": "16sp"
+            }
+          },
+          {
+            "type": "label",
+            "id": "state",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.state"
+            },
+            "placement": {
+              "width": "wrap",
+              "height": "22dp"
+            },
+            "style": {
+              "bgColor": "#1a2433",
+              "borderWidth": "1dp",
+              "borderColor": "#245a49",
+              "textColor": "#3dd8a4",
+              "fontSize": "11sp",
+              "radius": "999dp",
+              "paddingLeft": "8dp",
+              "paddingRight": "8dp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "label",
+        "id": "then",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "card.then"
+        },
+        "placement": {
+          "width": "100%",
+          "flexGrow": 1
+        },
+        "style": {
+          "textColor": "#e4ebf5",
+          "fontSize": "13sp"
+        }
+      },
+      {
+        "type": "container",
+        "id": "foot",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+        },
+        "placement": {
+          "width": "100%",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "foot_lbl",
+            "labelProps": {
+              "text": "点按编辑"
+            },
+            "style": {
+              "textColor": "#c9d4e4",
+              "fontSize": "11sp"
+            }
+          },
+          {
+            "type": "button",
+            "id": "delete",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "rule_delete"
+              }
+            ],
+            "style": {
+              "bgColor": "#243041",
+              "borderWidth": "1dp",
+              "borderColor": "#5a3040",
+              "radius": "12dp"
+            },
+            "placement": {
+              "width": "48dp",
+              "height": "26dp"
+            },
+            "children": [
+              {
+                "type": "label",
+                "id": "delete_lbl",
+                "labelProps": {
+                  "text": "${constant.strings.common_delete}"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center"
+                },
+                "style": {
+                  "textColor": "#ff7a7a",
+                  "fontSize": "11sp"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "clicked",
+        "action": "rule_toggle"
+      }
+    ]
+  }
+}
