@@ -1,0 +1,35 @@
+{
+  "schema": "minihub.lcd.ui_style/1",
+  "id": "obsidian",
+  "name": "Obsidian",
+  "name_zh": "曜石",
+  "version": "1.0.0",
+  "description": "Dark commercial wall panel (v2). Bottom-tab shell with top status overlay and 4-column home row.",
+  "description_zh": "深色商用墙面面板（v2）。底 Tab 壳，顶栏状态条，首页四列。",
+  "shell": {
+    "layout": "bottom",
+    "sidebar": {
+      "x": 0,
+      "y": 418,
+      "w": 800,
+      "h": 62
+    },
+    "main": {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 418
+    },
+    "device_grid": {
+      "cols": 4,
+      "rows": 1,
+      "tile_h": 166,
+      "gap": 10,
+      "row_gap": 8
+    }
+  },
+  "standby": {
+    "enabled": true,
+    "idle_seconds": 30
+  }
+}

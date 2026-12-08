@@ -1,0 +1,43 @@
+{
+  "type": "viewTemplate",
+  "id": "rule_add_tile",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "mainAlign": "center",
+      "crossAlign": "center",
+      "gap": "4dp"
+    },
+    "placement": {
+      "width": "320dp",
+      "height": "96dp"
+    },
+    "style": {
+      "bgColor": "#1c2531",
+      "borderWidth": "1dp",
+      "borderColor": "#22c55e",
+      "radius": "18dp"
+    },
+    "children": [
+      {
+        "type": "label",
+        "id": "lbl",
+        "labelProps": {
+          "text": "${constant.strings.form_rule_title}"
+        },
+        "style": {
+          "textColor": "#22c55e",
+          "fontSize": "15sp"
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "clicked",
+        "action": "rule_add_open"
+      }
+    ]
+  }
+}

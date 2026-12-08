@@ -4,6 +4,7 @@
   "shared": "_shared",
   "styles": [
     "cobalt",
-    "halo"
+    "halo",
+    "obsidian"
   ]
 }
