@@ -1,0 +1,38 @@
+{
+  "schema": "minihub.lcd.ui_style/1",
+  "id": "aurora",
+  "name": "Aurora",
+  "name_zh": "极光",
+  "version": "1.0.0",
+  "description": "Light Aurora UI (v1): 112px ink sidebar, no top channel bar. Overview is a 4x2 tile grid plus a three-slot stat bar; Config pairs each link's status card with its address card; screen-off clock covers the whole panel.",
+  "description_zh": "浅色 Aurora UI（v1）：112 深墨侧栏，无顶栏频道条。总览为 4×2 宫格加三格统计条；配置每链路「状态卡 | 地址卡」左右双卡；关屏为整屏熄屏（盖住侧栏）。",
+  "shell": {
+    "layout": "sidebar",
+    "sidebar": {
+      "x": 0,
+      "y": 0,
+      "w": 112,
+      "h": 480
+    },
+    "main": {
+      "x": 112,
+      "y": 0,
+      "w": 688,
+      "h": 480
+    },
+    "device_grid": {
+      "cols": 4,
+      "rows": 1,
+      "tile_h": 203,
+      "gap": 10,
+      "row_gap": 10
+    },
+    "status_strip": {
+      "h": 42
+    }
+  },
+  "standby": {
+    "enabled": true,
+    "idle_seconds": 30
+  }
+}

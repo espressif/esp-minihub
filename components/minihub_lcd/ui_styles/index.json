@@ -3,6 +3,7 @@
   "default": "cobalt",
   "shared": "_shared",
   "styles": [
+    "aurora",
     "cobalt",
     "halo",
     "obsidian"
