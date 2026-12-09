@@ -32,10 +32,19 @@
 #include "esp_app_desc.h"
 #include "esp_idf_version.h"
 #include "esp_heap_caps.h"
+#include "esp_rmaker_work_queue.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 
 static const char *TAG = "rmaker_bridge";
 
 #define BRIDGE_MAX_DEVICES MINIHUB_MAX_POINTS
+/* Coalesce node-config MQTT publishes across a storm of point register/unregister
+ * (e.g. miot_js going offline). esp_rmaker_report_node_details() already runs on
+ * the RainMaker work queue; we only throttle how often we ask. */
+#define NODE_CONFIG_REPORT_DEBOUNCE_US (1000 * 1000)
 
 typedef struct {
     char point_id[MINIHUB_POINT_ID_MAX];
@@ -421,12 +430,141 @@ static bool s_updating_from_cloud;
 static bool s_suppress_config_report;
 static esp_rmaker_device_t *s_hub_device;
 static esp_timer_handle_t s_hub_timer;
+static esp_timer_handle_t s_config_report_timer;
+/* Set while a bridge mutation/report helper runs on the RainMaker work queue so
+ * nested calls (sync_all → remove) stay inline and never deadlock on a wait. */
+static volatile bool s_on_rmaker_wq;
 
-static void maybe_report_node_config(void)
+static void config_report_timer_cb(void *arg)
 {
+    (void)arg;
     if (!s_suppress_config_report) {
         (void)esp_rmaker_report_node_details();
     }
+}
+
+static void maybe_report_node_config(void)
+{
+    if (s_suppress_config_report) {
+        return;
+    }
+    if (!s_config_report_timer) {
+        esp_timer_create_args_t t = {
+            .callback = config_report_timer_cb,
+            .name = "rm_cfg_rpt",
+        };
+        if (esp_timer_create(&t, &s_config_report_timer) != ESP_OK) {
+            (void)esp_rmaker_report_node_details();
+            return;
+        }
+    }
+    (void)esp_timer_stop(s_config_report_timer);
+    if (esp_timer_start_once(s_config_report_timer, NODE_CONFIG_REPORT_DEBOUNCE_US) != ESP_OK) {
+        (void)esp_rmaker_report_node_details();
+    }
+}
+
+/* RainMaker walks the device list on its work queue while building node config.
+ * Deleting a device from the event-bus task races that walk (MTVAL 0x41 /
+ * Load access fault in json_gen_add_to_str). Run mutations on the same queue. */
+typedef struct {
+    esp_rmaker_work_fn_t fn;
+    void *priv;
+    SemaphoreHandle_t done;
+} bridge_wq_wait_t;
+
+static void bridge_wq_wait_trampoline(void *priv)
+{
+    bridge_wq_wait_t *ctx = (bridge_wq_wait_t *)priv;
+    s_on_rmaker_wq = true;
+    ctx->fn(ctx->priv);
+    s_on_rmaker_wq = false;
+    xSemaphoreGive(ctx->done);
+}
+
+static void bridge_wq_fire_and_forget(void *priv)
+{
+    /* priv is {fn, arg} packed as two void* via a small heap block. */
+    typedef struct {
+        esp_rmaker_work_fn_t fn;
+        void *arg;
+    } job_t;
+    job_t *job = (job_t *)priv;
+    s_on_rmaker_wq = true;
+    job->fn(job->arg);
+    s_on_rmaker_wq = false;
+    free(job->arg);
+    free(job);
+}
+
+static esp_err_t bridge_queue_owned(esp_rmaker_work_fn_t fn, void *owned_arg)
+{
+    typedef struct {
+        esp_rmaker_work_fn_t fn;
+        void *arg;
+    } job_t;
+
+    if (s_on_rmaker_wq) {
+        fn(owned_arg);
+        free(owned_arg);
+        return ESP_OK;
+    }
+
+    job_t *job = calloc(1, sizeof(*job));
+    if (!job) {
+        free(owned_arg);
+        return ESP_ERR_NO_MEM;
+    }
+    job->fn = fn;
+    job->arg = owned_arg;
+    esp_err_t err = esp_rmaker_work_queue_add_task(bridge_wq_fire_and_forget, job);
+    if (err != ESP_OK) {
+        /* Work queue not up yet (early init): run inline. */
+        s_on_rmaker_wq = true;
+        fn(owned_arg);
+        s_on_rmaker_wq = false;
+        free(owned_arg);
+        free(job);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t bridge_run_sync_on_wq(esp_rmaker_work_fn_t fn, void *priv)
+{
+    if (s_on_rmaker_wq) {
+        fn(priv);
+        return ESP_OK;
+    }
+
+    bridge_wq_wait_t ctx = {
+        .fn = fn,
+        .priv = priv,
+        .done = xSemaphoreCreateBinary(),
+    };
+    if (!ctx.done) {
+        /* Fall back to inline — better a rare race than failing soft-reload. */
+        s_on_rmaker_wq = true;
+        fn(priv);
+        s_on_rmaker_wq = false;
+        return ESP_OK;
+    }
+
+    esp_err_t err = esp_rmaker_work_queue_add_task(bridge_wq_wait_trampoline, &ctx);
+    if (err != ESP_OK) {
+        s_on_rmaker_wq = true;
+        fn(priv);
+        s_on_rmaker_wq = false;
+        vSemaphoreDelete(ctx.done);
+        return ESP_OK;
+    }
+    if (xSemaphoreTake(ctx.done, pdMS_TO_TICKS(60000)) != pdTRUE) {
+        /* Do not delete ctx.done: the trampoline may still Give it. Leak the
+         * semaphore rather than UAF if the work queue is wedged. */
+        ESP_LOGW(TAG, "RainMaker work-queue sync timed out");
+        return ESP_ERR_TIMEOUT;
+    }
+    vSemaphoreDelete(ctx.done);
+    return ESP_OK;
 }
 
 static void point_id_to_device_name(const char *point_id, char *out, size_t out_len)
@@ -1151,7 +1289,8 @@ static esp_err_t create_speaker(bridge_entry_t *e, const minihub_point_t *point)
     return esp_rmaker_node_add_device(s_node, e->device);
 }
 
-esp_err_t rainmaker_bridge_add_point(const minihub_point_t *point)
+/* Must run on the RainMaker work queue (or with s_on_rmaker_wq set). */
+static esp_err_t add_point_on_wq(const minihub_point_t *point)
 {
     if (!s_node || !point || point->point_id[0] == '\0') {
         return ESP_ERR_INVALID_ARG;
@@ -1206,7 +1345,7 @@ esp_err_t rainmaker_bridge_add_point(const minihub_point_t *point)
     return ESP_OK;
 }
 
-esp_err_t rainmaker_bridge_remove_point(const char *point_id)
+static esp_err_t remove_point_on_wq(const char *point_id)
 {
     if (!s_node || !point_id) {
         return ESP_ERR_INVALID_ARG;
@@ -1230,6 +1369,51 @@ esp_err_t rainmaker_bridge_remove_point(const char *point_id)
         return ESP_OK;
     }
     return ESP_ERR_NOT_FOUND;
+}
+
+static void add_point_id_job(void *priv)
+{
+    const char *point_id = (const char *)priv;
+    minihub_point_t *p = minihub_point_get(point_id);
+    if (p) {
+        (void)add_point_on_wq(p);
+    }
+}
+
+static void remove_point_id_job(void *priv)
+{
+    (void)remove_point_on_wq((const char *)priv);
+}
+
+esp_err_t rainmaker_bridge_add_point(const minihub_point_t *point)
+{
+    if (!s_node || !point || point->point_id[0] == '\0') {
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* sync_all already holds s_on_rmaker_wq and passes a live point pointer. */
+    if (s_on_rmaker_wq) {
+        return add_point_on_wq(point);
+    }
+    char *id = strdup(point->point_id);
+    if (!id) {
+        return ESP_ERR_NO_MEM;
+    }
+    return bridge_queue_owned(add_point_id_job, id);
+}
+
+esp_err_t rainmaker_bridge_remove_point(const char *point_id)
+{
+    if (!s_node || !point_id) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (s_on_rmaker_wq) {
+        return remove_point_on_wq(point_id);
+    }
+    char *id = strdup(point_id);
+    if (!id) {
+        return ESP_ERR_NO_MEM;
+    }
+    return bridge_queue_owned(remove_point_id_job, id);
 }
 
 /* Map hub speaker point state into the official RainMaker Entertainment params.
@@ -1300,16 +1484,19 @@ void rainmaker_bridge_on_point_updated(uint16_t point_index)
     }
 }
 
-esp_err_t rainmaker_bridge_sync_all(void)
+static void sync_all_on_wq(void *priv)
 {
+    esp_err_t *out = (esp_err_t *)priv;
     if (!s_node) {
-        return ESP_ERR_INVALID_STATE;
+        *out = ESP_ERR_INVALID_STATE;
+        return;
     }
     minihub_point_t *points = NULL;
     size_t count = 0;
     esp_err_t err = minihub_point_list(&points, &count);
     if (err != ESP_OK) {
-        return err;
+        *out = err;
+        return;
     }
 
     s_suppress_config_report = true;
@@ -1324,14 +1511,14 @@ esp_err_t rainmaker_bridge_sync_all(void)
             }
         }
         if (!still_present) {
-            (void)rainmaker_bridge_remove_point(s_entries[i].point_id);
+            (void)remove_point_on_wq(s_entries[i].point_id);
             continue;
         }
         i++;
     }
 
     for (size_t i = 0; i < count; i++) {
-        rainmaker_bridge_add_point(&points[i]);
+        (void)add_point_on_wq(&points[i]);
         if (points[i].props) {
             cJSON_Delete(points[i].props);
             points[i].props = NULL;
@@ -1354,7 +1541,17 @@ esp_err_t rainmaker_bridge_sync_all(void)
 
     s_suppress_config_report = false;
     (void)esp_rmaker_report_node_details();
-    return ESP_OK;
+    *out = ESP_OK;
+}
+
+esp_err_t rainmaker_bridge_sync_all(void)
+{
+    esp_err_t result = ESP_FAIL;
+    esp_err_t err = bridge_run_sync_on_wq(sync_all_on_wq, &result);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return result;
 }
 
 static void on_point_updated(const minihub_event_t *event, void *user_data)
