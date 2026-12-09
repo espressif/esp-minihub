@@ -296,6 +296,9 @@ struct LcdStatusStripChrome {
 
 struct LcdOverviewMetricsChrome {
     int name_font_px = LCD_SHELL_OM_NAME_FONT_PX;
+    /* Device tile names are styled separately from metric/clock labels; packs
+     * can keep them smaller (e.g. 21px) without changing the clock size. */
+    int device_name_font_px = LCD_SHELL_OM_NAME_FONT_PX;
     int sub_font_px = LCD_SHELL_OM_SUB_FONT_PX;
     lv_coord_t label_max_w = LCD_SHELL_OM_LABEL_MAX_W;
     lv_coord_t min_row_h = LCD_SHELL_OM_MIN_ROW_H;
@@ -2435,6 +2438,8 @@ static bool lcd_ui_load_active_and_shell()
     if (om) {
         auto &m = s_shell.overview_metrics;
         read_chrome_int(om, "name_font_px", 8, 64, &m.name_font_px);
+        m.device_name_font_px = m.name_font_px;
+        read_chrome_int(om, "device_name_font_px", 8, 64, &m.device_name_font_px);
         read_chrome_int(om, "sub_font_px", 8, 64, &m.sub_font_px);
         read_chrome_dim(om, "label_max_w", 24, 400, &m.label_max_w);
         read_chrome_dim(om, "min_row_h", 24, 240, &m.min_row_h);
@@ -4548,27 +4553,25 @@ static void paint_overview_cards(size_t begin, size_t shown, bool schedule_rest,
         char meta_path[sizeof(path) + 16];
         char val_path[sizeof(path) + 32];
         char sw_path[sizeof(path) + 32];
-        char rename_path[sizeof(path) + 32];
         char delete_path[sizeof(path) + 32];
         snprintf(name_path, sizeof(name_path), "%s/top/name", path);
         snprintf(type_path, sizeof(type_path), "%s/top/type", path);
         snprintf(meta_path, sizeof(meta_path), "%s/meta", path);
         snprintf(val_path, sizeof(val_path), "%s/power_row/val", path);
         snprintf(sw_path, sizeof(sw_path), "%s/power_row/power_sw", path);
-        snprintf(rename_path, sizeof(rename_path), "%s/actions/rename_btn", path);
         snprintf(delete_path, sizeof(delete_path), "%s/actions/delete_btn", path);
 
         if (!same_point) {
             updates.push_back({name_path, "card.name", point_display_name(pt)});
             updates.push_back({type_path, "card.type", pt.type});
             /* One-shot chrome: LVGL theme otherwise paints action buttons blue. */
-            updates.push_back({rename_path, "card.rename_bg", s_shell.ts.card2});
             updates.push_back({delete_path, "card.delete_bg", s_shell.ts.bad});
         }
 
         const bool show_power = point_allows_power_control(pt);
         const bool show_delete = point_can_delete(pt);
         const bool power_on = point_power_on(pt);
+        char value_buf[64] = {};
         const char *value_txt;
         const char *value_color;
         const char *power_bg = nullptr;
@@ -4579,7 +4582,12 @@ static void paint_overview_cards(size_t begin, size_t shown, bool schedule_rest,
                 power_bg = s_shell.ts.line;
             }
         } else if (show_power) {
-            value_txt = power_on ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF);
+            /* Show the online state in the value slot too, so online/offline
+             * read symmetrically (在线 · 开 vs 离线). */
+            snprintf(value_buf, sizeof(value_buf), "%s · %s",
+                     lcd_tr(LCD_STR_STATE_ONLINE),
+                     power_on ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
+            value_txt = value_buf;
             value_color = power_on ? s_shell.ts.ok : s_shell.ts.dim;
             power_bg = power_on ? s_shell.ts.line : s_shell.ts.ok;
         } else {
@@ -4701,7 +4709,7 @@ static void style_device_card_labels(const char *name_path, const char *sub_path
     }
     /* Reason: refresh overwrites JSON fontSize; must read shell clock sizes.
      * Without this: device names stay stuck at a hardcoded size and drift from 时间. */
-    int name_px = s_shell.overview_metrics.name_font_px;
+    int name_px = s_shell.overview_metrics.device_name_font_px;
     int sub_px = s_shell.overview_metrics.sub_font_px;
     if (s_shell.status_strip_h > 0) {
         name_px = s_shell.status_strip.font_primary_px;
@@ -10334,6 +10342,7 @@ static std::string form_chosen_name()
 enum class RenameMode { None, Device, User, Scene };
 static RenameMode s_rename_mode = RenameMode::None;
 static int s_rename_slot = -1;
+static char s_rename_point_id[MINIHUB_POINT_ID_MAX] = {};
 static char s_rename_scene_id[64] = {};
 static std::string s_rename_text;
 
@@ -10359,6 +10368,21 @@ void rename_modal_open(RenameMode mode, const char *seed, const char *title, con
     request_display_refresh();
 }
 
+void rename_open_point_id(const char *point_id)
+{
+    if (!point_id || !point_id[0]) {
+        return;
+    }
+    minihub_point_t *pt = minihub_point_get(point_id);
+    if (!pt) {
+        return;
+    }
+    s_rename_slot = -1;
+    snprintf(s_rename_point_id, sizeof(s_rename_point_id), "%s", point_id);
+    rename_modal_open(RenameMode::Device, point_display_name(*pt),
+                      lcd_tr(LCD_STR_RENAME_TITLE), lcd_tr(LCD_STR_RENAME_HINT));
+}
+
 void rename_open(int slot)
 {
     if (slot < 0 || static_cast<size_t>(slot) >= s_overview_filtered.size()) {
@@ -10366,6 +10390,7 @@ void rename_open(int slot)
     }
     const minihub_point_t &pt = s_overview_filtered[static_cast<size_t>(slot)];
     s_rename_slot = slot;
+    s_rename_point_id[0] = '\0';
     rename_modal_open(RenameMode::Device, point_display_name(pt),
                       lcd_tr(LCD_STR_RENAME_TITLE), lcd_tr(LCD_STR_RENAME_HINT));
 }
@@ -10410,6 +10435,7 @@ void handle_rename_cancel()
     snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
     s_rename_mode = RenameMode::None;
     s_rename_slot = -1;
+    s_rename_point_id[0] = '\0';
     s_rename_scene_id[0] = '\0';
     s_rename_text.clear();
     set_view_hidden(modal_path, true);
@@ -10492,13 +10518,17 @@ void handle_rename_ok()
         return;
     }
 
-    if (s_rename_slot < 0 || static_cast<size_t>(s_rename_slot) >= s_overview_filtered.size()) {
-        return;
-    }
-    const minihub_point_t &pt = s_overview_filtered[static_cast<size_t>(s_rename_slot)];
     char point_id[MINIHUB_POINT_ID_MAX];
-    strncpy(point_id, pt.point_id, sizeof(point_id) - 1);
-    point_id[sizeof(point_id) - 1] = '\0';
+    if (s_rename_point_id[0]) {
+        snprintf(point_id, sizeof(point_id), "%s", s_rename_point_id);
+    } else {
+        if (s_rename_slot < 0 ||
+            static_cast<size_t>(s_rename_slot) >= s_overview_filtered.size()) {
+            return;
+        }
+        const minihub_point_t &pt = s_overview_filtered[static_cast<size_t>(s_rename_slot)];
+        snprintf(point_id, sizeof(point_id), "%s", pt.point_id);
+    }
     const esp_err_t err = minihub_device_name_set(point_id, name.c_str());
     if (err == ESP_OK) {
         cJSON *patch = cJSON_CreateObject();
@@ -10515,6 +10545,7 @@ void handle_rename_ok()
     snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
     s_rename_mode = RenameMode::None;
     s_rename_slot = -1;
+    s_rename_point_id[0] = '\0';
     s_rename_text.clear();
     set_view_hidden(modal_path, true);
     refresh_overview();
@@ -13450,6 +13481,19 @@ void wire_device_rename()
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
         s_lcd.document_id, LCD_ACTION_DEVICE_RENAME,
         [](const gui::Event &ev) {
+            if (ev.path.find("device_detail_title") != std::string::npos) {
+                /* Clicking the device name on the detail sheet edits that
+                 * device directly, no overvierw slot needed. */
+                if (!s_detail_point_id[0]) {
+                    return;
+                }
+                char point_id[MINIHUB_POINT_ID_MAX];
+                snprintf(point_id, sizeof(point_id), "%s", s_detail_point_id);
+                s_lcd.scheduler->post([point_id]() {
+                    with_lvgl_lock([point_id]() { rename_open_point_id(point_id); });
+                });
+                return;
+            }
             const int slot = device_card_slot_from_event(ev);
             if (slot < 0) {
                 return;

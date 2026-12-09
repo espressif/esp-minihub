@@ -1309,7 +1309,7 @@
           ],
           "placement": {
             "width": "100%",
-            "flexGrow": 1
+            "height": "wrap"
           },
           "style": {
             "bgColor": "#101821",
@@ -1988,7 +1988,7 @@
           ],
           "placement": {
             "width": "100%",
-            "flexGrow": 1
+            "height": "wrap"
           },
           "commonProps": {
             "scrollable": true
@@ -2670,7 +2670,7 @@
           ],
           "placement": {
             "width": "100%",
-            "flexGrow": 1
+            "height": "wrap"
           },
           "commonProps": {
             "scrollable": true

@@ -402,8 +402,38 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertEqual(spec["parent"], "/overview/overview_main/device_list")
         self.assertEqual(
             spec["children"],
-            ["icon", "name", "type", "meta", "val", "power_sw", "delete_btn", "rename_btn"])
+            ["icon", "name", "type", "meta", "val", "power_sw", "delete_btn"])
         self.assertNotIn("DEVICE_CARD", c["view_patterns"])
+
+    def test_detail_title_click_starts_rename(self):
+        c = load_contract()
+        title = c["view_patterns"]["DEVICE_DETAIL_TITLE"]["format"]
+        self.assertIn("device_detail_title", title)
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            for screen in ("overview", "map"):
+                p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                    "screens" / f"{screen}.json"
+                if not p.exists():
+                    continue
+                data = json.loads(p.read_text(encoding="utf-8"))
+                found = []
+
+                def walk(node):
+                    if isinstance(node, dict):
+                        if node.get("id") == "device_detail_title":
+                            found.append(node)
+                        for child in node.get("children") or []:
+                            walk(child)
+                    elif isinstance(node, list):
+                        for child in node:
+                            walk(child)
+
+                walk(data)
+                if not found:
+                    continue
+                self.assertTrue(any(
+                    any(e.get("action") == "device_rename" for e in n.get("events") or [])
+                    for n in found), f"{style}/{screen}: detail title lacks device_rename")
 
     def test_template_exists_and_has_no_indexed_slots(self):
         _, templates, actions = view_paths()

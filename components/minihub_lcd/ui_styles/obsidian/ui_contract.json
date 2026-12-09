@@ -1490,7 +1490,6 @@
     "card.meta",
     "card.name",
     "card.power_bg",
-    "card.rename_bg",
     "card.state",
     "card.then",
     "card.type",
@@ -1587,8 +1586,7 @@
         "meta",
         "val",
         "power_sw",
-        "delete_btn",
-        "rename_btn"
+        "delete_btn"
       ],
       "action": "device_tap"
     },

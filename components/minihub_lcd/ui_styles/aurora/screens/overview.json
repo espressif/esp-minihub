@@ -3701,7 +3701,13 @@
                     {
                       "type": "label",
                       "id": "device_detail_title",
-                      "labelProps": {
+                      "events": [
+                  {
+                    "type": "clicked",
+                    "action": "device_rename"
+                  }
+                ],
+                "labelProps": {
                         "text": ""
                       },
                       "bindings": {

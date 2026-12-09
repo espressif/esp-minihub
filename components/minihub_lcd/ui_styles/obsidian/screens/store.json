@@ -187,7 +187,7 @@
           "type": "button",
           "id": "nav_store",
           "style": {
-            "bgColor": "#1d2632",
+            "bgColor": "#5b8cff",
             "borderWidth": "0dp",
             "borderColor": "#1d2632",
             "radius": "12dp",
@@ -209,7 +209,7 @@
                 "align": "center"
               },
               "style": {
-                "textColor": "#aab6c8",
+                "textColor": "#ffffff",
                 "fontSize": "11sp"
               }
             }

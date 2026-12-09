@@ -176,46 +176,6 @@
         "children": [
           {
             "type": "button",
-            "id": "rename_btn",
-            "events": [
-              {
-                "type": "clicked",
-                "action": "device_rename"
-              }
-            ],
-            "bindings": {
-              "style.bgColor": "card.rename_bg"
-            },
-            "placement": {
-              "width": "88dp",
-              "height": "28dp"
-            },
-            "style": {
-              "bgColor": "#f7f9fc",
-              "borderWidth": "1dp",
-              "borderColor": "#e3e8f0",
-              "radius": "10dp"
-            },
-            "children": [
-              {
-                "type": "label",
-                "id": "rename_btn_lbl",
-                "labelProps": {
-                  "text": "${constant.strings.ov_rename}"
-                },
-                "placement": {
-                  "mode": "relative",
-                  "align": "center"
-                },
-                "style": {
-                  "textColor": "#d7dee8",
-                  "fontSize": "13sp"
-                }
-              }
-            ]
-          },
-          {
-            "type": "button",
             "id": "delete_btn",
             "events": [
               {

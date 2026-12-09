@@ -82,6 +82,7 @@
     },
     "overview_metrics": {
       "name_font_px": 28,
+      "device_name_font_px": 21,
       "sub_font_px": 18,
       "label_max_w": 110,
       "min_row_h": 72,
