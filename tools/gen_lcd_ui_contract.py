@@ -166,12 +166,28 @@ def render(contract: dict) -> str:
 
     for key, val in sorted(contract["views"].items()):
         emit(lines, f"LCD_VIEW_{key}", val)
+        emit(lines, f"LCD_VIEW_KEY_{key}", key)
     lines.append("")
     for key, spec in sorted(contract["view_patterns"].items()):
         emit(lines, f"LCD_VIEW_PATTERN_{key}", spec["format"])
     lines.append("")
     for key, val in sorted(contract["actions"].items()):
         emit(lines, f"LCD_ACTION_{key}", val)
+        emit(lines, f"LCD_ACTION_KEY_{key}", key)
+    lines.append("")
+
+    # Runtime indirection: firmware passes a baked path to lcd_ui_remap(),
+    # which swaps it for the path declared by the active UI pack. Keys are the
+    # stable ABI; baked paths stay as fallbacks for packs that omit a key.
+    lines.append("struct LcdUiContractEntry { const char *baked; const char *key; };")
+    lines.append("inline constexpr LcdUiContractEntry kLcdViewContract[] = {")
+    for key in sorted(contract["views"]):
+        lines.append(f"    {{LCD_VIEW_{key}, LCD_VIEW_KEY_{key}}},")
+    lines.append("};")
+    lines.append("inline constexpr LcdUiContractEntry kLcdActionContract[] = {")
+    for key in sorted(contract["actions"]):
+        lines.append(f"    {{LCD_ACTION_{key}, LCD_ACTION_KEY_{key}}},")
+    lines.append("};")
     lines.append("")
     for key, spec in sorted(contract["action_patterns"].items()):
         emit(lines, f"LCD_ACTION_PATTERN_{key}", spec["format"])

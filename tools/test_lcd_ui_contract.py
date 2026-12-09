@@ -1367,5 +1367,53 @@ class LcdI18nTest(unittest.TestCase):
         self.assertTrue(refs, "no ${constant.strings.*} references found")
 
 
+class RuntimePackContractTest(unittest.TestCase):
+    """The flashed UI pack is the runtime source of view paths and slot counts.
+
+    Firmware keeps baked paths only as fallbacks for packs that omit a key;
+    the pack's own ui_contract.json is loaded lazily for the active style.
+    """
+
+    def test_pack_contract_is_shipped(self):
+        src = (ROOT / "tools" / "minify_lcd_ui_assets.py").read_text(encoding="utf-8")
+        self.assertNotIn('"ui_contract.json",  # Host compile-time', src,
+                         "ui_contract.json must be published inside the UI pack")
+
+    def test_generated_header_exposes_runtime_key_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ui_contract.gen.h"
+            subprocess.run(
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
+                check=True, cwd=str(ROOT), capture_output=True, text=True,
+            )
+            text = out.read_text(encoding="utf-8")
+        c = load_contract()
+        self.assertIn("struct LcdUiContractEntry", text)
+        self.assertIn("inline constexpr LcdUiContractEntry kLcdViewContract[]", text)
+        self.assertIn("inline constexpr LcdUiContractEntry kLcdActionContract[]", text)
+        for key in c["views"]:
+            self.assertIn(f"#define LCD_VIEW_KEY_{key} \"{key}\"", text)
+        for key in c["actions"]:
+            self.assertIn(f"#define LCD_ACTION_KEY_{key} \"{key}\"", text)
+
+    def test_firmware_routes_paths_and_counts_through_the_pack(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn('#include "minihub_lcd_ui_contract.h"', src)
+        self.assertIn("lcd_ui_contract_load(s_ui_style_id)", src)
+        self.assertIn("return s_lcd.runtime->find_view(s_lcd.document_id, lcd_ui_remap_view(path));",
+                      src)
+        self.assertIn("s_lcd.document_id, lcd_ui_remap_action(action)", src)
+        self.assertIn("#define UI_COUNT(field) (lcd_ui_runtime_counts()->field)", src)
+        self.assertNotIn("for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++)", src)
+        self.assertNotIn("for (int i = 0; i < LCD_COUNT_STORE_AVAIL_ROWS; i++)", src)
+
+    def test_loader_falls_back_to_compile_time_caps(self):
+        src = (LCD / "minihub_lcd_ui_contract.cpp").read_text(encoding="utf-8")
+        self.assertIn("void fill_default_counts()", src)
+        self.assertIn("s_counts.device_slots = LCD_COUNT_DEVICE_SLOTS;", src)
+        self.assertIn("s_counts.rule_slots = LCD_COUNT_RULE_SLOTS;", src)
+
+
 if __name__ == "__main__":
     unittest.main()

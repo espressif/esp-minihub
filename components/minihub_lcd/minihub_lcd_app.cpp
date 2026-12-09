@@ -12,6 +12,7 @@
 #include "minihub_lcd_favorites.h"
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
+#include "minihub_lcd_ui_contract.h"
 #include "ui_contract.gen.h"
 #include "lcd_shell_layout.gen.h"
 #include "ui_styles/_shared/assets/device_icon_ids.inc"
@@ -755,13 +756,13 @@ std::vector<std::string> s_tz_zones;
 
 /* Device station subviews: the segment row switches between the 4x2 grid, a
  * plugin (adapter) grouping and the onboarding panel. Each group card owns
- * plugin_dev_0..N-1 locally (N = LCD_COUNT_ROOM_DEVICE_SLOTS). Slot arrays hold
+ * plugin_dev_0..N-1 locally (N = LCD_COUNT_ADAPTER_DEVICE_SLOTS). Slot arrays hold
  * point-list indices, never point objects, because every refresh replaces the list. */
 enum class DeviceView { Default, Rooms, Pair };
 static DeviceView s_device_view = DeviceView::Default;
-static constexpr int kRoomDevicesPerGroup = LCD_COUNT_ROOM_DEVICE_SLOTS;
-static constexpr int kRoomPointSlots = LCD_COUNT_ROOM_SLOTS * kRoomDevicesPerGroup;
-static int s_room_point[kRoomPointSlots] = {};
+static constexpr int kAdapterDevicesPerGroup = LCD_COUNT_ADAPTER_DEVICE_SLOTS;
+static constexpr int kAdapterPointSlots = LCD_COUNT_ADAPTER_SLOTS * kAdapterDevicesPerGroup;
+static int s_adapter_point[kAdapterPointSlots] = {};
 static bool s_pair_status_busy = false;
 static bool s_pair_logged_in = false;
 static int s_total_offline = 0;
@@ -783,7 +784,7 @@ static int s_device_total = 0;
 bool map_snapshot_file_ready();
 
 void refresh_map();
-void refresh_room_view();
+void refresh_adapter_view();
 void refresh_pair_view();
 void device_set_view(DeviceView view);
 void apply_map_nav_visibility();
@@ -848,6 +849,25 @@ struct LcdContext {
 };
 
 LcdContext s_lcd;
+
+/* Every view path the firmware asks Brookesia for goes through this choke
+ * point: baked paths are swapped for the active pack's own paths when the
+ * pack ships a ui_contract.json. Pattern-generated paths are not remapped. */
+static auto lcd_find_view(const char *path)
+{
+    return s_lcd.runtime->find_view(s_lcd.document_id, lcd_ui_remap_view(path));
+}
+
+static void lcd_set_binding(const char *path, std::string_view key, std::string value)
+{
+    s_lcd.runtime->set_binding_value(s_lcd.document_id, lcd_ui_remap_view(path), key,
+                                     std::move(value));
+}
+
+/* Slot ceilings come from the active UI pack, clamped to the compile-time
+ * caps at build time by the contract loader. */
+#define UI_COUNT(field) (lcd_ui_runtime_counts()->field)
+#define UI_ADAPTER_POINT_SLOTS() (UI_COUNT(adapter_slots) * UI_COUNT(adapter_device_slots))
 
 /* Point events coalesce into one redraw; the scheduler loop is only a slow
  * resync in case an event was dropped. */
@@ -1839,7 +1859,7 @@ static lv_obj_t *find_visible_web_qr_slot()
         if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
             break;
         }
-        auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto view = lcd_find_view(path);
         if (!view.valid()) {
             continue;
         }
@@ -2197,7 +2217,7 @@ static void floating_keyboard_arm_path(const char *path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || path == nullptr || path[0] == '\0') {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -2267,6 +2287,9 @@ static bool lcd_ui_load_active_and_shell()
     }
     snprintf(s_ui_root_path, sizeof(s_ui_root_path), "%s/styles/%s/root.json",
              UI_BASE_DIR, s_ui_style_id);
+
+    /* Load only the selected style's contract — other packs stay untouched. */
+    (void)lcd_ui_contract_load(s_ui_style_id);
 
     char manifest_path[128];
     snprintf(manifest_path, sizeof(manifest_path), "%s/styles/%s/manifest.json",
@@ -3204,7 +3227,7 @@ void set_label_text(const char *path, const char *text)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !text) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -3226,7 +3249,7 @@ void set_view_hidden(const char *path, bool hidden)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (view.valid()) {
         view.set_hidden(hidden);
     }
@@ -3241,7 +3264,7 @@ static void set_net_link_badge(const char *status_path, const char *dot_path, bo
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    auto status = s_lcd.runtime->find_view(s_lcd.document_id, status_path);
+    auto status = lcd_find_view(status_path);
     if (status.valid()) {
         (void)s_lcd.runtime->with_native_object(status, [up](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -3252,7 +3275,7 @@ static void set_net_link_badge(const char *status_path, const char *dot_path, bo
                                         LV_PART_MAIN);
         });
     }
-    auto dot = s_lcd.runtime->find_view(s_lcd.document_id, dot_path);
+    auto dot = lcd_find_view(dot_path);
     if (dot.valid()) {
         (void)s_lcd.runtime->with_native_object(dot, [up](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -3557,7 +3580,7 @@ static void ensure_adapter_filter_chip(int index)
     snprintf(path, sizeof(path),
              LCD_TEMPLATE_FILTER_ADAPTER_CHIP_PARENT "/" LCD_TEMPLATE_FILTER_ADAPTER_CHIP_INSTANCE,
              index);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         return;
     }
     char instance[24];
@@ -3575,7 +3598,7 @@ static void hide_adapter_filter_chips_from(int index)
     if (!s_lcd.runtime) {
         return;
     }
-    for (int i = index; i < kAdapterFilterSlots; i++) {
+    for (int i = index; i < UI_COUNT(adapter_filter_slots); i++) {
         char path[128];
         snprintf(path, sizeof(path),
                  LCD_TEMPLATE_FILTER_ADAPTER_CHIP_PARENT "/" LCD_TEMPLATE_FILTER_ADAPTER_CHIP_INSTANCE,
@@ -3627,8 +3650,8 @@ void refresh_filter_chips()
             s_filter_adapter_ids.emplace_back(ch->string);
         }
         std::sort(s_filter_adapter_ids.begin(), s_filter_adapter_ids.end());
-        if (s_filter_adapter_ids.size() > static_cast<size_t>(kAdapterFilterSlots)) {
-            s_filter_adapter_ids.resize(static_cast<size_t>(kAdapterFilterSlots));
+        if (s_filter_adapter_ids.size() > static_cast<size_t>(UI_COUNT(adapter_filter_slots))) {
+            s_filter_adapter_ids.resize(static_cast<size_t>(UI_COUNT(adapter_filter_slots)));
         }
     }
     if (!overview_filter_is_all()) {
@@ -3680,7 +3703,7 @@ bool overview_view_valid(const char *path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path) {
         return false;
     }
-    return s_lcd.runtime->find_view(s_lcd.document_id, path).valid();
+    return lcd_find_view(path).valid();
 }
 
 void warn_if_overview_ui_stale()
@@ -3701,7 +3724,7 @@ void set_image_src(const char *path, const char *src)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !src) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -3719,7 +3742,7 @@ void set_row_binding(const char *row_path, const char *child, const char *key, c
     }
     char path[192];
     snprintf(path, sizeof(path), "%s/%s", row_path, child);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, path, key, value);
+    lcd_set_binding(path, key, value);
 }
 
 /* Brookesia imageSet id = device type stem (same as Web SVG under
@@ -3794,13 +3817,13 @@ static void refresh_device_detail();
 
 void ensure_device_card(int index)
 {
-    if (!s_lcd.runtime || index < 0 || index >= kOverviewDeviceSlots) {
+    if (!s_lcd.runtime || index < 0 || index >= UI_COUNT(device_slots)) {
         return;
     }
     char path[96];
     snprintf(path, sizeof(path),
              LCD_TEMPLATE_DEVICE_CARD_PARENT "/" LCD_TEMPLATE_DEVICE_CARD_INSTANCE, index);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         if (index + 1 > s_device_cards_alive) {
             s_device_cards_alive = index + 1;
         }
@@ -3822,7 +3845,7 @@ void ensure_device_card(int index)
 
 static void overview_clear_card_cache(int index)
 {
-    if (index < 0 || index >= kOverviewDeviceSlots) {
+    if (index < 0 || index >= UI_COUNT(device_slots)) {
         return;
     }
     s_card_icon_stem[index][0] = '\0';
@@ -4628,7 +4651,7 @@ static void clear_label_chrome(const char *path, bool clear_parent = true)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path || !path[0]) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -4692,7 +4715,7 @@ static void style_device_card_labels(const char *name_path, const char *sub_path
     }
     const lv_font_t *name_font = ensure_sc_freetype_font(name_px);
     const lv_font_t *sub_font = ensure_sc_freetype_font(sub_px);
-    auto name_v = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
+    auto name_v = lcd_find_view(name_path);
     if (name_v.valid() && name_font) {
         (void)s_lcd.runtime->with_native_object(name_v, [name_font](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -4704,7 +4727,7 @@ static void style_device_card_labels(const char *name_path, const char *sub_path
             lv_label_set_long_mode(obj, LV_LABEL_LONG_DOT);
         });
     }
-    auto sub_v = s_lcd.runtime->find_view(s_lcd.document_id, sub_path);
+    auto sub_v = lcd_find_view(sub_path);
     if (sub_v.valid() && sub_font) {
         (void)s_lcd.runtime->with_native_object(sub_v, [sub_font](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -4722,7 +4745,7 @@ static void style_device_card_icon(const char *ic_path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !ic_path) {
         return;
     }
-    auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
+    auto ic = lcd_find_view(ic_path);
     if (!ic.valid()) {
         return;
     }
@@ -4816,7 +4839,7 @@ static void style_power_pill(const char *power_path, const char *power_lbl, bool
 {
     set_label_text(power_lbl, on ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
     clear_label_chrome(power_lbl, false);
-    auto pwr = s_lcd.runtime->find_view(s_lcd.document_id, power_path);
+    auto pwr = lcd_find_view(power_path);
     if (!pwr.valid()) {
         return;
     }
@@ -4838,7 +4861,7 @@ static void style_power_pill(const char *power_path, const char *power_lbl, bool
         lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(obj);
     });
-    auto lbl = s_lcd.runtime->find_view(s_lcd.document_id, power_lbl);
+    auto lbl = lcd_find_view(power_lbl);
     if (lbl.valid()) {
         const lv_font_t *font = ensure_sc_freetype_font(20);
         (void)s_lcd.runtime->with_native_object(lbl, [font](void *native) {
@@ -4872,7 +4895,7 @@ static void bind_favorite_star(const char *fav_path, const char *fav_lbl, const 
     set_label_text(fav_lbl, on ? "★" : "☆");
     clear_label_chrome(fav_lbl, false);
     set_view_hidden(fav_lbl, false);
-    auto fav = s_lcd.runtime->find_view(s_lcd.document_id, fav_path);
+    auto fav = lcd_find_view(fav_path);
     if (!fav.valid()) {
         return;
     }
@@ -4892,7 +4915,7 @@ static void bind_favorite_star(const char *fav_path, const char *fav_lbl, const 
         lv_obj_align(obj, LV_ALIGN_BOTTOM_LEFT, 6, -6);
         lv_obj_move_foreground(obj);
     });
-    auto lbl = s_lcd.runtime->find_view(s_lcd.document_id, fav_lbl);
+    auto lbl = lcd_find_view(fav_lbl);
     if (lbl.valid()) {
         const lv_font_t *font = ensure_sc_freetype_font(22);
         (void)s_lcd.runtime->with_native_object(lbl, [font](void *native) {
@@ -4934,7 +4957,7 @@ static void ensure_grid_scrollable(const char *view_path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !view_path || !view_path[0]) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, view_path);
+    auto view = lcd_find_view(view_path);
     if (!view.valid()) {
         return;
     }
@@ -4974,8 +4997,8 @@ static void style_overview_metric_labels(const char *name_path, const char *sub_
     }
     const lv_font_t *name_font = ensure_sc_freetype_font(s_shell.overview_metrics.name_font_px);
     const lv_font_t *sub_font = ensure_sc_freetype_font(s_shell.overview_metrics.sub_font_px);
-    auto name_view = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
-    auto sub_view = s_lcd.runtime->find_view(s_lcd.document_id, sub_path);
+    auto name_view = lcd_find_view(name_path);
+    auto sub_view = lcd_find_view(sub_path);
     if (name_view.valid() && name_font) {
         (void)s_lcd.runtime->with_native_object(name_view, [name_font](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -5074,12 +5097,12 @@ static inline lv_coord_t shell_device_gap()
  * not a hard page of cols×rows (that forced vertical "翻页" for the 5th device). */
 static int overview_device_page_slots()
 {
-    const int ceiling = LCD_COUNT_OVERVIEW_DEVICE_TILES;
+    const int ceiling = UI_COUNT(overview_device_tiles);
     return ceiling > 0 ? ceiling : 1;
 }
 static int overview_metric_slots()
 {
-    return LCD_COUNT_OVERVIEW_METRIC_TILES > 0 ? LCD_COUNT_OVERVIEW_METRIC_TILES : 0;
+    return UI_COUNT(overview_metric_tiles) > 0 ? UI_COUNT(overview_metric_tiles) : 0;
 }
 static int overview_device_tile_base()
 {
@@ -5124,9 +5147,9 @@ static void overview_vfill(bool empty_devices)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    auto grid_v = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_GRID);
-    auto metrics_v = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_METRICS_ROW);
-    auto devices_v = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_DEVICE_GRID);
+    auto grid_v = lcd_find_view(LCD_VIEW_OVERVIEW_GRID);
+    auto metrics_v = lcd_find_view(LCD_VIEW_OVERVIEW_METRICS_ROW);
+    auto devices_v = lcd_find_view(LCD_VIEW_OVERVIEW_DEVICE_GRID);
     if (!grid_v.valid() || !metrics_v.valid() || !devices_v.valid()) {
         return;
     }
@@ -5261,7 +5284,7 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
     const char *glyph = overview_badge_glyph(kind);
     set_label_text(ic_path, glyph);
     set_view_hidden(ic_path, false);
-    auto ic_view = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
+    auto ic_view = lcd_find_view(ic_path);
     if (!ic_view.valid()) {
         return;
     }
@@ -5599,7 +5622,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_FAV_LBL,
                      device_slot, device_slot, device_slot);
             bind_favorite_star(fav_path, fav_lbl, pt.point_id);
-            auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
+            auto card = lcd_find_view(tile_path);
             if (card.valid()) {
                 const DeviceCardFace face = device_card_face(pt);
                 (void)s_lcd.runtime->with_native_object(card, [face](void *native) {
@@ -5615,7 +5638,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             set_view_hidden(badge_path, true);
             set_view_hidden(power_path, true);
             set_view_hidden(fav_path_pre, true);
-            auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
+            auto ic = lcd_find_view(ic_path);
             if (ic.valid()) {
                 (void)s_lcd.runtime->with_native_object(ic, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5636,7 +5659,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
                     }
                 });
             }
-            auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
+            auto card = lcd_find_view(tile_path);
             if (card.valid()) {
                 (void)s_lcd.runtime->with_native_object(card, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5663,7 +5686,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
                                          LV_FLEX_ALIGN_CENTER);
                 });
             }
-            auto name_v = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
+            auto name_v = lcd_find_view(name_path);
             if (name_v.valid()) {
                 (void)s_lcd.runtime->with_native_object(name_v, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5692,7 +5715,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         }
     }
 
-    auto grid = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_GRID);
+    auto grid = lcd_find_view(LCD_VIEW_OVERVIEW_GRID);
     if (grid.valid()) {
         (void)s_lcd.runtime->with_native_object(grid, [](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -5718,7 +5741,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
     /* Remount drops native cbs — re-arm after paint, but never while a tile
      * swipe cb is on the stack (that used to multiply handlers until dead). */
     if (rewire_swipe) {
-        for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++) {
+        for (int i = 0; i < UI_COUNT(overview_tiles); i++) {
             wire_overview_tile_swipe(i);
         }
         ensure_home_page_lbl();
@@ -5758,11 +5781,11 @@ static void refresh_device_tiles()
     const bool show_grid = (s_device_view == DeviceView::Default);
     set_view_hidden(LCD_VIEW_DEVICE_GRID, !show_grid);
 
-    constexpr int kPageSize = LCD_COUNT_DEVICE_TILE_SLOTS;
     s_device_total = have_points ? static_cast<int>(count) : 0;
     if (have_points && count > 0) {
-        s_device_page_count = static_cast<int>((count + static_cast<size_t>(kPageSize) - 1) /
-                                              static_cast<size_t>(kPageSize));
+        s_device_page_count = static_cast<int>(
+            (count + static_cast<size_t>(UI_COUNT(device_tile_slots)) - 1) /
+            static_cast<size_t>(UI_COUNT(device_tile_slots)));
     } else {
         s_device_page_count = 1;
     }
@@ -5775,9 +5798,10 @@ static void refresh_device_tiles()
     if (s_device_page < 0) {
         s_device_page = 0;
     }
-    const size_t base = static_cast<size_t>(s_device_page) * static_cast<size_t>(kPageSize);
+    const size_t base = static_cast<size_t>(s_device_page) *
+                        static_cast<size_t>(UI_COUNT(device_tile_slots));
 
-    for (int i = 0; i < kPageSize; i++) {
+    for (int i = 0; i < UI_COUNT(device_tile_slots); i++) {
         snprintf(tile_path, sizeof(tile_path), LCD_VIEW_PATTERN_DEVICE_TILE, i);
         snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_DEVICE_TILE_NAME, i, i, i);
         snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_DEVICE_TILE_SUB, i, i, i);
@@ -5810,7 +5834,7 @@ static void refresh_device_tiles()
             snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_DEVICE_TILE_FAV_LBL, i, i, i);
             bind_favorite_star(fav_path, fav_lbl, pt.point_id);
             /* Keep fixed card size — never flex-grow a lone card. */
-            auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
+            auto card = lcd_find_view(tile_path);
             if (card.valid()) {
                 const DeviceCardFace face = device_card_face(pt);
                 (void)s_lcd.runtime->with_native_object(card, [face](void *native) {
@@ -5825,7 +5849,7 @@ static void refresh_device_tiles()
             char badge_path[160];
             snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
             set_view_hidden(badge_path, true);
-            auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
+            auto ic = lcd_find_view(ic_path);
             if (ic.valid()) {
                 (void)s_lcd.runtime->with_native_object(ic, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5846,7 +5870,7 @@ static void refresh_device_tiles()
                     }
                 });
             }
-            auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
+            auto card = lcd_find_view(tile_path);
             if (card.valid()) {
                 (void)s_lcd.runtime->with_native_object(card, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5873,7 +5897,7 @@ static void refresh_device_tiles()
                                          LV_FLEX_ALIGN_CENTER);
                 });
             }
-            auto name_v = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
+            auto name_v = lcd_find_view(name_path);
             if (name_v.valid()) {
                 (void)s_lcd.runtime->with_native_object(name_v, [](void *native) {
                     auto *obj = static_cast<lv_obj_t *>(native);
@@ -5916,7 +5940,7 @@ static void refresh_device_tiles()
     /* Only paint the active device-station segment. Refreshing all three on
      * every AfterNav made map mounts feel frozen (room FreeType + pair). */
     if (s_device_view == DeviceView::Rooms) {
-        refresh_room_view();
+        refresh_adapter_view();
     } else if (s_device_view == DeviceView::Pair) {
         refresh_pair_view();
     }
@@ -6012,10 +6036,10 @@ void refresh_overview()
     }
 
     size_t shown = s_overview_filtered.size();
-    if (shown > static_cast<size_t>(kOverviewDeviceSlots)) {
-        ESP_LOGW(TAG, "overview shows %d/%u devices (ceiling LCD_COUNT_DEVICE_SLOTS)",
-                 kOverviewDeviceSlots, (unsigned)shown);
-        shown = static_cast<size_t>(kOverviewDeviceSlots);
+    if (shown > static_cast<size_t>(UI_COUNT(device_slots))) {
+        ESP_LOGW(TAG, "overview shows %d/%u devices (ceiling from UI pack)",
+                 UI_COUNT(device_slots), (unsigned)shown);
+        shown = static_cast<size_t>(UI_COUNT(device_slots));
     }
     /* Ownership of each points[i].props moved into s_overview_filtered; only
      * the array itself is freed here (not minihub_point_list_free). */
@@ -6051,7 +6075,7 @@ const cJSON *catalog_entry(cJSON *catalog, const char *id)
 void store_row_cache_clear(int section)
 {
     s_store_row_count[section] = 0;
-    for (int i = 0; i < kStoreRowSlots; i++) {
+    for (int i = 0; i < UI_COUNT(store_rows) || i < UI_COUNT(store_avail_rows); i++) {
         s_store_rows[section][i] = StoreRowInfo{};
     }
 }
@@ -6107,7 +6131,7 @@ static bool store_is_plugin(const cJSON *item)
 
 void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
 {
-    const int max_rows = LCD_COUNT_STORE_ROWS;
+    const int max_rows = UI_COUNT(store_rows);
     int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
     char path[96];
     char text[128];
@@ -6132,7 +6156,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
 
     for (int i = 0; i < max_rows; i++) {
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW, prefix, prefix, i);
-        auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto row = lcd_find_view(path);
         if (!row.valid()) {
             continue;
         }
@@ -6428,9 +6452,9 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
 {
     char path[96];
     store_row_cache_clear(0);
-    for (int i = 0; i < LCD_COUNT_STORE_AVAIL_ROWS; i++) {
+    for (int i = 0; i < UI_COUNT(store_avail_rows); i++) {
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW, i);
-        auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto row = lcd_find_view(path);
         if (row.valid()) {
             row.set_hidden(true);
         }
@@ -6444,7 +6468,7 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
     int shown = 0;
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, catalog) {
-        if (shown >= LCD_COUNT_STORE_AVAIL_ROWS) {
+        if (shown >= UI_COUNT(store_avail_rows)) {
             break;
         }
         const cJSON *id = cJSON_GetObjectItem(item, "id");
@@ -6465,7 +6489,7 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
         }
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW, shown);
-        auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto row = lcd_find_view(path);
         if (!row.valid()) {
             break;
         }
@@ -6543,23 +6567,23 @@ void refresh_store_updates(cJSON *catalog)
     }
     store_row_cache_clear(3);
     char path[96];
-    for (int i = 0; i < LCD_COUNT_STORE_UPD_ROWS; i++) {
+    for (int i = 0; i < UI_COUNT(store_upd_rows); i++) {
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_UPD_ROW, i);
-        auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto row = lcd_find_view(path);
         if (row.valid()) {
             row.set_hidden(true);
         }
     }
 
     int shown = 0;
-    for (int section = 1; section < 3 && shown < LCD_COUNT_STORE_UPD_ROWS; section++) {
-        for (int i = 0; i < s_store_row_count[section] && shown < LCD_COUNT_STORE_UPD_ROWS; i++) {
+    for (int section = 1; section < 3 && shown < UI_COUNT(store_upd_rows); section++) {
+        for (int i = 0; i < s_store_row_count[section] && shown < UI_COUNT(store_upd_rows); i++) {
             const StoreRowInfo &src = s_store_rows[section][i];
             if (!src.upgrade) {
                 continue;
             }
             snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_UPD_ROW, shown);
-            auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+            auto row = lcd_find_view(path);
             if (!row.valid()) {
                 break;
             }
@@ -6792,7 +6816,7 @@ void set_map_status_overlay(bool show, const char *text)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, MAP_STATUS_VIEW);
+    auto view = lcd_find_view(MAP_STATUS_VIEW);
     if (!view.valid()) {
         return;
     }
@@ -7099,7 +7123,7 @@ static int detail_param_slot_from_event(const gui::Event &ev)
         return -1;
     }
     const int slot = atoi(ev.path.c_str() + at + strlen(needle));
-    if (slot < 0 || slot >= kDetailParamSlots) {
+    if (slot < 0 || slot >= UI_COUNT(param_slots)) {
         return -1;
     }
     return slot;
@@ -7107,14 +7131,14 @@ static int detail_param_slot_from_event(const gui::Event &ev)
 
 static void ensure_detail_param_row(int index)
 {
-    if (!s_lcd.runtime || index < 0 || index >= kDetailParamSlots) {
+    if (!s_lcd.runtime || index < 0 || index >= UI_COUNT(param_slots)) {
         return;
     }
     char parent[160];
     char path[192];
     detail_params_parent(parent, sizeof(parent));
     snprintf(path, sizeof(path), "%s/" LCD_TEMPLATE_DEVICE_PARAM_ROW_INSTANCE, parent, index);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         return;
     }
     char instance[24];
@@ -7133,7 +7157,7 @@ static void hide_detail_param_rows_from(int index)
     }
     char parent[160];
     detail_params_parent(parent, sizeof(parent));
-    for (int i = index; i < kDetailParamSlots; i++) {
+    for (int i = index; i < UI_COUNT(param_slots); i++) {
         char path[192];
         snprintf(path, sizeof(path), "%s/" LCD_TEMPLATE_DEVICE_PARAM_ROW_INSTANCE, parent, i);
         s_lcd.runtime->destroy_view(s_lcd.document_id, path);
@@ -7276,7 +7300,7 @@ static void apply_slider_tone(const char *row_path, const char *param_name)
     /* row_path is up to 192; leave room for "/sl_wrap/sl". */
     char sl_path[208];
     snprintf(sl_path, sizeof(sl_path), "%s/sl_wrap/sl", row_path);
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, sl_path);
+    auto view = lcd_find_view(sl_path);
     if (!view.valid()) {
         return;
     }
@@ -7317,7 +7341,7 @@ static void apply_button_chrome_at(const char *btn_path, const char *lbl_path, b
         media ? (is_on ? s_shell.theme.accent : s_shell.theme.outline) : s_shell.theme.accent2;
     const bool fill = !media || is_on;   /* an accent surface keeps a light label */
 
-    auto btn_view = s_lcd.runtime->find_view(s_lcd.document_id, btn_path);
+    auto btn_view = lcd_find_view(btn_path);
     if (btn_view.valid()) {
         (void)s_lcd.runtime->with_native_object(btn_view, [bg, border](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
@@ -7333,7 +7357,7 @@ static void apply_button_chrome_at(const char *btn_path, const char *lbl_path, b
     if (!lbl_path) {
         return;
     }
-    auto lbl_view = s_lcd.runtime->find_view(s_lcd.document_id, lbl_path);
+    auto lbl_view = lcd_find_view(lbl_path);
     if (lbl_view.valid()) {
         const lv_font_t *font = media ? media_symbol_font() : nullptr;
         (void)s_lcd.runtime->with_native_object(lbl_view, [font, media, fill](void *native) {
@@ -7393,7 +7417,7 @@ static void bind_media_bar_button(const char *btn_path, const char *lbl_path,
         return;
     }
     if (lbl_path && bind_key && symbol) {
-        s_lcd.runtime->set_binding_value(s_lcd.document_id, lbl_path, bind_key, symbol);
+        lcd_set_binding(lbl_path, bind_key, symbol);
     }
     apply_button_chrome_at(btn_path, lbl_path, true, is_on);
 }
@@ -7675,7 +7699,7 @@ static void refresh_device_detail()
     char title_path[192], meta_path[192];
     detail_path(title_path, sizeof(title_path), LCD_VIEW_PATTERN_DEVICE_DETAIL_TITLE);
     detail_path(meta_path, sizeof(meta_path), LCD_VIEW_PATTERN_DEVICE_DETAIL_META);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, title_path,
+    lcd_set_binding(title_path,
                                      "detail.title", point_display_name(*pt));
     const char *type_lab = point_prop_str(*pt, {"category", "product", "product_name"});
     if (!type_lab || !type_lab[0]) {
@@ -7685,13 +7709,13 @@ static void refresh_device_detail()
     snprintf(meta, sizeof(meta), "%s · %s",
              (type_lab && type_lab[0]) ? type_lab : "—",
              pt->online ? lcd_tr(LCD_STR_STATE_ONLINE) : lcd_tr(LCD_STR_STATE_OFFLINE));
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, meta_path, "detail.meta", meta);
+    lcd_set_binding(meta_path, "detail.meta", meta);
 
     const char *unknown = lcd_tr(LCD_STR_DETAIL_UNKNOWN);
     auto set_info = [&](const char *pattern, const char *key, const char *value) {
         char path[192];
         detail_path(path, sizeof(path), pattern);
-        s_lcd.runtime->set_binding_value(s_lcd.document_id, path, key,
+        lcd_set_binding(path, key,
                                          (value && value[0]) ? value : unknown);
     };
     set_info(LCD_VIEW_PATTERN_DEVICE_DETAIL_INFO_ID, "detail.info_id", pt->point_id);
@@ -7824,7 +7848,7 @@ static void refresh_device_detail()
     }
     const bool media_bar_on = refresh_detail_media_bar(*pt, media_present);
 
-    const int shown = std::min(static_cast<int>(pending.size()), kDetailParamSlots);
+    const int shown = std::min(static_cast<int>(pending.size()), UI_COUNT(param_slots));
     char params_parent[160];
     detail_params_parent(params_parent, sizeof(params_parent));
     for (int i = 0; i < shown; i++) {
@@ -7901,7 +7925,7 @@ static void refresh_device_detail()
             snprintf(child_path, sizeof(child_path), "%s/ro", path);
             set_view_hidden(child_path, false);
             cJSON_Delete(style);
-            auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+            auto view = lcd_find_view(path);
             if (view.valid()) {
                 view.set_hidden(false);
             }
@@ -8054,7 +8078,7 @@ static void refresh_device_detail()
         }
 
         cJSON_Delete(style);
-        auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        auto view = lcd_find_view(path);
         if (view.valid()) {
             view.set_hidden(false);
         }
@@ -8127,14 +8151,14 @@ static void handle_device_point_index_tap(int point_index)
 
 static void handle_device_tile_tap(int slot)
 {
-    if (slot < 0 || slot >= LCD_COUNT_DEVICE_TILE_SLOTS) {
+    if (slot < 0 || slot >= UI_COUNT(device_tile_slots)) {
         return;
     }
     if (s_device_swipe_moved) {
         s_device_swipe_moved = false;
         return;
     }
-    const int idx = s_device_page * LCD_COUNT_DEVICE_TILE_SLOTS + slot;
+    const int idx = s_device_page * UI_COUNT(device_tile_slots) + slot;
     handle_device_point_index_tap(idx);
 }
 
@@ -8158,7 +8182,7 @@ static void handle_favorite_toggle_for_point(const char *point_id)
     with_lvgl_lock([]() {
         refresh_device_tiles();
         if (s_device_view == DeviceView::Rooms) {
-            refresh_room_view();
+            refresh_adapter_view();
         }
         refresh_overview_tiles(false);
     });
@@ -8166,10 +8190,10 @@ static void handle_favorite_toggle_for_point(const char *point_id)
 
 static void handle_device_tile_power(int slot)
 {
-    if (slot < 0 || slot >= LCD_COUNT_DEVICE_TILE_SLOTS) {
+    if (slot < 0 || slot >= UI_COUNT(device_tile_slots)) {
         return;
     }
-    const int point_index = s_device_page * LCD_COUNT_DEVICE_TILE_SLOTS + slot;
+    const int point_index = s_device_page * UI_COUNT(device_tile_slots) + slot;
     minihub_point_t *points = nullptr;
     size_t count = 0;
     if (minihub_point_list(&points, &count) != ESP_OK || !points) {
@@ -8211,7 +8235,7 @@ static void device_sub_text(const minihub_point_t &pt, char *out, size_t len)
 /* Device → 插件分组: always group by adapter (plugin id). props.room is not a
  * Hub-wide room model yet, so labeling this "房间" was misleading when every
  * miot/zigbee device fell back to its adapter name. */
-void refresh_room_view()
+void refresh_adapter_view()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
@@ -8250,11 +8274,11 @@ void refresh_room_view()
     }
 
     char path[192];
-    for (int r = 0; r < LCD_COUNT_ROOM_SLOTS; r++) {
+    for (int r = 0; r < UI_COUNT(adapter_slots); r++) {
         const bool has = ok && r < static_cast<int>(groups.size());
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_CARD, r);
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ADAPTER_CARD, r);
         set_view_hidden(path, !has);
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_NAME, r, r, r);
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ADAPTER_NAME, r, r, r);
         set_label_text(path, has ? groups[r].name : "");
         int online = 0;
         if (has) {
@@ -8264,17 +8288,17 @@ void refresh_room_view()
                 }
             }
         }
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_META, r, r, r);
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ADAPTER_META, r, r, r);
         set_label_text_fmt(path, lcd_tr(LCD_STR_ROOM_META_FMT),
                            has ? static_cast<int>(groups[r].points.size()) : 0, online);
 
         /* Each group card declares local plugin_dev_0..N-1; never reuse a global
          * index as the local id (that left empty shells visible on every card). */
-        for (int d = 0; d < kRoomDevicesPerGroup; d++) {
-            const int g = r * kRoomDevicesPerGroup + d;
-            s_room_point[g] = -1;
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE, r, r, d);
-            auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
+        for (int d = 0; d < UI_COUNT(adapter_device_slots); d++) {
+            const int g = r * UI_COUNT(adapter_device_slots) + d;
+            s_adapter_point[g] = -1;
+            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ADAPTER_DEVICE, r, r, d);
+            auto row = lcd_find_view(path);
             const bool show = has && d < static_cast<int>(groups[r].points.size());
             if (row.valid()) {
                 row.set_hidden(!show);
@@ -8283,10 +8307,10 @@ void refresh_room_view()
             char fav_path[208];
             char badge_path_hide[208];
             snprintf(power_path, sizeof(power_path),
-                     LCD_VIEW_PATTERN_ROOM_DEVICE_POWER, r, r, d, d);
-            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_ROOM_DEVICE_FAV, r, r, d, d);
+                     LCD_VIEW_PATTERN_ADAPTER_DEVICE_POWER, r, r, d, d);
+            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_FAV, r, r, d, d);
             snprintf(badge_path_hide, sizeof(badge_path_hide),
-                     LCD_VIEW_PATTERN_ROOM_DEVICE_BADGE, r, r, d, d, d);
+                     LCD_VIEW_PATTERN_ADAPTER_DEVICE_BADGE, r, r, d, d, d);
             if (!show) {
                 set_view_hidden(power_path, true);
                 set_view_hidden(fav_path, true);
@@ -8294,21 +8318,21 @@ void refresh_room_view()
                 continue;
             }
             const int idx = groups[r].points[d];
-            s_room_point[g] = idx;
+            s_adapter_point[g] = idx;
             char sub[96];
             device_sub_text(points[idx], sub, sizeof(sub));
             char name_path[192];
             char sub_path[192];
-            snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_ROOM_DEVICE_NAME, r, r, d, d,
+            snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_NAME, r, r, d, d,
                      d);
-            snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_ROOM_DEVICE_SUB, r, r, d, d, d);
+            snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_SUB, r, r, d, d, d);
             set_tile_name_sub(name_path, sub_path, point_display_name(points[idx]), sub);
             style_device_card_labels(name_path, sub_path);
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE_IC, r, r, d, d, d);
+            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_IC, r, r, d, d, d);
             set_tile_icon(path, device_type_icon_id(points[idx].type));
             style_device_card_icon(path);
             char badge_path[208];
-            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_ROOM_DEVICE_BADGE, r, r, d, d, d);
+            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_BADGE, r, r, d, d, d);
             set_view_hidden(badge_path, points[idx].online);
 
             /* Same footprint as 平铺设备 cards (halo/obsidian/aurora; not cobalt). */
@@ -8325,16 +8349,16 @@ void refresh_room_view()
             if (show_power) {
                 char power_lbl[220];
                 snprintf(power_lbl, sizeof(power_lbl),
-                         LCD_VIEW_PATTERN_ROOM_DEVICE_POWER_LBL, r, r, d, d, d);
+                         LCD_VIEW_PATTERN_ADAPTER_DEVICE_POWER_LBL, r, r, d, d, d);
                 style_power_pill(power_path, power_lbl, point_power_on(points[idx]));
             }
             char fav_lbl[220];
-            snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_ROOM_DEVICE_FAV_LBL, r, r, d, d, d);
+            snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_ADAPTER_DEVICE_FAV_LBL, r, r, d, d, d);
             bind_favorite_star(fav_path, fav_lbl, points[idx].point_id);
         }
     }
-    set_view_hidden(LCD_VIEW_ROOM_EMPTY, ok && !groups.empty());
-    ensure_grid_scrollable(LCD_VIEW_ROOM_SECTION);
+    set_view_hidden(LCD_VIEW_ADAPTER_EMPTY, ok && !groups.empty());
+    ensure_grid_scrollable(LCD_VIEW_ADAPTER_SECTION);
     if (ok) {
         minihub_point_list_free(points, count);
     }
@@ -8397,7 +8421,7 @@ void refresh_pair_view()
     const bool matter_ready = minihub_matter_ready();
 
     char path[160];
-    for (int i = 0; i < LCD_COUNT_PAIR_RADIO_SLOTS; i++) {
+    for (int i = 0; i < UI_COUNT(pair_radio_slots); i++) {
         const char *radio_status = lcd_tr(LCD_STR_MATTER_NOT_READY);
         const char *button = lcd_tr(LCD_STR_MATTER_NOT_READY);
         bool available = false;
@@ -8457,12 +8481,12 @@ void device_set_view(DeviceView view)
     /* Grid visibility is owned by refresh_device_tiles (hides unused slots /
      * empty placeholders). Do not force-show the whole 4×2 here. */
     set_view_hidden(LCD_VIEW_DEVICE_GRID, view != DeviceView::Default);
-    set_view_hidden(LCD_VIEW_ROOM_SECTION, view != DeviceView::Rooms);
+    set_view_hidden(LCD_VIEW_ADAPTER_SECTION, view != DeviceView::Rooms);
     set_view_hidden(LCD_VIEW_PAIR_SECTION, view != DeviceView::Pair);
     if (view == DeviceView::Default) {
         refresh_device_tiles();
     } else if (view == DeviceView::Rooms) {
-        refresh_room_view();
+        refresh_adapter_view();
     } else if (view == DeviceView::Pair) {
         refresh_pair_view();
         if (!s_pair_status_busy) {
@@ -8473,7 +8497,7 @@ void device_set_view(DeviceView view)
 
     /* Active seg: accent fill inside the pill track. */
     std::vector<gui::BindingValueUpdate> updates;
-    for (int i = 0; i < LCD_COUNT_DEVICE_SEG_SLOTS; i++) {
+    for (int i = 0; i < UI_COUNT(device_seg_slots); i++) {
         const bool active = static_cast<int>(view) == i;
         char btn[96];
         snprintf(btn, sizeof(btn), LCD_VIEW_PATTERN_DEVICE_SEG_BTN, i);
@@ -8507,7 +8531,7 @@ static void invoke_point_power_toggle(const char *point_id)
         with_lvgl_lock([]() {
             refresh_overview();
             if (s_device_view == DeviceView::Rooms) {
-                refresh_room_view();
+                refresh_adapter_view();
             }
             if (s_detail_point_id[0]) {
                 refresh_device_detail();
@@ -8545,13 +8569,13 @@ void handle_device_power(int slot)
     invoke_point_power_toggle(point_id);
 }
 
-/* Plugin-group card power pill — index into s_room_point, not overview cards. */
-static void handle_room_device_power(int g)
+/* Plugin-group card power pill — index into s_adapter_point, not overview cards. */
+static void handle_adapter_device_power(int g)
 {
     int point_index = -1;
     with_lvgl_lock([&]() {
-        if (g >= 0 && g < kRoomPointSlots) {
-            point_index = s_room_point[g];
+        if (g >= 0 && g < UI_ADAPTER_POINT_SLOTS()) {
+            point_index = s_adapter_point[g];
         }
     });
     if (point_index < 0) {
@@ -8868,7 +8892,7 @@ void ensure_rule_row(int index)
     char path[96];
     snprintf(path, sizeof(path),
              LCD_TEMPLATE_RULE_ROW_PARENT "/" LCD_TEMPLATE_RULE_ROW_INSTANCE, index);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         return;
     }
     char instance[24];
@@ -8890,7 +8914,7 @@ void ensure_scene_row(int index)
     char path[96];
     snprintf(path, sizeof(path),
              LCD_TEMPLATE_SCENE_ROW_PARENT "/" LCD_TEMPLATE_SCENE_ROW_INSTANCE, index);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         return;
     }
     char instance[24];
@@ -8913,7 +8937,7 @@ static void ensure_add_tile(const char *template_id, const char *parent, const c
     }
     char path[128];
     snprintf(path, sizeof(path), "%s/%s", parent, instance);
-    if (s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+    if (lcd_find_view(path).valid()) {
         return;
     }
     auto made = s_lcd.runtime->create_view(s_lcd.document_id, template_id, parent, instance);
@@ -8927,7 +8951,7 @@ void destroy_rule_rows_from(int from)
     if (!s_lcd.runtime) {
         return;
     }
-    for (int i = from; i < LCD_COUNT_RULE_SLOTS; i++) {
+    for (int i = from; i < UI_COUNT(rule_slots); i++) {
         char path[96];
         snprintf(path, sizeof(path),
                  LCD_TEMPLATE_RULE_ROW_PARENT "/" LCD_TEMPLATE_RULE_ROW_INSTANCE, i);
@@ -8940,7 +8964,7 @@ void destroy_scene_rows_from(int from)
     if (!s_lcd.runtime) {
         return;
     }
-    for (int i = from; i < LCD_COUNT_SCENE_SLOTS; i++) {
+    for (int i = from; i < UI_COUNT(scene_slots); i++) {
         char path[96];
         snprintf(path, sizeof(path),
                  LCD_TEMPLATE_SCENE_ROW_PARENT "/" LCD_TEMPLATE_SCENE_ROW_INSTANCE, i);
@@ -9056,7 +9080,7 @@ static bool add_tile_visible_in_header(const char *view)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return false;
     }
-    auto v = s_lcd.runtime->find_view(s_lcd.document_id, view);
+    auto v = lcd_find_view(view);
     if (!v.valid()) {
         return false;
     }
@@ -9092,7 +9116,7 @@ void refresh_rules()
     cJSON *rules_root = minihub_config_get_rules();
     cJSON *arr = rules_root ? cJSON_GetObjectItem(rules_root, "rules") : nullptr;
     const int total = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
-    const int shown = total < LCD_COUNT_RULE_SLOTS ? total : LCD_COUNT_RULE_SLOTS;
+    const int shown = total < UI_COUNT(rule_slots) ? total : UI_COUNT(rule_slots);
 
     for (int i = 0; i < shown; i++) {
         const cJSON *rule = cJSON_GetArrayItem(arr, i);
@@ -9140,7 +9164,7 @@ void refresh_scenes()
     cJSON *scenes_root = minihub_config_get_scenes();
     cJSON *arr = scenes_root ? cJSON_GetObjectItem(scenes_root, "scenes") : nullptr;
     const int total = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
-    const int shown = total < LCD_COUNT_SCENE_SLOTS ? total : LCD_COUNT_SCENE_SLOTS;
+    const int shown = total < UI_COUNT(scene_slots) ? total : UI_COUNT(scene_slots);
 
     for (int i = 0; i < shown; i++) {
         const cJSON *scene = cJSON_GetArrayItem(arr, i);
@@ -9276,7 +9300,7 @@ static void form_binding(const char *pattern, const char *key, const std::string
 {
     char path[160];
     form_resolve(pattern, path, sizeof(path));
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, path, key, value);
+    lcd_set_binding(path, key, value);
 }
 
 static void form_hidden(const char *pattern, bool hidden)
@@ -9292,7 +9316,9 @@ static void form_build_devices()
     minihub_point_t *points = nullptr;
     size_t count = 0;
     if (minihub_point_list(&points, &count) == ESP_OK && points) {
-        for (size_t i = 0; i < count && s_form_devices.size() < kFormMaxDevices; i++) {
+        for (size_t i = 0; i < count &&
+                           s_form_devices.size() < static_cast<size_t>(UI_COUNT(device_slots));
+             i++) {
             const minihub_point_t &pt = points[i];
             DeviceChoice item{};
             strncpy(item.point_id, pt.point_id, sizeof(item.point_id) - 1);
@@ -9569,7 +9595,7 @@ static bool form_native_is(const char *pattern, lv_obj_t *ta)
     }
     char path[160];
     form_resolve(pattern, path, sizeof(path));
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return false;
     }
@@ -10324,7 +10350,7 @@ void rename_modal_open(RenameMode mode, const char *seed, const char *title, con
     char input_path[128], modal_path[128];
     snprintf(input_path, sizeof(input_path), LCD_VIEW_PATTERN_NAME_INPUT, LCD_SCREEN_OVERVIEW);
     snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, input_path,
+    lcd_set_binding(input_path,
                                      "rename.text", s_rename_text);
     set_label_text(LCD_VIEW_RENAME_TITLE, title);
     set_label_text(LCD_VIEW_RENAME_HINT, hint);
@@ -10353,7 +10379,7 @@ void user_rename_open()
 
 void scene_rename_open(int slot)
 {
-    if (slot < 0 || slot >= LCD_COUNT_SCENE_SLOTS) {
+    if (slot < 0 || slot >= UI_COUNT(scene_slots)) {
         return;
     }
     cJSON *root = minihub_config_get_scenes();
@@ -10867,7 +10893,7 @@ static void form_card_set_scrollable(bool on)
     }
     char path[160];
     form_resolve(LCD_VIEW_PATTERN_FORM_CARD, path, sizeof(path));
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -10895,7 +10921,7 @@ static void form_scroll_card_to_top()
     char title_path[160];
     form_resolve(LCD_VIEW_PATTERN_FORM_CARD, card_path, sizeof(card_path));
     form_resolve(LCD_VIEW_PATTERN_FORM_TITLE, title_path, sizeof(title_path));
-    auto card = s_lcd.runtime->find_view(s_lcd.document_id, card_path);
+    auto card = lcd_find_view(card_path);
     if (!card.valid()) {
         return;
     }
@@ -10925,7 +10951,7 @@ static void form_scroll_card_to_top()
         }
     });
     /* Title is the top anchor — bring it into view without animation. */
-    auto title = s_lcd.runtime->find_view(s_lcd.document_id, title_path);
+    auto title = lcd_find_view(title_path);
     if (title.valid()) {
         (void)s_lcd.runtime->scroll_view_to_visible(title, false);
         /* scroll_to_visible can still nudge parents; re-assert card at 0. */
@@ -11542,7 +11568,7 @@ static std::string read_text_input(const char *path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path) {
         return {};
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return {};
     }
@@ -11554,7 +11580,7 @@ static void apply_wifi_pass_mask()
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_WIFI_PASS,
+    lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_PASS,
                                      "wifi.pass_masked",
                                      s_wifi_pass_visible ? "false" : "true");
     set_label_text(LCD_VIEW_SYSTEM_WIFI_PASS_SHOW,
@@ -11577,7 +11603,7 @@ void refresh_system_wifi(bool light)
             const std::string shown_ssid = read_text_input(LCD_VIEW_SYSTEM_WIFI_SSID);
             if (shown_ssid.empty() && ssid[0] != '\0') {
                 s_wifi_ssid = ssid;
-                s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_WIFI_SSID,
+                lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_SSID,
                                                  "wifi.ssid", s_wifi_ssid);
             } else if (!shown_ssid.empty()) {
                 s_wifi_ssid = shown_ssid;
@@ -11587,7 +11613,7 @@ void refresh_system_wifi(bool light)
             const std::string shown_pass = read_text_input(LCD_VIEW_SYSTEM_WIFI_PASS);
             if (shown_pass.empty() && pass[0] != '\0') {
                 s_wifi_pass = pass;
-                s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_WIFI_PASS,
+                lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_PASS,
                                                  "wifi.password", s_wifi_pass);
             } else if (!shown_pass.empty()) {
                 s_wifi_pass = shown_pass;
@@ -11613,13 +11639,13 @@ void refresh_system_wifi(bool light)
             s_net_gw = st.gw;
             s_net_mask = st.netmask;
             s_net_dns = st.dns_main;
-            s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_NET_IP, "net.ip",
+            lcd_set_binding(LCD_VIEW_SYSTEM_NET_IP, "net.ip",
                              s_net_ip);
-            s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_NET_GW, "net.gw",
+            lcd_set_binding(LCD_VIEW_SYSTEM_NET_GW, "net.gw",
                              s_net_gw);
-            s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_NET_MASK, "net.netmask",
+            lcd_set_binding(LCD_VIEW_SYSTEM_NET_MASK, "net.netmask",
                              s_net_mask);
-            s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_NET_DNS, "net.dns",
+            lcd_set_binding(LCD_VIEW_SYSTEM_NET_DNS, "net.dns",
                              s_net_dns);
             set_label_text(LCD_VIEW_SYSTEM_WIFI_DHCP_IP, st.ip[0] ? st.ip : "—");
             set_label_text(LCD_VIEW_SYSTEM_WIFI_DHCP_GW, st.gw[0] ? st.gw : "—");
@@ -11736,13 +11762,13 @@ static void refresh_system_eth(bool light)
         s_eth_static = false; /* 默认自动 */
     }
     (void)light;
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_ETH_NET_IP, "eth.ip",
+    lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_IP, "eth.ip",
                                      s_eth_ip);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_ETH_NET_GW, "eth.gw",
+    lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_GW, "eth.gw",
                                      s_eth_gw);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_ETH_NET_MASK, "eth.netmask",
+    lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_MASK, "eth.netmask",
                                      s_eth_mask);
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_ETH_NET_DNS, "eth.dns",
+    lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_DNS, "eth.dns",
                                      s_eth_dns);
     apply_eth_dhcp_field_visibility();
 }
@@ -11962,7 +11988,7 @@ void refresh_system_adapters(bool light)
         }
         char binding[32];
         snprintf(binding, sizeof(binding), "adapters.color_%zu", i);
-        auto view = s_lcd.runtime->find_view(s_lcd.document_id, entry.view);
+        auto view = lcd_find_view(entry.view);
         if (view.valid()) {
             const char *color = why ? s_shell.ts.dim : (on ? s_shell.ts.ok : s_shell.ts.muted);
             (void)view.set_binding_value(binding, color);
@@ -11977,7 +12003,7 @@ void refresh_system_adapters(bool light)
             btn_path[keep] = '\0';
             char frame[32];
             snprintf(frame, sizeof(frame), "adapters.frame_%zu", i);
-            auto btn = s_lcd.runtime->find_view(s_lcd.document_id, btn_path);
+            auto btn = lcd_find_view(btn_path);
             if (btn.valid()) {
                 (void)btn.set_binding_value(
                     frame, (on && why == nullptr) ? s_shell.ts.ok : s_shell.ts.line);
@@ -12482,7 +12508,7 @@ static void apply_confirm_msg_wrap(const char *path)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -12701,7 +12727,7 @@ void handle_confirm_cancel()
         /* Revert dropdown to the language still in effect. */
         if (s_lcd.runtime && s_lcd.document_id.is_valid()) {
             const bool english = strcmp(lcd_language(), "en") == 0;
-            s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_LANG,
+            lcd_set_binding(LCD_VIEW_SYSTEM_LANG,
                                              "lang.selected", english ? "1" : "0");
         }
     }
@@ -13154,11 +13180,11 @@ void refresh_system_lang(bool light)
     }
     /* Same binding mechanism as the timezone dropdown: the node declares
      * dropdownProps.options -> lang.options and selectedIndex -> lang.selected. */
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_LANG,
+    lcd_set_binding(LCD_VIEW_SYSTEM_LANG,
                                      "lang.options", json);
     free(json);
     const bool english = strcmp(lcd_language(), "en") == 0;
-    s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_LANG,
+    lcd_set_binding(LCD_VIEW_SYSTEM_LANG,
                                      "lang.selected", english ? "1" : "0");
     set_label_text_fmt(LCD_VIEW_SYSTEM_LANG_HINT, lcd_tr(LCD_STR_SYS_LANG_CUR_FMT),
                        english ? lcd_tr(LCD_STR_LANG_EN) : lcd_tr(LCD_STR_LANG_ZH));
@@ -13218,10 +13244,10 @@ void refresh_system_tz(bool light)
         if (json == nullptr) {
             return;
         }
-        s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_TZ,
+        lcd_set_binding(LCD_VIEW_SYSTEM_TZ,
                                          "tz.options", json);
         free(json);
-        s_lcd.runtime->set_binding_value(s_lcd.document_id, LCD_VIEW_SYSTEM_TZ,
+        lcd_set_binding(LCD_VIEW_SYSTEM_TZ,
                                          "tz.selected", std::to_string(selected));
         s_tz_options_bound = true;
     } else {
@@ -13311,7 +13337,7 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
         refresh_overview();
         /* Remount drops native swipe cbs; re-arm once after paint (never from
          * inside refresh_overview_tiles, which can re-enter mid-PRESSING). */
-        for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++) {
+        for (int i = 0; i < UI_COUNT(overview_tiles); i++) {
             wire_overview_tile_swipe(i);
         }
         ensure_home_page_lbl();
@@ -13410,7 +13436,7 @@ static int device_card_slot_from_event(const gui::Event &ev)
         return -1;
     }
     const int slot = atoi(ev.path.c_str() + at + prefix.size());
-    if (slot < 0 || slot >= LCD_COUNT_DEVICE_SLOTS) {
+    if (slot < 0 || slot >= UI_COUNT(device_slots)) {
         return -1;
     }
     return slot;
@@ -13663,7 +13689,7 @@ void wire_rule_tap()
                 return;             /* never fall back to slot 0 */
             }
             const int slot = atoi(ev.path.c_str() + at + prefix.size());
-            if (slot < 0 || slot >= LCD_COUNT_RULE_SLOTS) {
+            if (slot < 0 || slot >= UI_COUNT(rule_slots)) {
                 return;
             }
             s_lcd.scheduler->post([slot]() {
@@ -13688,7 +13714,7 @@ void wire_rule_delete()
                 return;
             }
             const int slot = atoi(ev.path.c_str() + at + prefix.size());
-            if (slot < 0 || slot >= LCD_COUNT_RULE_SLOTS) {
+            if (slot < 0 || slot >= UI_COUNT(rule_slots)) {
                 return;
             }
             s_lcd.scheduler->post([slot]() {
@@ -13713,7 +13739,7 @@ void wire_scene_delete()
                 return;
             }
             const int slot = atoi(ev.path.c_str() + at + prefix.size());
-            if (slot < 0 || slot >= LCD_COUNT_SCENE_SLOTS) {
+            if (slot < 0 || slot >= UI_COUNT(scene_slots)) {
                 return;
             }
             s_lcd.scheduler->post([slot]() {
@@ -13738,7 +13764,7 @@ void wire_scene_rename()
                 return;
             }
             const int slot = atoi(ev.path.c_str() + at + prefix.size());
-            if (slot < 0 || slot >= LCD_COUNT_SCENE_SLOTS) {
+            if (slot < 0 || slot >= UI_COUNT(scene_slots)) {
                 return;
             }
             s_lcd.scheduler->post([slot]() {
@@ -13763,7 +13789,7 @@ void wire_scene_tap()
                 return;
             }
             const int slot = atoi(ev.path.c_str() + at + prefix.size());
-            if (slot < 0 || slot >= LCD_COUNT_SCENE_SLOTS) {
+            if (slot < 0 || slot >= UI_COUNT(scene_slots)) {
                 return;
             }
             /* Scene invoke may fan out device commands — do not hold LVGL. */
@@ -13777,7 +13803,7 @@ static void wire_action(const char *action, void (*handler)())
         return;
     }
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
-        s_lcd.document_id, action,
+        s_lcd.document_id, lcd_ui_remap_action(action),
         [handler](const gui::Event &ev) {
             (void)ev;
             if (!s_lcd.scheduler) {
@@ -13867,7 +13893,7 @@ static void wire_overview_tile_swipe(int slot)
     overview_tile_view_paths(slot, tile_path, sizeof(tile_path), name_path,
                          sizeof(name_path), sub_path, sizeof(sub_path), ic_path,
                          sizeof(ic_path));
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
+    auto view = lcd_find_view(tile_path);
     if (!view.valid()) {
         return;
     }
@@ -13937,11 +13963,11 @@ static void wire_overview_tiles()
         return;
     }
     /* Row-1 + device cards: block station swipe; 2/3 cycle, 4..7 page. */
-    for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++) {
+    for (int i = 0; i < UI_COUNT(overview_tiles); i++) {
         wire_overview_tile_swipe(i);
     }
     ensure_home_page_lbl();
-    for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++) {
+    for (int i = 0; i < UI_COUNT(overview_tiles); i++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_OVERVIEW_TILE, i);
         const int slot = i;
@@ -13983,7 +14009,7 @@ static void wire_overview_tiles()
             }));
     }
     /* Home device cards use overview_device_tap_%d / overview_device_power_%d. */
-    for (int d = 0; d < LCD_COUNT_OVERVIEW_DEVICE_TILES; d++) {
+    for (int d = 0; d < UI_COUNT(overview_device_tiles); d++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_OVERVIEW_DEVICE_TAP, d);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -14758,7 +14784,7 @@ void wire_store_rows()
      * The row identity still comes from the event path, never from the name. */
     static const char *const kRowPrefixes[] = {LCD_ENUM_STORE_ROW_PREFIXES};
     for (size_t p = 0; p < LCD_ENUM_STORE_ROW_PREFIXES_N; p++) {
-        for (int i = 0; i < LCD_COUNT_STORE_ROW_SLOTS; i++) {
+        for (int i = 0; i < UI_COUNT(store_row_slots); i++) {
             char action[48];
             snprintf(action, sizeof(action), LCD_ACTION_PATTERN_STORE_ROW_TAP,
                      kRowPrefixes[p], i);
@@ -14776,7 +14802,7 @@ void wire_store_rows()
                 }));
         }
     }
-    for (int i = 0; i < LCD_COUNT_STORE_UPD_ROWS; i++) {
+    for (int i = 0; i < UI_COUNT(store_upd_rows); i++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_STORE_UPD_ROW_TAP, i);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -14793,7 +14819,7 @@ void wire_store_rows()
     }
     /* Inline Install buttons on the available rows, one action per row (the
      * loader gives one action one owner). */
-    for (int i = 0; i < LCD_COUNT_STORE_AVAIL_ROWS; i++) {
+    for (int i = 0; i < UI_COUNT(store_avail_rows); i++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_STORE_INSTALL_AVAIL, i);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -14811,7 +14837,7 @@ void wire_store_rows()
     /* Inline Uninstall buttons on installed rows, one action per row. */
     static const char *const kInstalledPrefixes[] = {LCD_ENUM_STORE_INSTALLED_PREFIXES};
     for (size_t p = 0; p < LCD_ENUM_STORE_INSTALLED_PREFIXES_N; p++) {
-        for (int i = 0; i < LCD_COUNT_STORE_ROWS; i++) {
+        for (int i = 0; i < UI_COUNT(store_rows); i++) {
             char action[48];
             snprintf(action, sizeof(action), LCD_ACTION_PATTERN_STORE_UNINSTALL_ROW,
                      kInstalledPrefixes[p], i);
@@ -14908,7 +14934,7 @@ static void wire_device_grid_swipe()
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_DEVICE_GRID);
+    auto view = lcd_find_view(LCD_VIEW_DEVICE_GRID);
     if (!view.valid()) {
         return;
     }
@@ -14940,7 +14966,7 @@ static void ensure_home_page_lbl()
     if (s_home_page_lbl != nullptr && lv_obj_is_valid(s_home_page_lbl)) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_GRID);
+    auto view = lcd_find_view(LCD_VIEW_OVERVIEW_GRID);
     if (!view.valid()) {
         return;
     }
@@ -14968,7 +14994,7 @@ void wire_device_tiles()
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
         return;
     }
-    for (int i = 0; i < LCD_COUNT_DEVICE_TILE_SLOTS; i++) {
+    for (int i = 0; i < UI_COUNT(device_tile_slots); i++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_DEVICE_TILE, i);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -14997,7 +15023,7 @@ void wire_device_tiles()
                     if (minihub_point_list(&points, &count) != ESP_OK || !points) {
                         return;
                     }
-                    const int idx = s_device_page * LCD_COUNT_DEVICE_TILE_SLOTS + i;
+                    const int idx = s_device_page * UI_COUNT(device_tile_slots) + i;
                     char pid[MINIHUB_POINT_ID_MAX] = {};
                     if (idx >= 0 && static_cast<size_t>(idx) < count) {
                         snprintf(pid, sizeof(pid), "%s", points[static_cast<size_t>(idx)].point_id);
@@ -15030,32 +15056,32 @@ void wire_device_tiles()
     wire_segment(LCD_ACTION_DEVICE_SEG_ROOMS, DeviceView::Rooms);
     wire_segment(LCD_ACTION_DEVICE_SEG_PAIR, DeviceView::Pair);
 
-    for (int r = 0; r < LCD_COUNT_ROOM_SLOTS; r++) {
-        for (int d = 0; d < kRoomDevicesPerGroup; d++) {
+    for (int r = 0; r < UI_COUNT(adapter_slots); r++) {
+        for (int d = 0; d < kAdapterDevicesPerGroup; d++) {
             char action[48];
-            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_TAP, r, d);
-            const int g = r * kRoomDevicesPerGroup + d;
+            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ADAPTER_DEVICE_TAP, r, d);
+            const int g = r * kAdapterDevicesPerGroup + d;
             s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
                 s_lcd.document_id, action,
                 [g](const gui::Event &ev) {
                     (void)ev;
                     s_lcd.scheduler->post([g]() {
                         with_lvgl_lock([g]() {
-                            if (g < 0 || g >= kRoomPointSlots) {
+                            if (g < 0 || g >= UI_ADAPTER_POINT_SLOTS()) {
                                 return;
                             }
-                            handle_device_point_index_tap(s_room_point[g]);
+                            handle_device_point_index_tap(s_adapter_point[g]);
                         });
                     });
                 }));
-            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_POWER, r, d);
+            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ADAPTER_DEVICE_POWER, r, d);
             s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
                 s_lcd.document_id, action,
                 [g](const gui::Event &ev) {
                     (void)ev;
-                    s_lcd.scheduler->post([g]() { handle_room_device_power(g); });
+                    s_lcd.scheduler->post([g]() { handle_adapter_device_power(g); });
                 }));
-            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_FAV, r, d);
+            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ADAPTER_DEVICE_FAV, r, d);
             s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
                 s_lcd.document_id, action,
                 [g](const gui::Event &ev) {
@@ -15063,10 +15089,10 @@ void wire_device_tiles()
                     s_lcd.scheduler->post([g]() {
                         minihub_point_t *points = nullptr;
                         size_t count = 0;
-                        if (g < 0 || g >= kRoomPointSlots) {
+                        if (g < 0 || g >= UI_ADAPTER_POINT_SLOTS()) {
                             return;
                         }
-                        const int pidx = s_room_point[g];
+                        const int pidx = s_adapter_point[g];
                         if (pidx < 0) {
                             return;
                         }
@@ -15086,7 +15112,7 @@ void wire_device_tiles()
                 }));
         }
     }
-    for (int i = 0; i < LCD_COUNT_PAIR_RADIO_SLOTS; i++) {
+    for (int i = 0; i < UI_COUNT(pair_radio_slots); i++) {
         char action[48];
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_PAIR_RADIO_START, i);
         s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -15270,7 +15296,7 @@ static void standby_recolor_image(const char *path, uint32_t rgb)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || path == nullptr) {
         return;
     }
-    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    auto view = lcd_find_view(path);
     if (!view.valid()) {
         return;
     }
@@ -15384,7 +15410,7 @@ static void standby_set_active(bool active)
         }
         s_standby_mount = *pushed;
         s_standby_native = nullptr;
-        auto root = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_STANDBY);
+        auto root = lcd_find_view(LCD_VIEW_STANDBY);
         if (root.valid()) {
             (void)s_lcd.runtime->with_native_object(root, [](void *native) {
                 s_standby_native = static_cast<lv_obj_t *>(native);
@@ -16147,8 +16173,8 @@ bool setup_lcd_ui_mount()
     ESP_LOGD(TAG, "screen flow started");
     log_lvgl_tree("after-mount");
     {
-        auto title = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_OVERVIEW_TITLE);
-        auto sidebar = s_lcd.runtime->find_view(s_lcd.document_id, LCD_VIEW_SIDEBAR);
+        auto title = lcd_find_view(LCD_VIEW_OVERVIEW_TITLE);
+        auto sidebar = lcd_find_view(LCD_VIEW_SIDEBAR);
         ESP_LOGD(TAG,
                  "[diag] overview views: title=%d sidebar=%d",
                  title.valid() ? 1 : 0,

@@ -32,7 +32,8 @@ _SHARED_ROOT_ASSETS = {
 
 _SKIP_NAMES = {
     "i18n/strings.json",  # build-time dictionary only
-    "ui_contract.json",  # Host compile-time
+    # ui_contract.json is shipped in the pack: the firmware resolves baked
+    # view/action paths through the active pack's own contract at runtime.
     "index.json",
     "release_notes.txt",
     "device_icon_ids.inc",

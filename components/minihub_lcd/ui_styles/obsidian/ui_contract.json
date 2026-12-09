@@ -14,8 +14,8 @@
     "overview_tiles": 12,
     "device_tile_slots": 8,
     "store_upd_rows": 4,
-    "room_slots": 2,
-    "room_device_slots": 6,
+    "adapter_slots": 2,
+    "adapter_device_slots": 6,
     "pair_radio_slots": 4,
     "device_seg_slots": 3,
     "overview_metric_tiles": 4,
@@ -245,8 +245,8 @@
     "STORE_UPDATES_SECTION": "/store/store_main/updates_section",
     "STORE_UPD_HDR": "/store/store_main/updates_section/upd_hdr",
     "STORE_UPD_EMPTY": "/store/store_main/updates_section/upd_empty",
-    "ROOM_SECTION": "/map/map_main/plugin_section",
-    "ROOM_EMPTY": "/map/map_main/plugin_section/plugin_empty",
+    "ADAPTER_SECTION": "/map/map_main/plugin_section",
+    "ADAPTER_EMPTY": "/map/map_main/plugin_section/plugin_empty",
     "PAIR_SECTION": "/map/map_main/pair_section",
     "PAIR_CLOUD_STATUS": "/map/map_main/pair_section/pair_cloud/pair_cloud_status",
     "PAIR_CLOUD_LOGIN": "/map/map_main/pair_section/pair_cloud/pair_cloud_login",
@@ -643,64 +643,64 @@
         "store_upd_rows"
       ]
     },
-    "ROOM_CARD": {
+    "ADAPTER_CARD": {
       "format": "/map/map_main/plugin_section/plugin_%d",
       "args": [
-        "room_slots"
+        "adapter_slots"
       ]
     },
-    "ROOM_NAME": {
+    "ADAPTER_NAME": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_hdr/plugin_%d_name",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_slots"
       ]
     },
-    "ROOM_META": {
+    "ADAPTER_META": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_hdr/plugin_%d_meta",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_slots"
       ]
     },
-    "ROOM_DEVICE": {
+    "ADAPTER_DEVICE": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots"
       ]
     },
-    "ROOM_DEVICE_NAME": {
+    "ADAPTER_DEVICE_NAME": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_txt/plugin_dev_%d_name",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
-    "ROOM_DEVICE_SUB": {
+    "ADAPTER_DEVICE_SUB": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_txt/plugin_dev_%d_sub",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
-    "ROOM_DEVICE_IC": {
+    "ADAPTER_DEVICE_IC": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_lead/plugin_dev_%d_ic",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
     "PAIR_RADIO_STATUS": {
@@ -962,23 +962,23 @@
         "store_rows"
       ]
     },
-    "ROOM_DEVICE_POWER": {
+    "ADAPTER_DEVICE_POWER": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_power",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
-    "ROOM_DEVICE_POWER_LBL": {
+    "ADAPTER_DEVICE_POWER_LBL": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_power/plugin_dev_%d_power_lbl",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
     "DEVICE_TILE_POWER": {
@@ -1011,23 +1011,23 @@
         "device_tile_slots"
       ]
     },
-    "ROOM_DEVICE_FAV": {
+    "ADAPTER_DEVICE_FAV": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_fav",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
-    "ROOM_DEVICE_FAV_LBL": {
+    "ADAPTER_DEVICE_FAV_LBL": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_fav/plugin_dev_%d_fav_lbl",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     },
     "OVERVIEW_DEVICE_TILE_POWER": {
@@ -1068,14 +1068,14 @@
         "device_tile_slots"
       ]
     },
-    "ROOM_DEVICE_BADGE": {
+    "ADAPTER_DEVICE_BADGE": {
       "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_lead/plugin_dev_%d_badge",
       "args": [
-        "room_slots",
-        "room_slots",
-        "room_device_slots",
-        "room_device_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_slots",
+        "adapter_device_slots",
+        "adapter_device_slots",
+        "adapter_device_slots"
       ]
     }
   },
@@ -1406,11 +1406,11 @@
         "store_upd_rows"
       ]
     },
-    "ROOM_DEVICE_TAP": {
+    "ADAPTER_DEVICE_TAP": {
       "format": "plugin_dev_tap_%d_%d",
       "args": [
-        "room_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_device_slots"
       ]
     },
     "PAIR_RADIO_START": {
@@ -1426,11 +1426,11 @@
         "store_rows"
       ]
     },
-    "ROOM_DEVICE_POWER": {
+    "ADAPTER_DEVICE_POWER": {
       "format": "plugin_dev_power_%d_%d",
       "args": [
-        "room_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_device_slots"
       ]
     },
     "DEVICE_TILE_POWER": {
@@ -1445,11 +1445,11 @@
         "device_tile_slots"
       ]
     },
-    "ROOM_DEVICE_FAV": {
+    "ADAPTER_DEVICE_FAV": {
       "format": "plugin_dev_fav_%d_%d",
       "args": [
-        "room_slots",
-        "room_device_slots"
+        "adapter_slots",
+        "adapter_device_slots"
       ]
     },
     "OVERVIEW_DEVICE_TAP": {
