@@ -292,7 +292,8 @@
             "width": "wrap",
             "height": "wrap",
             "flexGrow": 1
-          }
+          },
+          "style": {}
         },
         {
           "type": "container",
@@ -340,9 +341,15 @@
                 "fontSize": "12sp"
               }
             }
-          ]
+          ],
+          "commonProps": {
+            "hidden": true
+          }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -394,49 +401,6 @@
           "children": [
             {
               "type": "button",
-              "id": "tab_installed",
-              "events": [
-                {
-                  "type": "clicked",
-                  "action": "store_tab_installed"
-                }
-              ],
-              "bindings": {
-                "style.bgColor": "store_tab.bg",
-                "style.borderColor": "store_tab.border"
-              },
-              "style": {
-                "bgColor": "#6366f1",
-                "borderWidth": "1dp",
-                "borderColor": "#6366f1"
-              },
-              "placement": {
-                "width": "120dp",
-                "height": "36dp"
-              },
-              "children": [
-                {
-                  "type": "label",
-                  "id": "tab_installed_lbl",
-                  "bindings": {
-                    "style.textColor": "store_tab.text"
-                  },
-                  "labelProps": {
-                    "text": "${constant.strings.store_installed}"
-                  },
-                  "placement": {
-                    "mode": "relative",
-                    "align": "center"
-                  },
-                  "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "13sp"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "button",
               "id": "tab_available",
               "events": [
                 {
@@ -449,9 +413,9 @@
                 "style.borderColor": "store_tab.border"
               },
               "style": {
-                "bgColor": "#1a2238",
+                "bgColor": "#6366f1",
                 "borderWidth": "1dp",
-                "borderColor": "#243049"
+                "borderColor": "#6366f1"
               },
               "placement": {
                 "width": "120dp",
@@ -472,13 +436,57 @@
                     "align": "center"
                   },
                   "style": {
+                    "textColor": "#eef2ff",
+                    "fontSize": "13sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "tab_installed",
+              "events": [
+                {
+                  "type": "clicked",
+                  "action": "store_tab_installed"
+                }
+              ],
+              "bindings": {
+                "style.bgColor": "store_tab.bg",
+                "style.borderColor": "store_tab.border"
+              },
+              "style": {
+                "bgColor": "#1a2238",
+                "borderWidth": "1dp",
+                "borderColor": "#243049"
+              },
+              "placement": {
+                "width": "120dp",
+                "height": "36dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "tab_installed_lbl",
+                  "bindings": {
+                    "style.textColor": "store_tab.text"
+                  },
+                  "labelProps": {
+                    "text": "${constant.strings.store_installed}"
+                  },
+                  "placement": {
+                    "mode": "relative",
+                    "align": "center"
+                  },
+                  "style": {
                     "textColor": "#8b9bb4",
                     "fontSize": "13sp"
                   }
                 }
               ]
             }
-          ]
+          ],
+          "style": {}
         },
         {
           "type": "container",
@@ -546,7 +554,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "style": {}
         },
         {
           "type": "textInput",
@@ -635,31 +644,75 @@
               "children": [
                 {
                   "type": "label",
-                  "id": "avail_name_0",
+                  "id": "avail_ic_0",
                   "labelProps": {
-                    "text": ""
+                    "text": "P"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
+                    "width": "48dp",
+                    "height": "48dp",
+                    "flexGrow": 0
                   },
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
+                    "bgColor": "#243a66",
+                    "textColor": "#9dbaff",
+                    "fontSize": "18sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "avail_desc_0",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "230dp"
-                  },
+                  "id": "avail_tx_0",
+                  "type": "container",
                   "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "avail_name_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "avail_desc_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
                   }
                 },
                 {
@@ -679,7 +732,8 @@
                   },
                   "placement": {
                     "width": "88dp",
-                    "height": "34dp"
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
                   "children": [
                     {
@@ -731,31 +785,75 @@
               "children": [
                 {
                   "type": "label",
-                  "id": "avail_name_1",
+                  "id": "avail_ic_1",
                   "labelProps": {
-                    "text": ""
+                    "text": "P"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
+                    "width": "48dp",
+                    "height": "48dp",
+                    "flexGrow": 0
                   },
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
+                    "bgColor": "#243a66",
+                    "textColor": "#9dbaff",
+                    "fontSize": "18sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "avail_desc_1",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "230dp"
-                  },
+                  "id": "avail_tx_1",
+                  "type": "container",
                   "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "avail_name_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "avail_desc_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
                   }
                 },
                 {
@@ -775,7 +873,8 @@
                   },
                   "placement": {
                     "width": "88dp",
-                    "height": "34dp"
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
                   "children": [
                     {
@@ -827,31 +926,75 @@
               "children": [
                 {
                   "type": "label",
-                  "id": "avail_name_2",
+                  "id": "avail_ic_2",
                   "labelProps": {
-                    "text": ""
+                    "text": "P"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
+                    "width": "48dp",
+                    "height": "48dp",
+                    "flexGrow": 0
                   },
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
+                    "bgColor": "#243a66",
+                    "textColor": "#9dbaff",
+                    "fontSize": "18sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "avail_desc_2",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "230dp"
-                  },
+                  "id": "avail_tx_2",
+                  "type": "container",
                   "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "avail_name_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "avail_desc_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
                   }
                 },
                 {
@@ -871,7 +1014,8 @@
                   },
                   "placement": {
                     "width": "88dp",
-                    "height": "34dp"
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
                   "children": [
                     {
@@ -923,31 +1067,75 @@
               "children": [
                 {
                   "type": "label",
-                  "id": "avail_name_3",
+                  "id": "avail_ic_3",
                   "labelProps": {
-                    "text": ""
+                    "text": "P"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
+                    "width": "48dp",
+                    "height": "48dp",
+                    "flexGrow": 0
                   },
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
+                    "bgColor": "#243a66",
+                    "textColor": "#9dbaff",
+                    "fontSize": "18sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "avail_desc_3",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "230dp"
-                  },
+                  "id": "avail_tx_3",
+                  "type": "container",
                   "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "avail_name_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "avail_desc_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
                   }
                 },
                 {
@@ -967,7 +1155,8 @@
                   },
                   "placement": {
                     "width": "88dp",
-                    "height": "34dp"
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
                   "children": [
                     {
@@ -995,7 +1184,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "style": {}
         },
         {
           "type": "container",
@@ -1042,47 +1232,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "pack_name_0",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "pack_tx_0",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "pack_desc_0",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_name_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_desc_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_state_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "pack_state_0",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "pack_uninstall_0",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_0_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1114,47 +1367,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "pack_name_1",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "pack_tx_1",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "pack_desc_1",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_name_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_desc_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_state_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "pack_state_1",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "pack_uninstall_1",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_1_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1186,47 +1502,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "pack_name_2",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "pack_tx_2",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "pack_desc_2",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_name_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_desc_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_state_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "pack_state_2",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "pack_uninstall_2",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_2"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_2_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1258,47 +1637,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "pack_name_3",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "pack_tx_3",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "pack_desc_3",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_name_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_desc_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pack_state_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "pack_state_3",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "pack_uninstall_3",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_3"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_3_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1314,7 +1756,8 @@
           },
           "commonProps": {
             "scrollable": true
-          }
+          },
+          "style": {}
         },
         {
           "type": "container",
@@ -1361,47 +1804,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "mod_name_0",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "mod_tx_0",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "mod_desc_0",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_name_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_desc_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_state_0",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "mod_state_0",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "mod_uninstall_0",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_0_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1433,47 +1939,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "mod_name_1",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "mod_tx_1",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "mod_desc_1",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_name_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_desc_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_state_1",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "mod_state_1",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "mod_uninstall_1",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_1_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1505,47 +2074,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "mod_name_2",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "mod_tx_2",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "mod_desc_2",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_name_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_desc_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_state_2",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "mod_state_2",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "mod_uninstall_2",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_2"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_2_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1577,47 +2209,110 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "mod_name_3",
-                  "labelProps": {
-                    "text": ""
-                  },
-                  "placement": {
-                    "width": "160dp"
-                  },
+                  "id": "mod_tx_3",
+                  "type": "container",
                   "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "12sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "mod_desc_3",
-                  "labelProps": {
-                    "text": ""
+                    "bgColor": "#151c2f",
+                    "padding": "0dp"
                   },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "4dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_name_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "16sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_desc_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "textColor": "#b6c2d6",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "mod_state_3",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "52dp"
+                      },
+                      "style": {
+                        "textColor": "#22c55e",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ],
                   "placement": {
                     "width": "wrap",
+                    "height": "wrap",
                     "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#5c6b85",
-                    "fontSize": "11sp"
                   }
                 },
                 {
-                  "type": "label",
-                  "id": "mod_state_3",
-                  "labelProps": {
-                    "text": ""
+                  "type": "button",
+                  "id": "mod_uninstall_3",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_3"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
                   },
                   "placement": {
-                    "width": "52dp"
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
                   },
-                  "style": {
-                    "textColor": "#22c55e",
-                    "fontSize": "11sp"
-                  }
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_3_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e25757",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1633,7 +2328,8 @@
           },
           "commonProps": {
             "scrollable": true
-          }
+          },
+          "style": {}
         },
         {
           "type": "label",
@@ -1965,7 +2661,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "style": {}
             }
           ]
         }
@@ -2126,7 +2823,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "style": {}
             }
           ]
         }

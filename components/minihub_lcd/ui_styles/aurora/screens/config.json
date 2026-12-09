@@ -352,7 +352,10 @@
             "hidden": true
           }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -374,7 +377,7 @@
         "height": "480dp"
       },
       "style": {
-        "padding": "16dp"
+        "padding": "10dp"
       },
       "children": [
         {
@@ -403,7 +406,9 @@
             "height": "wrap"
           },
           "style": {
-            "padding": "10dp"
+            "padding": "10dp",
+            "paddingLeft": "0dp",
+            "paddingRight": "0dp"
           },
           "children": [
             {
@@ -1950,7 +1955,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2012,7 +2017,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2077,7 +2082,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2139,7 +2144,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2201,7 +2206,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2263,7 +2268,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2325,7 +2330,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "214dp",
+                        "width": "216dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },

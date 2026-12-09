@@ -120,7 +120,11 @@ keyboard, the web QR frame — is drawn by the firmware, and it reads
 style's `constants/theme.json`, and `lcd_ui_load_active_and_shell()` re-reads that file
 from the flashed pack, so an OTA skin changes colour without a rebuild. The idle
 standby clock is `screens/standby.json` (not in `flows/main.json`); C mounts it with
-`push_transient_screen` on `GuiLayer::Top` and binds labels / net icons. Roles:
+`push_transient_screen` on `GuiLayer::Top` and binds labels / net icons. Geometry is
+JSON: `manifest.json` → `standby.panel {x,y,w,h}` (and the matching root
+`screens/standby.json` `placement`) → `LCD_STANDBY_X/Y/W/H` / runtime
+`s_shell.standby_*`; after push, C pins the native object to that box — do not hardcode
+display resolution. Roles:
 `bg sidebar card card2 border text muted dim accent accent2 ok warn bad`, plus
 `standby_bg / standby_accent / standby_text / standby_muted / standby_ok` for a style
 whose screen-off panel is its own surface (a light pack may keep a dark clock).
@@ -136,6 +140,23 @@ same place: `manifest.json` → `shell.device_grid {cols, rows, tile_h, gap, row
 `LCD_SHELL_DEVICE_*` → `shell_device_cols() / shell_device_tile_h() / shell_device_block_h() /
 shell_device_gap()`. Do not add a `shell_is_bottom()` branch there — the per-layout defaults
 reproduce the old numbers, so a style that draws 4 across says so instead of inheriting 2.
+
+Firmware-painted chrome is pack-declared in `manifest.json` → `gen_lcd_shell_layout.py`
+→ `lcd_shell_layout.gen.h` / runtime `s_shell.*`:
+- `shell.bottom_status_bar` (layout `bottom`) — outer chips + `clock`/`weather` inner geoms
+- `shell.channel_bar` (layout `grid`) — height/chips + `nav[]` (DEFAULT tables in gen.h)
+- `shell.status_strip` — sidebar strip pill geometry/fonts when `h > 0`
+- `shell.overview_metrics` / `overview_badges` — metric fonts/slots + scene glyphs + `icons.*.parts` pixel blocks
+- `shell.web_qr` / `map_canvas` / `floating_keyboard` — overlay sizes
+- `shell.pager.stations` — swipe order + next/prev; C builds `nav_<to>_from_<from>`
+- `shell.store_sections` — store list section count (`LCD_SHELL_STORE_SECTIONS_MAX` array ceiling)
+- `shell.wifi_icon_src` — Wi-Fi `.inc` source size for LVGL scale; art itself stays firmware `.inc`
+- `shell.channel_bar.eth_draw` — drawn RJ45 jack geometry (grid channel bar)
+
+Omit a screen from `channel_bar.nav[]` to hide that channel button. Screen id
+comparisons use `LCD_SCREEN_*` from `ui_contract` `enums.screens`. Detail/media
+button **size/radius** stay in JSON templates — `apply_button_chrome_at` only
+paints theme colors for on/off.
 
 ### Capability checklist (C vs pack)
 

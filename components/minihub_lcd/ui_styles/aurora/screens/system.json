@@ -352,7 +352,10 @@
             "hidden": true
           }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -417,7 +420,7 @@
             "flexFlow": "rowWrap",
             "mainAlign": "start",
             "crossAlign": "start",
-            "gap": "8dp"
+            "gap": "10dp"
           },
           "placement": {
             "width": "100%",
@@ -440,8 +443,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "76dp",
                 "flexGrow": 0
               },
               "style": {
@@ -489,64 +492,6 @@
             },
             {
               "type": "container",
-              "id": "sys_card_ip",
-              "layout": {
-                "type": "flex",
-                "flexFlow": "column",
-                "mainAlign": "start",
-                "crossAlign": "start",
-                "gap": "3dp"
-              },
-              "placement": {
-                "width": "159dp",
-                "height": "68dp",
-                "flexGrow": 0
-              },
-              "style": {
-                "bgColor": "#f7f9fc",
-                "borderWidth": "1dp",
-                "borderColor": "#e3e8f0",
-                "radius": "14dp",
-                "paddingTop": "10dp",
-                "paddingBottom": "10dp",
-                "paddingLeft": "12dp",
-                "paddingRight": "12dp"
-              },
-              "children": [
-                {
-                  "type": "label",
-                  "id": "sys_ip_title",
-                  "labelProps": {
-                    "text": "${constant.strings.sys_ip}"
-                  },
-                  "placement": {
-                    "width": "100%",
-                    "height": "wrap"
-                  },
-                  "style": {
-                    "textColor": "#334155",
-                    "fontSize": "10sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "sys_ip_val",
-                  "labelProps": {
-                    "text": "—"
-                  },
-                  "placement": {
-                    "width": "100%",
-                    "height": "wrap"
-                  },
-                  "style": {
-                    "textColor": "#162033",
-                    "fontSize": "14sp"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "container",
               "id": "sys_card_uptime",
               "layout": {
                 "type": "flex",
@@ -556,8 +501,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "76dp",
                 "flexGrow": 0
               },
               "style": {
@@ -614,8 +559,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "76dp",
                 "flexGrow": 0
               },
               "style": {
@@ -671,7 +616,7 @@
             "flexFlow": "rowWrap",
             "mainAlign": "start",
             "crossAlign": "start",
-            "gap": "8dp"
+            "gap": "10dp"
           },
           "placement": {
             "width": "100%",
@@ -694,8 +639,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "96dp",
                 "flexGrow": 0
               },
               "style": {
@@ -752,8 +697,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "96dp",
                 "flexGrow": 0
               },
               "style": {
@@ -796,49 +741,6 @@
                     "textColor": "#162033",
                     "fontSize": "12sp"
                   }
-                }
-              ]
-            },
-            {
-              "type": "container",
-              "id": "sys_card_flash",
-              "layout": {
-                "type": "flex",
-                "flexFlow": "column",
-                "mainAlign": "start",
-                "crossAlign": "start",
-                "gap": "3dp"
-              },
-              "placement": {
-                "width": "159dp",
-                "height": "68dp",
-                "flexGrow": 0
-              },
-              "style": {
-                "bgColor": "#f7f9fc",
-                "borderWidth": "1dp",
-                "borderColor": "#e3e8f0",
-                "radius": "14dp",
-                "paddingTop": "10dp",
-                "paddingBottom": "10dp",
-                "paddingLeft": "12dp",
-                "paddingRight": "12dp"
-              },
-              "children": [
-                {
-                  "type": "label",
-                  "id": "sys_flash_title",
-                  "labelProps": {
-                    "text": "Flash"
-                  },
-                  "placement": {
-                    "width": "100%",
-                    "height": "wrap"
-                  },
-                  "style": {
-                    "textColor": "#334155",
-                    "fontSize": "10sp"
-                  }
                 },
                 {
                   "type": "label",
@@ -868,8 +770,8 @@
                 "gap": "3dp"
               },
               "placement": {
-                "width": "159dp",
-                "height": "68dp",
+                "width": "212dp",
+                "height": "96dp",
                 "flexGrow": 0
               },
               "style": {
@@ -1020,7 +922,7 @@
           "id": "sys_row_update",
           "layout": {
             "type": "flex",
-            "flexFlow": "rowWrap",
+            "flexFlow": "row",
             "mainAlign": "start",
             "crossAlign": "start",
             "gap": "10dp"
@@ -1046,7 +948,7 @@
                 "gap": "14dp"
               },
               "placement": {
-                "width": "326dp",
+                "width": "323dp",
                 "height": "wrap",
                 "minHeight": "72dp",
                 "flexGrow": 0
@@ -1378,7 +1280,7 @@
                 "gap": "14dp"
               },
               "placement": {
-                "width": "326dp",
+                "width": "323dp",
                 "height": "wrap",
                 "minHeight": "72dp",
                 "flexGrow": 0
@@ -1606,7 +1508,7 @@
           "id": "sys_row_pref",
           "layout": {
             "type": "flex",
-            "flexFlow": "rowWrap",
+            "flexFlow": "row",
             "mainAlign": "start",
             "crossAlign": "start",
             "gap": "10dp"
@@ -1632,7 +1534,7 @@
                 "gap": "14dp"
               },
               "placement": {
-                "width": "326dp",
+                "width": "323dp",
                 "height": "wrap",
                 "minHeight": "72dp",
                 "flexGrow": 0
@@ -1747,7 +1649,7 @@
                 "gap": "14dp"
               },
               "placement": {
-                "width": "326dp",
+                "width": "323dp",
                 "height": "wrap",
                 "minHeight": "72dp",
                 "flexGrow": 0
@@ -1903,7 +1805,7 @@
                 "radius": "14dp"
               },
               "placement": {
-                "width": "378dp",
+                "width": "323dp",
                 "height": "48dp",
                 "flexGrow": 0
               },
@@ -1941,7 +1843,7 @@
                 "radius": "14dp"
               },
               "placement": {
-                "width": "378dp",
+                "width": "323dp",
                 "height": "48dp",
                 "flexGrow": 0
               },

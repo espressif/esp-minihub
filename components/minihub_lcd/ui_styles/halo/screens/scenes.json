@@ -340,7 +340,10 @@
             }
           ]
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -496,9 +499,9 @@
       },
       "placement": {
         "x": "0dp",
-        "y": "0dp",
+        "y": "52dp",
         "width": "800dp",
-        "height": "480dp"
+        "height": "428dp"
       },
       "style": {
         "bgColor": "#101821"
@@ -655,9 +658,9 @@
       },
       "placement": {
         "x": "0dp",
-        "y": "0dp",
+        "y": "52dp",
         "width": "800dp",
-        "height": "480dp"
+        "height": "428dp"
       },
       "children": [
         {
@@ -672,7 +675,7 @@
           },
           "placement": {
             "width": "640dp",
-            "height": "464dp"
+            "height": "412dp"
           },
           "children": [
             {

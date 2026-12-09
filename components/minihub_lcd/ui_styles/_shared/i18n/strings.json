@@ -38,6 +38,14 @@
       "zh": "设备",
       "en": "Devices"
     },
+    "nav_map_hidden": {
+      "zh": "地图",
+      "en": "Map"
+    },
+    "map_hidden_note": {
+      "zh": "侧栏 nav_map hidden · 非设备站",
+      "en": "nav_map hidden · not a device station"
+    },
     "nav_rules": {
       "zh": "规则",
       "en": "Rules"
@@ -1579,8 +1587,8 @@
       "en": "Grid"
     },
     "device_seg_rooms": {
-      "zh": "房间分组",
-      "en": "Rooms"
+      "zh": "插件分组",
+      "en": "Plugins"
     },
     "device_seg_pair": {
       "zh": "新设备入网",
@@ -1657,6 +1665,14 @@
     "sys_sec_ops": {
       "zh": "设备操作",
       "en": "Device actions"
+    },
+    "fav_max": {
+      "zh": "最多收藏 4 个",
+      "en": "At most 4 favorites"
+    },
+    "fav_save_fail": {
+      "zh": "收藏保存失败",
+      "en": "Could not save favorite"
     }
   }
 }

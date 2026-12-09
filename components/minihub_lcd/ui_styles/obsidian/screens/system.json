@@ -344,7 +344,10 @@
             "hidden": true
           }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -849,7 +852,7 @@
                 "gap": "6dp"
               },
               "placement": {
-                "width": "100%",
+                "width": "249dp",
                 "height": "76dp",
                 "flexGrow": 0
               },

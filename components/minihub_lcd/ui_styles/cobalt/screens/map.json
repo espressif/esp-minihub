@@ -340,9 +340,15 @@
                 "fontSize": "12sp"
               }
             }
-          ]
+          ],
+          "commonProps": {
+            "hidden": true
+          }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -370,7 +376,7 @@
           "type": "label",
           "id": "map_title",
           "labelProps": {
-            "text": "${constant.strings.nav_map}"
+            "text": "${constant.strings.nav_map_hidden}"
           },
           "style": {
             "textColor": "#eef2ff",
@@ -381,7 +387,7 @@
           "type": "label",
           "id": "map_hub",
           "labelProps": {
-            "text": "Hub: locating..."
+            "text": "${constant.strings.map_hidden_note}"
           },
           "style": {
             "textColor": "#8b9bb4",

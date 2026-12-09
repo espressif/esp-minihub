@@ -344,7 +344,8 @@
         }
       ],
       "commonProps": {
-        "hidden": true
+        "hidden": true,
+        "scrollable": false
       }
     },
     {
@@ -1454,6 +1455,44 @@
                       }
                     }
                   ]
+                },
+                {
+                  "type": "button",
+                  "id": "pack_uninstall_0",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_0_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1574,6 +1613,44 @@
                       "style": {
                         "textColor": "#c9d4e4",
                         "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "pack_uninstall_1",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_1_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
                       }
                     }
                   ]
@@ -1700,6 +1777,44 @@
                       }
                     }
                   ]
+                },
+                {
+                  "type": "button",
+                  "id": "pack_uninstall_2",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_2"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_2_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -1820,6 +1935,44 @@
                       "style": {
                         "textColor": "#c9d4e4",
                         "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "pack_uninstall_3",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_pack_3"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pack_uninstall_3_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
                       }
                     }
                   ]
@@ -1984,6 +2137,44 @@
                       }
                     }
                   ]
+                },
+                {
+                  "type": "button",
+                  "id": "mod_uninstall_0",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_0_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -2104,6 +2295,44 @@
                       "style": {
                         "textColor": "#c9d4e4",
                         "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "mod_uninstall_1",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_1_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
                       }
                     }
                   ]
@@ -2230,6 +2459,44 @@
                       }
                     }
                   ]
+                },
+                {
+                  "type": "button",
+                  "id": "mod_uninstall_2",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_2"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_2_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
+                      }
+                    }
+                  ]
                 }
               ],
               "events": [
@@ -2350,6 +2617,44 @@
                       "style": {
                         "textColor": "#c9d4e4",
                         "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "mod_uninstall_3",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "store_uninstall_mod_3"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#3a1f24",
+                    "borderWidth": "1dp",
+                    "borderColor": "#b91c1c",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "88dp",
+                    "height": "34dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "mod_uninstall_3_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.store_uninstall}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f87171",
+                        "fontSize": "16sp"
                       }
                     }
                   ]

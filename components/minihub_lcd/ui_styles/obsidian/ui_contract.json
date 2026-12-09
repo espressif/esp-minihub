@@ -11,15 +11,15 @@
     "rule_slots": 16,
     "scene_slots": 16,
     "adapter_filter_slots": 12,
-    "overview_tiles": 8,
-    "device_tile_slots": 4,
+    "overview_tiles": 12,
+    "device_tile_slots": 8,
     "store_upd_rows": 4,
     "room_slots": 2,
     "room_device_slots": 6,
     "pair_radio_slots": 4,
     "device_seg_slots": 3,
     "overview_metric_tiles": 4,
-    "overview_device_tiles": 4
+    "overview_device_tiles": 8
   },
   "enums": {
     "screens": [
@@ -245,8 +245,8 @@
     "STORE_UPDATES_SECTION": "/store/store_main/updates_section",
     "STORE_UPD_HDR": "/store/store_main/updates_section/upd_hdr",
     "STORE_UPD_EMPTY": "/store/store_main/updates_section/upd_empty",
-    "ROOM_SECTION": "/map/map_main/room_section",
-    "ROOM_EMPTY": "/map/map_main/room_section/room_empty",
+    "ROOM_SECTION": "/map/map_main/plugin_section",
+    "ROOM_EMPTY": "/map/map_main/plugin_section/plugin_empty",
     "PAIR_SECTION": "/map/map_main/pair_section",
     "PAIR_CLOUD_STATUS": "/map/map_main/pair_section/pair_cloud/pair_cloud_status",
     "PAIR_CLOUD_LOGIN": "/map/map_main/pair_section/pair_cloud/pair_cloud_login",
@@ -270,7 +270,8 @@
     "STANDBY_WIFI": "/standby/standby_net/standby_wifi_cap/standby_wifi",
     "STANDBY_ETH": "/standby/standby_net/standby_eth_cap/standby_eth",
     "STANDBY_WIFI_CAP": "/standby/standby_net/standby_wifi_cap",
-    "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap"
+    "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap",
+    "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl"
   },
   "view_patterns": {
     "FILTER_CHIP": {
@@ -605,8 +606,9 @@
       ]
     },
     "DEVICE_TILE_IC": {
-      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_ic",
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_lead/devtile_%d_ic",
       "args": [
+        "device_tile_slots",
         "device_tile_slots",
         "device_tile_slots"
       ]
@@ -642,13 +644,13 @@
       ]
     },
     "ROOM_CARD": {
-      "format": "/map/map_main/room_section/room_%d",
+      "format": "/map/map_main/plugin_section/plugin_%d",
       "args": [
         "room_slots"
       ]
     },
     "ROOM_NAME": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_hdr/room_%d_name",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_hdr/plugin_%d_name",
       "args": [
         "room_slots",
         "room_slots",
@@ -656,7 +658,7 @@
       ]
     },
     "ROOM_META": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_hdr/room_%d_meta",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_hdr/plugin_%d_meta",
       "args": [
         "room_slots",
         "room_slots",
@@ -664,7 +666,7 @@
       ]
     },
     "ROOM_DEVICE": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_grid/room_dev_%d",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d",
       "args": [
         "room_slots",
         "room_slots",
@@ -672,28 +674,31 @@
       ]
     },
     "ROOM_DEVICE_NAME": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_grid/room_dev_%d/room_dev_%d_name",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_txt/plugin_dev_%d_name",
       "args": [
         "room_slots",
         "room_slots",
+        "room_device_slots",
         "room_device_slots",
         "room_device_slots"
       ]
     },
     "ROOM_DEVICE_SUB": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_grid/room_dev_%d/room_dev_%d_sub",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_txt/plugin_dev_%d_sub",
       "args": [
         "room_slots",
         "room_slots",
+        "room_device_slots",
         "room_device_slots",
         "room_device_slots"
       ]
     },
     "ROOM_DEVICE_IC": {
-      "format": "/map/map_main/room_section/room_%d/room_%d_grid/room_dev_%d/room_dev_%d_ic",
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_lead/plugin_dev_%d_ic",
       "args": [
         "room_slots",
         "room_slots",
+        "room_device_slots",
         "room_device_slots",
         "room_device_slots"
       ]
@@ -925,15 +930,17 @@
       ]
     },
     "OVERVIEW_DEVICE_TILE_IC": {
-      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_ic",
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_lead/tile_%d_ic",
       "args": [
+        "overview_device_tiles",
         "overview_device_tiles",
         "overview_device_tiles"
       ]
     },
     "OVERVIEW_DEVICE_TILE_BADGE": {
-      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_badge",
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_lead/tile_%d_badge",
       "args": [
+        "overview_device_tiles",
         "overview_device_tiles",
         "overview_device_tiles"
       ]
@@ -953,6 +960,122 @@
         "store_rows",
         "store_installed_prefixes",
         "store_rows"
+      ]
+    },
+    "ROOM_DEVICE_POWER": {
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_power",
+      "args": [
+        "room_slots",
+        "room_slots",
+        "room_device_slots",
+        "room_device_slots"
+      ]
+    },
+    "ROOM_DEVICE_POWER_LBL": {
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_power/plugin_dev_%d_power_lbl",
+      "args": [
+        "room_slots",
+        "room_slots",
+        "room_device_slots",
+        "room_device_slots",
+        "room_device_slots"
+      ]
+    },
+    "DEVICE_TILE_POWER": {
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_power",
+      "args": [
+        "device_tile_slots",
+        "device_tile_slots"
+      ]
+    },
+    "DEVICE_TILE_POWER_LBL": {
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_power/devtile_%d_power_lbl",
+      "args": [
+        "device_tile_slots",
+        "device_tile_slots",
+        "device_tile_slots"
+      ]
+    },
+    "DEVICE_TILE_FAV": {
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_fav",
+      "args": [
+        "device_tile_slots",
+        "device_tile_slots"
+      ]
+    },
+    "DEVICE_TILE_FAV_LBL": {
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_fav/devtile_%d_fav_lbl",
+      "args": [
+        "device_tile_slots",
+        "device_tile_slots",
+        "device_tile_slots"
+      ]
+    },
+    "ROOM_DEVICE_FAV": {
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_fav",
+      "args": [
+        "room_slots",
+        "room_slots",
+        "room_device_slots",
+        "room_device_slots"
+      ]
+    },
+    "ROOM_DEVICE_FAV_LBL": {
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_fav/plugin_dev_%d_fav_lbl",
+      "args": [
+        "room_slots",
+        "room_slots",
+        "room_device_slots",
+        "room_device_slots",
+        "room_device_slots"
+      ]
+    },
+    "OVERVIEW_DEVICE_TILE_POWER": {
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_power",
+      "args": [
+        "overview_device_tiles",
+        "overview_device_tiles"
+      ]
+    },
+    "OVERVIEW_DEVICE_TILE_POWER_LBL": {
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_power/tile_%d_power_lbl",
+      "args": [
+        "overview_device_tiles",
+        "overview_device_tiles",
+        "overview_device_tiles"
+      ]
+    },
+    "OVERVIEW_DEVICE_TILE_FAV": {
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_fav",
+      "args": [
+        "overview_device_tiles",
+        "overview_device_tiles"
+      ]
+    },
+    "OVERVIEW_DEVICE_TILE_FAV_LBL": {
+      "format": "/overview/overview_main/overview_grid/device_grid/tile_%d/tile_%d_fav/tile_%d_fav_lbl",
+      "args": [
+        "overview_device_tiles",
+        "overview_device_tiles",
+        "overview_device_tiles"
+      ]
+    },
+    "DEVICE_TILE_BADGE": {
+      "format": "/map/map_main/device_grid/devtile_%d/devtile_%d_lead/devtile_%d_badge",
+      "args": [
+        "device_tile_slots",
+        "device_tile_slots",
+        "device_tile_slots"
+      ]
+    },
+    "ROOM_DEVICE_BADGE": {
+      "format": "/map/map_main/plugin_section/plugin_%d/plugin_%d_grid/plugin_dev_%d/plugin_dev_%d_lead/plugin_dev_%d_badge",
+      "args": [
+        "room_slots",
+        "room_slots",
+        "room_device_slots",
+        "room_device_slots",
+        "room_device_slots"
       ]
     }
   },
@@ -1268,7 +1391,7 @@
     "OVERVIEW_TILE": {
       "format": "overview_tile_%d",
       "args": [
-        "overview_tiles"
+        "overview_metric_tiles"
       ]
     },
     "DEVICE_TILE": {
@@ -1284,7 +1407,7 @@
       ]
     },
     "ROOM_DEVICE_TAP": {
-      "format": "room_dev_tap_%d_%d",
+      "format": "plugin_dev_tap_%d_%d",
       "args": [
         "room_slots",
         "room_device_slots"
@@ -1302,6 +1425,50 @@
         "store_installed_prefixes",
         "store_rows"
       ]
+    },
+    "ROOM_DEVICE_POWER": {
+      "format": "plugin_dev_power_%d_%d",
+      "args": [
+        "room_slots",
+        "room_device_slots"
+      ]
+    },
+    "DEVICE_TILE_POWER": {
+      "format": "device_tile_power_%d",
+      "args": [
+        "device_tile_slots"
+      ]
+    },
+    "DEVICE_TILE_FAV": {
+      "format": "device_tile_fav_%d",
+      "args": [
+        "device_tile_slots"
+      ]
+    },
+    "ROOM_DEVICE_FAV": {
+      "format": "plugin_dev_fav_%d_%d",
+      "args": [
+        "room_slots",
+        "room_device_slots"
+      ]
+    },
+    "OVERVIEW_DEVICE_TAP": {
+      "format": "overview_device_tap_%d",
+      "args": [
+        "overview_device_tiles"
+      ]
+    },
+    "OVERVIEW_DEVICE_POWER": {
+      "format": "overview_device_power_%d",
+      "args": [
+        "overview_device_tiles"
+      ]
+    },
+    "OVERVIEW_DEVICE_FAV": {
+      "format": "overview_device_fav_%d",
+      "args": [
+        "overview_device_tiles"
+      ]
     }
   },
   "binding_keys": [
@@ -1312,6 +1479,13 @@
     "adapters.color_4",
     "adapters.color_5",
     "adapters.color_6",
+    "adapters.frame_0",
+    "adapters.frame_1",
+    "adapters.frame_2",
+    "adapters.frame_3",
+    "adapters.frame_4",
+    "adapters.frame_5",
+    "adapters.frame_6",
     "card.delete_bg",
     "card.meta",
     "card.name",

@@ -11,6 +11,7 @@
     "templates/rule_row.json",
     "templates/scene_add_tile.json",
     "templates/scene_row.json",
+    "screens/standby.json",
     "screens/overview.json",
     "screens/map.json",
     "screens/store.json",
@@ -18,7 +19,6 @@
     "screens/config.json",
     "screens/rules.json",
     "screens/scenes.json",
-    "screens/standby.json",
     "flows/main.json"
   ],
   "variants": [

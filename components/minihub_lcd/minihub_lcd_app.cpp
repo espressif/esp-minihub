@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "minihub_lcd.h"
 #include "minihub_lcd_param_style.h"
+#include "minihub_lcd_favorites.h"
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
 #include "ui_contract.gen.h"
@@ -205,6 +206,192 @@ struct LcdThemeStrings {
     char bad[8] = {};
 };
 
+struct LcdSbLabelGeom {
+    lv_coord_t x = 0;
+    lv_coord_t y = 0;
+    lv_coord_t w = 0;
+    lv_coord_t h = 0;
+    int font_px = 12;
+};
+
+struct LcdSbDotGeom {
+    lv_coord_t x = 0;
+    lv_coord_t y = 0;
+    lv_coord_t w = 0;
+    lv_coord_t h = 0;
+    lv_coord_t r = 0;
+};
+
+struct LcdBottomStatusBar {
+    lv_coord_t h = LCD_SHELL_BOTTOM_SB_H;
+    lv_coord_t left_pad = LCD_SHELL_BOTTOM_SB_LEFT_PAD;
+    lv_coord_t right_pad = LCD_SHELL_BOTTOM_SB_RIGHT_PAD;
+    lv_coord_t chip_y = LCD_SHELL_BOTTOM_SB_CHIP_Y;
+    lv_coord_t chip_h = LCD_SHELL_BOTTOM_SB_CHIP_H;
+    lv_coord_t chip_gap = LCD_SHELL_BOTTOM_SB_CHIP_GAP;
+    lv_coord_t clock_w = LCD_SHELL_BOTTOM_SB_CLOCK_W;
+    lv_coord_t weather_w = LCD_SHELL_BOTTOM_SB_WEATHER_W;
+    lv_coord_t wifi_w = LCD_SHELL_BOTTOM_SB_WIFI_W;
+    lv_coord_t eth_w = LCD_SHELL_BOTTOM_SB_ETH_W;
+    lv_coord_t devs_w = LCD_SHELL_BOTTOM_SB_DEVS_W;
+    lv_coord_t wifi_icon = LCD_SHELL_BOTTOM_SB_WIFI_ICON;
+    lv_coord_t eth_icon = LCD_SHELL_BOTTOM_SB_ETH_ICON;
+    lv_coord_t devs_font_px = LCD_SHELL_BOTTOM_SB_DEVS_FONT_PX;
+    LcdSbLabelGeom clock_time = {LCD_SHELL_BOTTOM_SB_CLOCK_TIME_X, LCD_SHELL_BOTTOM_SB_CLOCK_TIME_Y,
+                                 LCD_SHELL_BOTTOM_SB_CLOCK_TIME_W, 0,
+                                 LCD_SHELL_BOTTOM_SB_CLOCK_TIME_FONT_PX};
+    LcdSbLabelGeom clock_sub = {LCD_SHELL_BOTTOM_SB_CLOCK_SUB_X, LCD_SHELL_BOTTOM_SB_CLOCK_SUB_Y,
+                                LCD_SHELL_BOTTOM_SB_CLOCK_SUB_W, 0,
+                                LCD_SHELL_BOTTOM_SB_CLOCK_SUB_FONT_PX};
+    LcdSbDotGeom weather_sun = {LCD_SHELL_BOTTOM_SB_WX_SUN_X, LCD_SHELL_BOTTOM_SB_WX_SUN_Y,
+                                LCD_SHELL_BOTTOM_SB_WX_SUN_W, LCD_SHELL_BOTTOM_SB_WX_SUN_H,
+                                LCD_SHELL_BOTTOM_SB_WX_SUN_R};
+    LcdSbLabelGeom weather_temp = {LCD_SHELL_BOTTOM_SB_WX_TEMP_X, LCD_SHELL_BOTTOM_SB_WX_TEMP_Y,
+                                   LCD_SHELL_BOTTOM_SB_WX_TEMP_W, LCD_SHELL_BOTTOM_SB_WX_TEMP_H,
+                                   LCD_SHELL_BOTTOM_SB_WX_TEMP_FONT_PX};
+    LcdSbLabelGeom weather_sub = {LCD_SHELL_BOTTOM_SB_WX_SUB_X, LCD_SHELL_BOTTOM_SB_WX_SUB_Y,
+                                  LCD_SHELL_BOTTOM_SB_WX_SUB_W, LCD_SHELL_BOTTOM_SB_WX_SUB_H,
+                                  LCD_SHELL_BOTTOM_SB_WX_SUB_FONT_PX};
+};
+
+struct LcdChannelNavSlot {
+    char screen[24] = {};
+    char label_key[32] = {};
+};
+
+struct LcdChannelBar {
+    lv_coord_t h = LCD_SHELL_CHANNEL_H;
+    lv_coord_t left_pad = LCD_SHELL_CHANNEL_LEFT_PAD;
+    lv_coord_t right_pad = LCD_SHELL_CHANNEL_RIGHT_PAD;
+    lv_coord_t nav_button_w = LCD_SHELL_CHANNEL_NAV_BUTTON_W;
+    int nav_font_px = LCD_SHELL_CHANNEL_NAV_FONT_PX;
+    int dev_font_px = LCD_SHELL_CHANNEL_DEV_FONT_PX;
+    lv_coord_t chip_y = LCD_SHELL_CHANNEL_CHIP_Y;
+    lv_coord_t chip_inset_v = LCD_SHELL_CHANNEL_CHIP_INSET_V;
+    lv_coord_t chip_gap = LCD_SHELL_CHANNEL_CHIP_GAP;
+    lv_coord_t wifi_chip_w = LCD_SHELL_CHANNEL_WIFI_CHIP_W;
+    lv_coord_t eth_chip_w = LCD_SHELL_CHANNEL_ETH_CHIP_W;
+    lv_coord_t dev_chip_w = LCD_SHELL_CHANNEL_DEV_CHIP_W;
+    lv_coord_t wifi_icon_slot = LCD_SHELL_CHANNEL_WIFI_ICON_SLOT;
+    int nav_count = 0;
+    LcdChannelNavSlot nav[LCD_CHANNEL_NAV_MAX] = {};
+};
+
+struct LcdStatusStripChrome {
+    lv_coord_t pill_h = LCD_SHELL_STRIP_PILL_H;
+    lv_coord_t left_gap = LCD_SHELL_STRIP_LEFT_GAP;
+    lv_coord_t right_gap = LCD_SHELL_STRIP_RIGHT_GAP;
+    lv_coord_t pad_h = LCD_SHELL_STRIP_PAD_H;
+    lv_coord_t pad_v = LCD_SHELL_STRIP_PAD_V;
+    lv_coord_t col_gap = LCD_SHELL_STRIP_COL_GAP;
+    int font_primary_px = LCD_SHELL_STRIP_FONT_PRIMARY_PX;
+    int font_sub_px = LCD_SHELL_STRIP_FONT_SUB_PX;
+    int font_devs_px = LCD_SHELL_STRIP_FONT_DEVS_PX;
+    lv_coord_t weather_dot = LCD_SHELL_STRIP_WEATHER_DOT;
+    lv_coord_t wifi_w = LCD_SHELL_STRIP_WIFI_W;
+    lv_coord_t wifi_h = LCD_SHELL_STRIP_WIFI_H;
+    lv_coord_t eth_size = LCD_SHELL_STRIP_ETH_SIZE;
+};
+
+struct LcdOverviewMetricsChrome {
+    int name_font_px = LCD_SHELL_OM_NAME_FONT_PX;
+    int sub_font_px = LCD_SHELL_OM_SUB_FONT_PX;
+    lv_coord_t label_max_w = LCD_SHELL_OM_LABEL_MAX_W;
+    lv_coord_t min_row_h = LCD_SHELL_OM_MIN_ROW_H;
+    int slot_scene = LCD_SHELL_OM_SLOT_SCENE;
+    int slot_rule = LCD_SHELL_OM_SLOT_RULE;
+};
+
+struct LcdWebQrChrome {
+    lv_coord_t size = LCD_SHELL_WEB_QR_SIZE;
+    lv_coord_t hint_pad = LCD_SHELL_WEB_QR_HINT_PAD;
+    lv_coord_t border = LCD_SHELL_WEB_QR_BORDER;
+    lv_coord_t radius = LCD_SHELL_WEB_QR_RADIUS;
+    lv_coord_t min_slot_w = LCD_SHELL_WEB_QR_MIN_SLOT_W;
+    lv_coord_t min_slot_h = LCD_SHELL_WEB_QR_MIN_SLOT_H;
+};
+
+struct LcdMapCanvasChrome {
+    int w = LCD_SHELL_MAP_CANVAS_W;
+    int h = LCD_SHELL_MAP_CANVAS_H;
+};
+
+struct LcdFloatingKeyboardChrome {
+    lv_coord_t margin_h = LCD_SHELL_FKB_MARGIN_H;
+    lv_coord_t height = LCD_SHELL_FKB_HEIGHT;
+    lv_coord_t bottom_inset = LCD_SHELL_FKB_BOTTOM_INSET;
+    lv_coord_t top_bar_h = LCD_SHELL_FKB_TOP_BAR_H;
+    lv_coord_t inner_pad = LCD_SHELL_FKB_INNER_PAD;
+    lv_coord_t key_gap = LCD_SHELL_FKB_KEY_GAP;
+    lv_coord_t drag_keep_px = LCD_SHELL_FKB_DRAG_KEEP_PX;
+    lv_coord_t panel_radius = LCD_SHELL_FKB_PANEL_RADIUS;
+    lv_coord_t handle_h = LCD_SHELL_FKB_HANDLE_H;
+    lv_coord_t btn_h = LCD_SHELL_FKB_BTN_H;
+    lv_coord_t del_w = LCD_SHELL_FKB_DEL_W;
+    lv_coord_t close_w = LCD_SHELL_FKB_CLOSE_W;
+};
+
+struct LcdBadgePart {
+    lv_coord_t w = 0;
+    lv_coord_t h = 0;
+    lv_coord_t x = 0;
+    lv_coord_t y = 0;
+    lv_coord_t r = 0; /* -1 → LV_RADIUS_CIRCLE */
+    bool front = false;
+};
+
+constexpr int kLcdBadgePartMax = 12;
+
+struct LcdBadgeIconSpec {
+    lv_coord_t face_size = 0;
+    lv_coord_t face_border = 0;
+    int part_count = 0;
+    LcdBadgePart parts[kLcdBadgePartMax] = {};
+};
+
+struct LcdOverviewBadgesChrome {
+    lv_coord_t size = LCD_SHELL_BADGE_SIZE;
+    lv_coord_t radius = LCD_SHELL_BADGE_RADIUS;
+    lv_coord_t face_size = LCD_SHELL_BADGE_FACE_SIZE;
+    lv_coord_t face_border = LCD_SHELL_BADGE_FACE_BORDER;
+    char glyph_home[16] = LCD_SHELL_BADGE_GLYPH_HOME;
+    char glyph_away[16] = LCD_SHELL_BADGE_GLYPH_AWAY;
+    char glyph_movie[16] = LCD_SHELL_BADGE_GLYPH_MOVIE;
+    char glyph_sleep[16] = LCD_SHELL_BADGE_GLYPH_SLEEP;
+    LcdBadgeIconSpec icon_time;
+    LcdBadgeIconSpec icon_weather;
+    LcdBadgeIconSpec icon_scene;
+    LcdBadgeIconSpec icon_rule;
+};
+
+struct LcdEthDrawChrome {
+    lv_coord_t size = LCD_SHELL_ETH_DRAW_SIZE;
+    lv_coord_t radius = LCD_SHELL_ETH_DRAW_RADIUS;
+    lv_coord_t border = LCD_SHELL_ETH_DRAW_BORDER;
+    LcdSbDotGeom body = {LCD_SHELL_ETH_DRAW_BODY_X, LCD_SHELL_ETH_DRAW_BODY_Y,
+                         LCD_SHELL_ETH_DRAW_BODY_W, LCD_SHELL_ETH_DRAW_BODY_H,
+                         LCD_SHELL_ETH_DRAW_BODY_R};
+    LcdSbDotGeom step = {LCD_SHELL_ETH_DRAW_STEP_X, LCD_SHELL_ETH_DRAW_STEP_Y,
+                         LCD_SHELL_ETH_DRAW_STEP_W, LCD_SHELL_ETH_DRAW_STEP_H,
+                         LCD_SHELL_ETH_DRAW_STEP_R};
+    lv_coord_t pin_w = LCD_SHELL_ETH_DRAW_PIN_W;
+    lv_coord_t pin_h = LCD_SHELL_ETH_DRAW_PIN_H;
+    lv_coord_t pin_y = LCD_SHELL_ETH_DRAW_PIN_Y;
+    int pin_count = LCD_SHELL_ETH_DRAW_PIN_COUNT;
+    lv_coord_t pin_pitch = LCD_SHELL_ETH_DRAW_PIN_PITCH;
+};
+
+struct LcdPagerStationSlot {
+    char screen[24] = {};
+    char next[24] = {};
+    char prev[24] = {};
+};
+
+struct LcdPagerChrome {
+    int count = 0;
+    LcdPagerStationSlot stations[LCD_PAGER_STATION_MAX] = {};
+};
+
 struct LcdShellState {
     LcdShellLayout layout = static_cast<LcdShellLayout>(LCD_SHELL_LAYOUT_MODE);
     lv_coord_t sidebar_x = LCD_SHELL_SIDEBAR_X;
@@ -221,8 +408,27 @@ struct LcdShellState {
     lv_coord_t device_tile_h = LCD_SHELL_DEVICE_TILE_H;
     lv_coord_t device_gap = LCD_SHELL_DEVICE_GAP;
     lv_coord_t device_row_gap = LCD_SHELL_DEVICE_ROW_GAP;
+    LcdBottomStatusBar bottom_status_bar;
+    LcdChannelBar channel_bar;
+    LcdStatusStripChrome status_strip;
+    LcdOverviewMetricsChrome overview_metrics;
+    LcdWebQrChrome web_qr;
+    LcdMapCanvasChrome map_canvas;
+    LcdFloatingKeyboardChrome floating_keyboard;
+    LcdOverviewBadgesChrome overview_badges;
+    LcdEthDrawChrome eth_draw;
+    lv_coord_t wifi_icon_src_w = LCD_SHELL_WIFI_ICON_SRC_W;
+    lv_coord_t wifi_icon_src_h = LCD_SHELL_WIFI_ICON_SRC_H;
+    LcdPagerChrome pager;
+    int store_sections = LCD_SHELL_STORE_SECTIONS;
     bool standby_enabled = LCD_STANDBY_ENABLED != 0;
     uint32_t standby_idle_ms = LCD_STANDBY_IDLE_MS;
+    /* From manifest standby.panel (and screens/standby.json placement) — full
+     * panel by default so the clock covers the sidebar too. */
+    lv_coord_t standby_x = LCD_STANDBY_X;
+    lv_coord_t standby_y = LCD_STANDBY_Y;
+    lv_coord_t standby_w = LCD_STANDBY_W;
+    lv_coord_t standby_h = LCD_STANDBY_H;
     uint32_t standby_bg = LCD_STANDBY_BG;
     uint32_t standby_accent = LCD_STANDBY_ACCENT;
     uint32_t standby_text = LCD_STANDBY_TEXT;
@@ -233,6 +439,119 @@ struct LcdShellState {
 };
 
 LcdShellState s_shell {};
+
+/* Factory DEFAULT style's channel_bar.nav from lcd_shell_layout.gen.h — not a
+ * style-named table in C++. Pack overlay replaces this at runtime. Omit a
+ * screen from nav[] to hide that channel button; "Devices" is just i18n
+ * (label_key nav_map) while the Brookesia screen id stays whatever the pack
+ * declares (today usually "map"). */
+static void shell_channel_nav_from_gen()
+{
+#if LCD_SHELL_CHANNEL_NAV_N > 0
+    const int n = LCD_SHELL_CHANNEL_NAV_N > LCD_CHANNEL_NAV_MAX
+                      ? LCD_CHANNEL_NAV_MAX
+                      : LCD_SHELL_CHANNEL_NAV_N;
+    s_shell.channel_bar.nav_count = n;
+    for (int i = 0; i < n; i++) {
+        strncpy(s_shell.channel_bar.nav[i].screen, LCD_SHELL_CHANNEL_NAV_SCREENS[i],
+                sizeof(s_shell.channel_bar.nav[i].screen) - 1);
+        s_shell.channel_bar.nav[i].screen[sizeof(s_shell.channel_bar.nav[i].screen) - 1] = '\0';
+        strncpy(s_shell.channel_bar.nav[i].label_key, LCD_SHELL_CHANNEL_NAV_LABELS[i],
+                sizeof(s_shell.channel_bar.nav[i].label_key) - 1);
+        s_shell.channel_bar.nav[i].label_key[sizeof(s_shell.channel_bar.nav[i].label_key) - 1] =
+            '\0';
+    }
+#else
+    s_shell.channel_bar.nav_count = 0;
+#endif
+}
+
+static void shell_pager_from_gen()
+{
+#if LCD_SHELL_PAGER_N > 0
+    const int n = LCD_SHELL_PAGER_N > LCD_PAGER_STATION_MAX
+                      ? LCD_PAGER_STATION_MAX
+                      : LCD_SHELL_PAGER_N;
+    s_shell.pager.count = n;
+    for (int i = 0; i < n; i++) {
+        strncpy(s_shell.pager.stations[i].screen, LCD_SHELL_PAGER_SCREENS[i],
+                sizeof(s_shell.pager.stations[i].screen) - 1);
+        s_shell.pager.stations[i].screen[sizeof(s_shell.pager.stations[i].screen) - 1] = '\0';
+        strncpy(s_shell.pager.stations[i].next, LCD_SHELL_PAGER_NEXT[i],
+                sizeof(s_shell.pager.stations[i].next) - 1);
+        s_shell.pager.stations[i].next[sizeof(s_shell.pager.stations[i].next) - 1] = '\0';
+        strncpy(s_shell.pager.stations[i].prev, LCD_SHELL_PAGER_PREV[i],
+                sizeof(s_shell.pager.stations[i].prev) - 1);
+        s_shell.pager.stations[i].prev[sizeof(s_shell.pager.stations[i].prev) - 1] = '\0';
+    }
+#else
+    s_shell.pager.count = 0;
+#endif
+}
+
+
+static void badge_icon_set_parts(LcdBadgeIconSpec *spec, const LcdBadgePart *parts, int n,
+                                 lv_coord_t face_size = 0, lv_coord_t face_border = 0)
+{
+    if (spec == nullptr) {
+        return;
+    }
+    spec->face_size = face_size;
+    spec->face_border = face_border;
+    spec->part_count = 0;
+    if (parts == nullptr || n <= 0) {
+        return;
+    }
+    const int count = n > kLcdBadgePartMax ? kLcdBadgePartMax : n;
+    for (int i = 0; i < count; i++) {
+        spec->parts[i] = parts[i];
+    }
+    spec->part_count = count;
+}
+
+/* Compile-time fallback matching shipped overview_badges.icons; pack overlay replaces. */
+static void shell_badge_icons_from_defaults()
+{
+    static const LcdBadgePart kTime[] = {
+        {2, 6, 15, 10, 1, false},
+        {2, 7, 15, 8, 1, false},
+        {5, 2, 15, 15, 1, false},
+    };
+    static const LcdBadgePart kWeather[] = {
+        {5, 12, 14, 6, 2, false},
+        {2, 8, 16, 8, 1, false},
+        {10, 10, 11, 17, -1, false},
+    };
+    static const LcdBadgePart kScene[] = {
+        {12, 9, 8, 12, 2, false},
+        {12, 9, 11, 9, 2, true},
+        {3, 6, 21, 11, 1, false},
+        {3, 5, 23, 12, 1, false},
+        {3, 3, 26, 13, 1, false},
+    };
+    static const LcdBadgePart kRule[] = {
+        {2, 16, 10, 8, 1, false},
+        {11, 2, 10, 10, 1, false},
+        {11, 2, 10, 20, 1, false},
+        {3, 3, 20, 9, -1, false},
+        {3, 3, 20, 19, -1, false},
+    };
+    badge_icon_set_parts(&s_shell.overview_badges.icon_time, kTime, 3,
+                         LCD_SHELL_BADGE_FACE_SIZE, LCD_SHELL_BADGE_FACE_BORDER);
+    badge_icon_set_parts(&s_shell.overview_badges.icon_weather, kWeather, 3);
+    badge_icon_set_parts(&s_shell.overview_badges.icon_scene, kScene, 5);
+    badge_icon_set_parts(&s_shell.overview_badges.icon_rule, kRule, 5);
+}
+
+struct ShellChannelNavInit {
+    ShellChannelNavInit()
+    {
+        shell_channel_nav_from_gen();
+        shell_pager_from_gen();
+        shell_badge_icons_from_defaults();
+    }
+};
+static ShellChannelNavInit s_shell_channel_nav_init;
 
 void theme_strings_refresh()
 {
@@ -271,49 +590,13 @@ static inline bool shell_is_sidebar_shell()
     return !shell_is_grid() && !shell_is_bottom();
 }
 
-/* Firmware-painted chrome heights (not in JSON view trees). */
-constexpr lv_coord_t kChannelBarH = 52;
-constexpr lv_coord_t kBottomStatusBarH = 44;
-/* Pill height inside the sidebar status strip; strip band itself is
- * s_shell.status_strip_h from the pack (pill + gap). */
-constexpr lv_coord_t kStatusPillH = 30;
-
-/* Wi-Fi PNG in icons/wifi_icons.inc; LVGL scale units: 256 = 1:1. */
-constexpr lv_coord_t kWifiIconSrcW = 48;
-constexpr lv_coord_t kWifiIconSrcH = 40;
+/* Wi-Fi PNG in icons/wifi_icons.inc (firmware asset); slot scale from
+ * shell.wifi_icon_src. LVGL scale units: 256 = 1:1. */
 constexpr uint16_t kLvglImgScale1x = 256;
-static constexpr uint16_t wifi_icon_scale_for(lv_coord_t slot_w)
+static uint16_t wifi_icon_scale_for(lv_coord_t slot_w)
 {
-    return static_cast<uint16_t>((slot_w * kLvglImgScale1x + kWifiIconSrcW / 2) /
-                                 kWifiIconSrcW);
-}
-
-/* Bottom status-bar chips (layer_top overlay). */
-constexpr lv_coord_t kSbLeftPad = 8;
-constexpr lv_coord_t kSbChipGap = 12;
-constexpr lv_coord_t kSbClockW = 116;
-constexpr lv_coord_t kSbWeatherW = 150;
-constexpr lv_coord_t kSbWifiW = 56;
-constexpr lv_coord_t kSbEthW = 56;
-constexpr lv_coord_t kSbDevsW = 120;
-constexpr lv_coord_t kSbRightPad = 8;
-constexpr lv_coord_t kSbChipY = 4;
-constexpr lv_coord_t kSbChipH = 36;
-constexpr lv_coord_t kSbWifiIcon = 20;
-constexpr lv_coord_t kSbEthIcon = 18;
-constexpr lv_coord_t kSbDevsFontPx = 12;
-constexpr uint16_t kSbWifiIconScale = wifi_icon_scale_for(kSbWifiIcon);
-constexpr lv_coord_t kSbWeatherX = kSbLeftPad + kSbClockW + kSbLeftPad;
-
-/* Wi-Fi chip x when eth is shown / hidden (right-packed against device chip). */
-static lv_coord_t bottom_sb_wifi_x(bool eth_present)
-{
-    lv_coord_t x = panel_width() - kSbRightPad - kSbDevsW;
-    if (eth_present) {
-        x -= kSbChipGap + kSbEthW;
-    }
-    x -= kSbChipGap + kSbWifiW;
-    return x;
+    const lv_coord_t src_w = s_shell.wifi_icon_src_w > 0 ? s_shell.wifi_icon_src_w : 48;
+    return static_cast<uint16_t>((slot_w * kLvglImgScale1x + src_w / 2) / src_w);
 }
 
 static lv_coord_t panel_width()
@@ -329,12 +612,24 @@ static lv_coord_t panel_width()
     return from_shell > 0 ? from_shell : 800;
 }
 
+/* Wi-Fi chip x when eth is shown / hidden (right-packed against device chip). */
+static lv_coord_t bottom_sb_wifi_x(bool eth_present)
+{
+    const auto &sb = s_shell.bottom_status_bar;
+    lv_coord_t x = panel_width() - sb.right_pad - sb.devs_w;
+    if (eth_present) {
+        x -= sb.chip_gap + sb.eth_w;
+    }
+    x -= sb.chip_gap + sb.wifi_w;
+    return x;
+}
+
 /* Content height of the pinned main column after chrome insets. */
 static lv_coord_t shell_main_content_h()
 {
     lv_coord_t h = s_shell.main_h;
-    if (shell_is_grid()) {
-        h -= kChannelBarH;
+    if (shell_is_grid() && s_shell.channel_bar.h > 0) {
+        h -= s_shell.channel_bar.h;
     } else if (s_shell.status_strip_h > 0) {
         h -= s_shell.status_strip_h;
     }
@@ -365,8 +660,6 @@ constexpr size_t kOverviewCardPaintBatch = 8;
 /* Bumped on every refresh_overview so a stale progressive paint from a prior
  * filter (miot → mqtt) cannot keep writing the old list into the card slots. */
 static uint32_t s_overview_paint_gen = 0;
-constexpr int kMapCanvasW = 664;
-constexpr int kMapCanvasH = 316;
 constexpr const char *MAP_IMAGE_VIEW = LCD_VIEW_MAP_IMAGE;
 constexpr const char *MAP_STATUS_VIEW = LCD_VIEW_MAP_STATUS;
 /* Kconfig bool with default n is undefined when off — use a 0/1 constant. */
@@ -429,7 +722,8 @@ struct StoreRowInfo {
     bool enabled;
     bool firmware_supported;
 };
-constexpr int kStoreSections = 4; /* avail, pack, mod, upd */
+/* Store section count comes from shell.store_sections; array is sized to max. */
+constexpr int kStoreSectionsMax = LCD_SHELL_STORE_SECTIONS_MAX;
 enum class StoreTab { Installed, Available, Updates };
 /* Shared by all three STORE_ROW / STORE_AVAIL_ROW contract patterns. */
 constexpr const char *kStoreRowInfix = "_row_";
@@ -442,7 +736,7 @@ struct StoreOpRequest {
     char id[64];
 };
 
-StoreRowInfo s_store_rows[kStoreSections][kStoreRowSlots] = {};
+StoreRowInfo s_store_rows[kStoreSectionsMax][kStoreRowSlots] = {};
 /* Captured when the sheet button is pressed, NOT re-read from the row index at
  * confirm time: a refresh in between can put a different module at that index,
  * and uninstalling the wrong one is not recoverable. */
@@ -453,18 +747,21 @@ StoreRowInfo s_store_selected{};
 /* Plugins defaults to Available; do not force a tab in refresh_store. */
 StoreTab s_store_tab = StoreTab::Available;
 std::string s_store_query;
-int s_store_row_count[kStoreSections] = {};
+int s_store_row_count[kStoreSectionsMax] = {};
 int s_pending_delete_slot = -1;
 
 /* Zone ids in dropdown order; the picker maps selectedIndex back through this. */
 std::vector<std::string> s_tz_zones;
 
 /* Device station subviews: the segment row switches between the 4x2 grid, a
- * room grouping and the onboarding panel. Room slots hold point-list indices,
- * never point objects, because every refresh replaces the list. */
+ * plugin (adapter) grouping and the onboarding panel. Each group card owns
+ * plugin_dev_0..N-1 locally (N = LCD_COUNT_ROOM_DEVICE_SLOTS). Slot arrays hold
+ * point-list indices, never point objects, because every refresh replaces the list. */
 enum class DeviceView { Default, Rooms, Pair };
 static DeviceView s_device_view = DeviceView::Default;
-static int s_room_point[LCD_COUNT_ROOM_DEVICE_SLOTS] = {};
+static constexpr int kRoomDevicesPerGroup = LCD_COUNT_ROOM_DEVICE_SLOTS;
+static constexpr int kRoomPointSlots = LCD_COUNT_ROOM_SLOTS * kRoomDevicesPerGroup;
+static int s_room_point[kRoomPointSlots] = {};
 static bool s_pair_status_busy = false;
 static bool s_pair_logged_in = false;
 static int s_total_offline = 0;
@@ -506,7 +803,35 @@ void web_qr_init();
 
 std::atomic<bool> s_map_fetching{false};
 
-constexpr uint32_t kBootBgColor = LCD_THEME_BG;
+/* Factory DEFAULT theme until lcd_ui_load_active_and_shell() overlays the
+ * active pack. Prefer the runtime pack colour so a light DEFAULT image that
+ * boots a dark OTA skin (or a stale gen.h) does not flash near-white.
+ *
+ * Light packs (Aurora theme.bg ≈ #eef2f7) would otherwise paint a multi-second
+ * near-white splash while JSON parse/mount runs — use standby/sidebar instead. */
+static uint32_t boot_bg_luma(uint32_t c)
+{
+    const uint32_t r = (c >> 16) & 0xffu;
+    const uint32_t g = (c >> 8) & 0xffu;
+    const uint32_t b = c & 0xffu;
+    return r * 299u + g * 587u + b * 114u;
+}
+
+static uint32_t boot_bg_color()
+{
+    const uint32_t bg =
+        s_shell.theme.bg != 0u ? s_shell.theme.bg : static_cast<uint32_t>(LCD_THEME_BG);
+    /* ~#c8c8c8 and lighter → glare during the long UI mount window. */
+    if (boot_bg_luma(bg) >= 200u * 1000u) {
+        if (s_shell.standby_bg != 0u) {
+            return s_shell.standby_bg;
+        }
+        if (s_shell.theme.sidebar != 0u) {
+            return s_shell.theme.sidebar;
+        }
+    }
+    return bg;
+}
 uint32_t s_display_output_id = 0;
 bool s_backlight_supported = false;
 bool s_backlight_on = false;
@@ -550,6 +875,9 @@ lv_obj_t *s_overview_sync_label = nullptr;
 gui::TransientMountId s_standby_mount{};
 lv_obj_t *s_standby_native = nullptr;
 bool s_standby_active = false;
+/* Sticky: push_transient failed (usually Screen not found). Do not retry every
+ * standby_poll second — that spams the log and re-forces overview each time. */
+bool s_standby_unavailable = false;
 uint32_t s_standby_data_tick = 0;
 /* Sidebar status strip on layer_top; body lives with status_strip_*. */
 static lv_obj_t *s_strip_root = nullptr;
@@ -571,7 +899,6 @@ bool is_lcd_screen(const char *name)
 
 void paint_boot_splash();
 void sync_display_framebuffers();
-void fill_boot_framebuffers_solid();
 
 void set_display_backlight(bool on)
 {
@@ -604,47 +931,6 @@ void sync_display_framebuffers()
     });
 }
 
-void fill_boot_framebuffers_solid()
-{
-    if (!esp_lv_adapter_is_initialized()) {
-        return;
-    }
-    lv_display_t *disp = lv_display_get_default();
-    if (disp == nullptr) {
-        return;
-    }
-    const int32_t w = lv_display_get_horizontal_resolution(disp);
-    const int32_t h = lv_display_get_vertical_resolution(disp);
-    if (w <= 0 || h <= 0) {
-        return;
-    }
-    const size_t px_count = static_cast<size_t>(w) * static_cast<size_t>(h);
-    const size_t bytes = px_count * sizeof(uint16_t);
-    uint16_t *solid = static_cast<uint16_t *>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (solid == nullptr) {
-        solid = static_cast<uint16_t *>(heap_caps_malloc(bytes, MALLOC_CAP_8BIT));
-    }
-    if (solid == nullptr) {
-        ESP_LOGW(TAG, "boot fb fill: no memory");
-        return;
-    }
-    const uint16_t color = lv_color_to_u16(lv_color_hex(kBootBgColor));
-    for (size_t i = 0; i < px_count; ++i) {
-        solid[i] = color;
-    }
-    if (esp_lv_adapter_set_dummy_draw(disp, true) != ESP_OK) {
-        heap_caps_free(solid);
-        return;
-    }
-    const esp_err_t blit0 = esp_lv_adapter_dummy_draw_blit(disp, 0, 0, w, h, solid, true);
-    const esp_err_t blit1 = esp_lv_adapter_dummy_draw_blit(disp, 0, 0, w, h, solid, true);
-    (void)esp_lv_adapter_set_dummy_draw(disp, false);
-    heap_caps_free(solid);
-    if (blit0 != ESP_OK || blit1 != ESP_OK) {
-        ESP_LOGW(TAG, "boot fb fill blit: %s / %s", esp_err_to_name(blit0), esp_err_to_name(blit1));
-    }
-}
-
 void paint_boot_splash()
 {
     if (!esp_lv_adapter_is_initialized()) {
@@ -662,7 +948,7 @@ void paint_boot_splash()
         }
         lv_obj_remove_style_all(scr);
         lv_obj_set_size(scr, lv_display_get_horizontal_resolution(disp), lv_display_get_vertical_resolution(disp));
-        lv_obj_set_style_bg_color(scr, lv_color_hex(kBootBgColor), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(scr, lv_color_hex(boot_bg_color()), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_border_width(scr, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(scr, 0, LV_PART_MAIN);
@@ -1173,7 +1459,7 @@ static void floating_keyboard_drag_cb(lv_event_t *e)
     const lv_coord_t w = lv_obj_get_width(s_fkb_panel);
     const lv_coord_t h = lv_obj_get_height(s_fkb_panel);
     /* Keep a strip on screen so the keyboard can slide mostly off the display. */
-    constexpr lv_coord_t kKeep = 48;
+    const lv_coord_t kKeep = s_shell.floating_keyboard.drag_keep_px;
     lv_coord_t x = (lv_coord_t)(lv_obj_get_x(s_fkb_panel) + vect.x);
     lv_coord_t y = (lv_coord_t)(lv_obj_get_y(s_fkb_panel) + vect.y);
     if (x < -(w - kKeep)) {
@@ -1532,9 +1818,7 @@ static lv_obj_t *s_web_qr = nullptr;
 static lv_obj_t *s_web_qr_hint_box = nullptr;
 static lv_obj_t *s_web_qr_hint = nullptr;
 static char s_web_qr_url[64] = {};
-/* Nested in sidebar web_qr_slot (100×84) between System and User — not layer_top. */
-constexpr lv_coord_t kWebQrSize = 80;
-constexpr lv_coord_t kWebQrHintPad = 6;
+/* Nested in sidebar web_qr_slot between System and User — not layer_top. */
 
 /* Locate the Web QR slot on the active screen.
  *
@@ -1566,7 +1850,8 @@ static lv_obj_t *find_visible_web_qr_slot()
                 lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) {
                 return;
             }
-            if (lv_obj_get_width(obj) >= 80 && lv_obj_get_height(obj) >= 70) {
+            if (lv_obj_get_width(obj) >= s_shell.web_qr.min_slot_w &&
+                lv_obj_get_height(obj) >= s_shell.web_qr.min_slot_h) {
                 found = obj;
             }
         });
@@ -1606,7 +1891,8 @@ static lv_obj_t *find_visible_web_qr_slot()
         if (slot == nullptr || lv_obj_has_flag(slot, LV_OBJ_FLAG_HIDDEN)) {
             continue;
         }
-        if (lv_obj_get_width(slot) < 80 || lv_obj_get_height(slot) < 70) {
+        if (lv_obj_get_width(slot) < s_shell.web_qr.min_slot_w ||
+            lv_obj_get_height(slot) < s_shell.web_qr.min_slot_h) {
             continue;
         }
         return slot;
@@ -1630,13 +1916,13 @@ static void web_qr_drop_stale()
 
 static void web_qr_apply_frame(lv_obj_t *obj)
 {
-    lv_obj_set_size(obj, kWebQrSize, kWebQrSize);
+    lv_obj_set_size(obj, s_shell.web_qr.size, s_shell.web_qr.size);
     lv_obj_set_style_bg_color(obj, lv_color_hex(s_shell.theme.card), 0);
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(obj, 2, 0);
+    lv_obj_set_style_border_width(obj, s_shell.web_qr.border, 0);
     lv_obj_set_style_border_color(obj, lv_color_hex(s_shell.theme.line), 0);
-    lv_obj_set_style_pad_all(obj, kWebQrHintPad, 0);
-    lv_obj_set_style_radius(obj, 4, 0);
+    lv_obj_set_style_pad_all(obj, s_shell.web_qr.hint_pad, 0);
+    lv_obj_set_style_radius(obj, s_shell.web_qr.radius, 0);
     lv_obj_align(obj, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(obj, LV_OBJ_FLAG_CLICKABLE);
@@ -1644,13 +1930,13 @@ static void web_qr_apply_frame(lv_obj_t *obj)
 
 static void web_qr_style(lv_obj_t *qr)
 {
-    lv_qrcode_set_size(qr, kWebQrSize);
+    lv_qrcode_set_size(qr, s_shell.web_qr.size);
     lv_qrcode_set_dark_color(qr, lv_color_hex(s_shell.theme.text));
     lv_qrcode_set_light_color(qr, lv_color_hex(s_shell.theme.card));
-    lv_obj_set_style_border_width(qr, 2, 0);
+    lv_obj_set_style_border_width(qr, s_shell.web_qr.border, 0);
     lv_obj_set_style_border_color(qr, lv_color_hex(s_shell.theme.line), 0);
-    lv_obj_set_style_pad_all(qr, 2, 0);
-    lv_obj_set_style_radius(qr, 4, 0);
+    lv_obj_set_style_pad_all(qr, s_shell.web_qr.border, 0);
+    lv_obj_set_style_radius(qr, s_shell.web_qr.radius, 0);
     lv_obj_align(qr, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(qr, LV_OBJ_FLAG_CLICKABLE);
 }
@@ -1658,7 +1944,7 @@ static void web_qr_style(lv_obj_t *qr)
 static void web_qr_hint_style(lv_obj_t *hint, lv_obj_t *font_src)
 {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(hint, kWebQrSize - (2 * kWebQrHintPad) - 4);
+    lv_obj_set_width(hint, s_shell.web_qr.size - (2 * s_shell.web_qr.hint_pad) - 4);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(s_shell.theme.text), 0);
     /* Same as floating keyboard: built-in Han Sans subset garbs 乱码 for new
@@ -1780,29 +2066,30 @@ static void floating_keyboard_init()
     const lv_font_t *cjk = resolve_ui_cjk_font(lv_display_get_screen_active(disp));
     const lv_coord_t sw = (lv_coord_t)lv_display_get_horizontal_resolution(disp);
     const lv_coord_t sh = (lv_coord_t)lv_display_get_vertical_resolution(disp);
-    const lv_coord_t w = sw - 120;
-    /* Five letter/number rows + a 24px drag bar. Prior 248px was sized for
-     * four rows and clipped the bottom once zxcv was restored. */
-    const lv_coord_t h = 300;
-    constexpr lv_coord_t kTopBarH = 30;
+    const auto &fk = s_shell.floating_keyboard;
+    const lv_coord_t w = sw - fk.margin_h;
+    /* Five letter/number rows + drag bar; height from shell.floating_keyboard. */
+    const lv_coord_t h = fk.height;
+    const lv_coord_t kTopBarH = fk.top_bar_h;
+    const lv_coord_t pad = fk.inner_pad;
 
     s_fkb_panel = lv_obj_create(top);
     lv_obj_remove_flag(s_fkb_panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(s_fkb_panel, w, h);
-    lv_obj_set_pos(s_fkb_panel, (sw - w) / 2, sh - h - 4);
+    lv_obj_set_pos(s_fkb_panel, (sw - w) / 2, sh - h - fk.bottom_inset);
     lv_obj_add_flag(s_fkb_panel, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_bg_opa(s_fkb_panel, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s_fkb_panel, lv_color_hex(s_shell.theme.card), 0);
     lv_obj_set_style_border_width(s_fkb_panel, 1, 0);
     lv_obj_set_style_border_color(s_fkb_panel, lv_color_hex(s_shell.theme.line), 0);
-    lv_obj_set_style_radius(s_fkb_panel, 8, 0);
+    lv_obj_set_style_radius(s_fkb_panel, fk.panel_radius, 0);
     lv_obj_set_style_pad_all(s_fkb_panel, 0, 0);
 
     lv_obj_t *handle = lv_obj_create(s_fkb_panel);
     lv_obj_remove_flag(handle, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(handle, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(handle, w - 190, 24);
-    lv_obj_set_pos(handle, 4, 2);
+    lv_obj_set_size(handle, w - fk.del_w - fk.close_w - pad * 4, fk.handle_h);
+    lv_obj_set_pos(handle, pad, 2);
     lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(handle, lv_color_hex(s_shell.theme.card2), 0);
     lv_obj_set_style_border_width(handle, 0, 0);
@@ -1815,8 +2102,8 @@ static void floating_keyboard_init()
     lv_obj_center(hint);
 
     lv_obj_t *del_btn = lv_button_create(s_fkb_panel);
-    lv_obj_set_size(del_btn, 86, 24);
-    lv_obj_set_pos(del_btn, w - 184, 2);
+    lv_obj_set_size(del_btn, fk.del_w, fk.btn_h);
+    lv_obj_set_pos(del_btn, w - fk.del_w - fk.close_w - pad * 2, 2);
     lv_obj_set_style_bg_color(del_btn, lv_color_hex(s_shell.theme.card2), 0);
     lv_obj_add_event_cb(del_btn, floating_keyboard_del_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t *del_lbl = lv_label_create(del_btn);
@@ -1826,8 +2113,8 @@ static void floating_keyboard_init()
     lv_obj_center(del_lbl);
 
     lv_obj_t *close_btn = lv_button_create(s_fkb_panel);
-    lv_obj_set_size(close_btn, 88, 24);
-    lv_obj_set_pos(close_btn, w - 92, 2);
+    lv_obj_set_size(close_btn, fk.close_w, fk.btn_h);
+    lv_obj_set_pos(close_btn, w - fk.close_w - pad, 2);
     lv_obj_set_style_bg_color(close_btn, lv_color_hex(s_shell.theme.card2), 0);
     lv_obj_add_event_cb(close_btn, floating_keyboard_close_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t *close_lbl = lv_label_create(close_btn);
@@ -1838,14 +2125,14 @@ static void floating_keyboard_init()
 
     s_fkb_keyboard = lv_keyboard_create(s_fkb_panel);
     lv_obj_set_align(s_fkb_keyboard, LV_ALIGN_TOP_LEFT);
-    lv_obj_set_size(s_fkb_keyboard, w - 8, h - kTopBarH - 6);
-    lv_obj_set_pos(s_fkb_keyboard, 4, kTopBarH);
+    lv_obj_set_size(s_fkb_keyboard, w - pad * 2, h - kTopBarH - pad - 2);
+    lv_obj_set_pos(s_fkb_keyboard, pad, kTopBarH);
     /* Theme padding squeezes five rows into too little height; the bottom row
      * then falls outside the widget and gets clipped. */
     lv_obj_remove_flag(s_fkb_keyboard, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_all(s_fkb_keyboard, 0, 0);
-    lv_obj_set_style_pad_row(s_fkb_keyboard, 2, 0);
-    lv_obj_set_style_pad_column(s_fkb_keyboard, 2, 0);
+    lv_obj_set_style_pad_row(s_fkb_keyboard, fk.key_gap, 0);
+    lv_obj_set_style_pad_column(s_fkb_keyboard, fk.key_gap, 0);
     lv_obj_set_style_border_width(s_fkb_keyboard, 0, 0);
     lv_obj_set_style_pad_all(s_fkb_keyboard, 0, LV_PART_ITEMS);
     lv_obj_set_style_border_width(s_fkb_keyboard, 0, LV_PART_ITEMS);
@@ -2074,6 +2361,347 @@ static bool lcd_ui_load_active_and_shell()
     s_shell.device_gap = static_cast<lv_coord_t>(gap);
     s_shell.device_row_gap = static_cast<lv_coord_t>(row_gap);
 
+    auto read_chrome_dim = [](const cJSON *obj, const char *key, int lo, int hi,
+                              lv_coord_t *out) {
+        const cJSON *j = obj ? cJSON_GetObjectItem(obj, key) : nullptr;
+        if (!cJSON_IsNumber(j)) {
+            return;
+        }
+        const double v = j->valuedouble;
+        if (v >= lo && v <= hi) {
+            *out = static_cast<lv_coord_t>(v);
+        } else {
+            ESP_LOGW(TAG, "manifest chrome.%s=%g out of [%d, %d], ignored", key, v, lo, hi);
+        }
+    };
+    auto read_chrome_int = [](const cJSON *obj, const char *key, int lo, int hi, int *out) {
+        const cJSON *j = obj ? cJSON_GetObjectItem(obj, key) : nullptr;
+        if (!cJSON_IsNumber(j)) {
+            return;
+        }
+        const double v = j->valuedouble;
+        if (v >= lo && v <= hi) {
+            *out = static_cast<int>(v);
+        } else {
+            ESP_LOGW(TAG, "manifest chrome.%s=%g out of [%d, %d], ignored", key, v, lo, hi);
+        }
+    };
+
+    const cJSON *strip = shell ? cJSON_GetObjectItem(shell, "status_strip") : nullptr;
+    if (strip) {
+        int strip_h = s_shell.status_strip_h;
+        read_chrome_int(strip, "h", 0, 96, &strip_h);
+        s_shell.status_strip_h = static_cast<lv_coord_t>(strip_h);
+        auto &st = s_shell.status_strip;
+        read_chrome_dim(strip, "pill_h", 8, 96, &st.pill_h);
+        read_chrome_dim(strip, "left_gap", 0, 48, &st.left_gap);
+        read_chrome_dim(strip, "right_gap", 0, 48, &st.right_gap);
+        read_chrome_dim(strip, "pad_h", 0, 32, &st.pad_h);
+        read_chrome_dim(strip, "pad_v", 0, 32, &st.pad_v);
+        read_chrome_dim(strip, "col_gap", 0, 32, &st.col_gap);
+        read_chrome_int(strip, "font_primary_px", 8, 48, &st.font_primary_px);
+        read_chrome_int(strip, "font_sub_px", 8, 48, &st.font_sub_px);
+        read_chrome_int(strip, "font_devs_px", 8, 48, &st.font_devs_px);
+        read_chrome_dim(strip, "weather_dot", 4, 48, &st.weather_dot);
+        read_chrome_dim(strip, "wifi_w", 8, 64, &st.wifi_w);
+        read_chrome_dim(strip, "wifi_h", 8, 64, &st.wifi_h);
+        read_chrome_dim(strip, "eth_size", 8, 64, &st.eth_size);
+    }
+
+    const cJSON *om = shell ? cJSON_GetObjectItem(shell, "overview_metrics") : nullptr;
+    if (om) {
+        auto &m = s_shell.overview_metrics;
+        read_chrome_int(om, "name_font_px", 8, 64, &m.name_font_px);
+        read_chrome_int(om, "sub_font_px", 8, 64, &m.sub_font_px);
+        read_chrome_dim(om, "label_max_w", 24, 400, &m.label_max_w);
+        read_chrome_dim(om, "min_row_h", 24, 240, &m.min_row_h);
+        read_chrome_int(om, "slot_scene", 0, 7, &m.slot_scene);
+        read_chrome_int(om, "slot_rule", 0, 7, &m.slot_rule);
+    }
+
+    const cJSON *wq = shell ? cJSON_GetObjectItem(shell, "web_qr") : nullptr;
+    if (wq) {
+        auto &q = s_shell.web_qr;
+        read_chrome_dim(wq, "size", 32, 200, &q.size);
+        read_chrome_dim(wq, "hint_pad", 0, 32, &q.hint_pad);
+        read_chrome_dim(wq, "border", 0, 8, &q.border);
+        read_chrome_dim(wq, "radius", 0, 32, &q.radius);
+        read_chrome_dim(wq, "min_slot_w", 32, 400, &q.min_slot_w);
+        read_chrome_dim(wq, "min_slot_h", 32, 400, &q.min_slot_h);
+    }
+
+    const cJSON *mc = shell ? cJSON_GetObjectItem(shell, "map_canvas") : nullptr;
+    if (mc) {
+        read_chrome_int(mc, "w", 64, 800, &s_shell.map_canvas.w);
+        read_chrome_int(mc, "h", 64, 480, &s_shell.map_canvas.h);
+    }
+
+    const cJSON *fkj = shell ? cJSON_GetObjectItem(shell, "floating_keyboard") : nullptr;
+    if (fkj) {
+        auto &fk = s_shell.floating_keyboard;
+        read_chrome_dim(fkj, "margin_h", 0, 400, &fk.margin_h);
+        read_chrome_dim(fkj, "height", 120, 480, &fk.height);
+        read_chrome_dim(fkj, "bottom_inset", 0, 64, &fk.bottom_inset);
+        read_chrome_dim(fkj, "top_bar_h", 16, 64, &fk.top_bar_h);
+        read_chrome_dim(fkj, "inner_pad", 0, 32, &fk.inner_pad);
+        read_chrome_dim(fkj, "key_gap", 0, 16, &fk.key_gap);
+        read_chrome_dim(fkj, "drag_keep_px", 8, 200, &fk.drag_keep_px);
+        read_chrome_dim(fkj, "panel_radius", 0, 32, &fk.panel_radius);
+        read_chrome_dim(fkj, "handle_h", 8, 64, &fk.handle_h);
+        read_chrome_dim(fkj, "btn_h", 8, 64, &fk.btn_h);
+        read_chrome_dim(fkj, "del_w", 24, 200, &fk.del_w);
+        read_chrome_dim(fkj, "close_w", 24, 200, &fk.close_w);
+    }
+
+    const cJSON *ob = shell ? cJSON_GetObjectItem(shell, "overview_badges") : nullptr;
+    if (ob) {
+        auto &b = s_shell.overview_badges;
+        read_chrome_dim(ob, "size", 16, 64, &b.size);
+        read_chrome_dim(ob, "radius", 0, 32, &b.radius);
+        const cJSON *glyphs = cJSON_GetObjectItem(ob, "glyphs");
+        auto read_glyph = [&](const char *key, char *dst, size_t dst_n) {
+            const cJSON *g = glyphs ? cJSON_GetObjectItem(glyphs, key) : nullptr;
+            if (!cJSON_IsString(g) || !g->valuestring || !g->valuestring[0]) {
+                return;
+            }
+            if (strlen(g->valuestring) >= dst_n) {
+                ESP_LOGW(TAG, "overview_badges.glyphs.%s too long; ignored", key);
+                return;
+            }
+            strncpy(dst, g->valuestring, dst_n - 1);
+            dst[dst_n - 1] = '\0';
+        };
+        read_glyph("home", b.glyph_home, sizeof(b.glyph_home));
+        read_glyph("away", b.glyph_away, sizeof(b.glyph_away));
+        read_glyph("movie", b.glyph_movie, sizeof(b.glyph_movie));
+        read_glyph("sleep", b.glyph_sleep, sizeof(b.glyph_sleep));
+
+        auto load_badge_icon = [&](const char *key, LcdBadgeIconSpec *out) {
+            const cJSON *icons = cJSON_GetObjectItem(ob, "icons");
+            const cJSON *icon = icons ? cJSON_GetObjectItem(icons, key) : nullptr;
+            if (!icon || !out) {
+                return;
+            }
+            const cJSON *face = cJSON_GetObjectItem(icon, "face");
+            if (face) {
+                read_chrome_dim(face, "size", 8, 64, &out->face_size);
+                read_chrome_dim(face, "border", 0, 8, &out->face_border);
+            } else {
+                out->face_size = 0;
+                out->face_border = 0;
+            }
+            const cJSON *parts = cJSON_GetObjectItem(icon, "parts");
+            if (!cJSON_IsArray(parts)) {
+                return;
+            }
+            const int n = cJSON_GetArraySize(parts);
+            out->part_count = 0;
+            for (int i = 0; i < n && out->part_count < kLcdBadgePartMax; i++) {
+                const cJSON *item = cJSON_GetArrayItem(parts, i);
+                if (!item) {
+                    continue;
+                }
+                LcdBadgePart part {};
+                read_chrome_dim(item, "w", 1, 64, &part.w);
+                read_chrome_dim(item, "h", 1, 64, &part.h);
+                read_chrome_dim(item, "x", 0, 64, &part.x);
+                read_chrome_dim(item, "y", 0, 64, &part.y);
+                /* r may be -1 for circle; allow signed via int then cast. */
+                int r = static_cast<int>(part.r);
+                read_chrome_int(item, "r", -1, 64, &r);
+                part.r = static_cast<lv_coord_t>(r);
+                const cJSON *front = cJSON_GetObjectItem(item, "front");
+                part.front = cJSON_IsTrue(front);
+                out->parts[out->part_count++] = part;
+            }
+        };
+        load_badge_icon("time", &b.icon_time);
+        load_badge_icon("weather", &b.icon_weather);
+        load_badge_icon("scene", &b.icon_scene);
+        load_badge_icon("rule", &b.icon_rule);
+        /* Keep face_* mirrors for gen defaults / tests. */
+        if (b.icon_time.face_size > 0) {
+            b.face_size = b.icon_time.face_size;
+            b.face_border = b.icon_time.face_border;
+        }
+    }
+
+    const cJSON *wifi_src = shell ? cJSON_GetObjectItem(shell, "wifi_icon_src") : nullptr;
+    if (wifi_src) {
+        read_chrome_dim(wifi_src, "w", 8, 128, &s_shell.wifi_icon_src_w);
+        read_chrome_dim(wifi_src, "h", 8, 128, &s_shell.wifi_icon_src_h);
+    }
+
+    read_chrome_int(shell, "store_sections", 1, kStoreSectionsMax, &s_shell.store_sections);
+
+    const cJSON *pager = shell ? cJSON_GetObjectItem(shell, "pager") : nullptr;
+    const cJSON *stations = pager ? cJSON_GetObjectItem(pager, "stations") : nullptr;
+    if (cJSON_IsArray(stations)) {
+        const int n = cJSON_GetArraySize(stations);
+        if (n < 1) {
+            ESP_LOGW(TAG, "shell.pager.stations empty; clearing pager");
+            s_shell.pager.count = 0;
+        } else {
+            if (n > LCD_PAGER_STATION_MAX) {
+                ESP_LOGW(TAG, "shell.pager.stations has %d entries; truncating to %d", n,
+                         LCD_PAGER_STATION_MAX);
+            }
+            const int count = n > LCD_PAGER_STATION_MAX ? LCD_PAGER_STATION_MAX : n;
+            s_shell.pager.count = 0;
+            for (int i = 0; i < count; i++) {
+                const cJSON *item = cJSON_GetArrayItem(stations, i);
+                const cJSON *screen = item ? cJSON_GetObjectItem(item, "screen") : nullptr;
+                const cJSON *next = item ? cJSON_GetObjectItem(item, "next") : nullptr;
+                const cJSON *prev = item ? cJSON_GetObjectItem(item, "prev") : nullptr;
+                if (!cJSON_IsString(screen) || !screen->valuestring || !screen->valuestring[0] ||
+                    !cJSON_IsString(next) || !next->valuestring || !next->valuestring[0] ||
+                    !cJSON_IsString(prev) || !prev->valuestring || !prev->valuestring[0]) {
+                    ESP_LOGW(TAG, "shell.pager.stations[%d] incomplete; skipped", i);
+                    continue;
+                }
+                auto &slot = s_shell.pager.stations[s_shell.pager.count];
+                strncpy(slot.screen, screen->valuestring, sizeof(slot.screen) - 1);
+                slot.screen[sizeof(slot.screen) - 1] = '\0';
+                strncpy(slot.next, next->valuestring, sizeof(slot.next) - 1);
+                slot.next[sizeof(slot.next) - 1] = '\0';
+                strncpy(slot.prev, prev->valuestring, sizeof(slot.prev) - 1);
+                slot.prev[sizeof(slot.prev) - 1] = '\0';
+                s_shell.pager.count++;
+            }
+        }
+    }
+
+    const cJSON *bsb = shell ? cJSON_GetObjectItem(shell, "bottom_status_bar") : nullptr;
+    if (bsb) {
+        auto &sb = s_shell.bottom_status_bar;
+        read_chrome_dim(bsb, "h", 0, 96, &sb.h);
+        read_chrome_dim(bsb, "left_pad", 0, 64, &sb.left_pad);
+        read_chrome_dim(bsb, "right_pad", 0, 64, &sb.right_pad);
+        read_chrome_dim(bsb, "chip_y", 0, 64, &sb.chip_y);
+        read_chrome_dim(bsb, "chip_h", 8, 96, &sb.chip_h);
+        read_chrome_dim(bsb, "chip_gap", 0, 48, &sb.chip_gap);
+        read_chrome_dim(bsb, "clock_w", 24, 400, &sb.clock_w);
+        read_chrome_dim(bsb, "weather_w", 24, 400, &sb.weather_w);
+        read_chrome_dim(bsb, "wifi_w", 16, 200, &sb.wifi_w);
+        read_chrome_dim(bsb, "eth_w", 16, 200, &sb.eth_w);
+        read_chrome_dim(bsb, "devs_w", 24, 400, &sb.devs_w);
+        read_chrome_dim(bsb, "wifi_icon", 8, 64, &sb.wifi_icon);
+        read_chrome_dim(bsb, "eth_icon", 8, 64, &sb.eth_icon);
+        read_chrome_dim(bsb, "devs_font_px", 8, 48, &sb.devs_font_px);
+
+        auto read_label_geom = [&](const cJSON *obj, LcdSbLabelGeom *out) {
+            if (!obj || !out) {
+                return;
+            }
+            read_chrome_dim(obj, "x", 0, 200, &out->x);
+            read_chrome_dim(obj, "y", 0, 96, &out->y);
+            read_chrome_dim(obj, "w", 8, 400, &out->w);
+            read_chrome_dim(obj, "h", 0, 96, &out->h);
+            read_chrome_int(obj, "font_px", 8, 48, &out->font_px);
+        };
+        auto read_dot_geom = [&](const cJSON *obj, LcdSbDotGeom *out) {
+            if (!obj || !out) {
+                return;
+            }
+            read_chrome_dim(obj, "x", 0, 200, &out->x);
+            read_chrome_dim(obj, "y", 0, 96, &out->y);
+            read_chrome_dim(obj, "w", 4, 64, &out->w);
+            read_chrome_dim(obj, "h", 4, 64, &out->h);
+            read_chrome_dim(obj, "r", 0, 32, &out->r);
+        };
+        const cJSON *clk = cJSON_GetObjectItem(bsb, "clock");
+        if (clk) {
+            read_label_geom(cJSON_GetObjectItem(clk, "time"), &sb.clock_time);
+            read_label_geom(cJSON_GetObjectItem(clk, "sub"), &sb.clock_sub);
+        }
+        const cJSON *wx = cJSON_GetObjectItem(bsb, "weather");
+        if (wx) {
+            read_dot_geom(cJSON_GetObjectItem(wx, "sun"), &sb.weather_sun);
+            read_label_geom(cJSON_GetObjectItem(wx, "temp"), &sb.weather_temp);
+            read_label_geom(cJSON_GetObjectItem(wx, "sub"), &sb.weather_sub);
+        }
+    }
+
+    const cJSON *ch = shell ? cJSON_GetObjectItem(shell, "channel_bar") : nullptr;
+    if (ch) {
+        auto &cb = s_shell.channel_bar;
+        read_chrome_dim(ch, "h", 0, 96, &cb.h);
+        read_chrome_dim(ch, "left_pad", 0, 64, &cb.left_pad);
+        read_chrome_dim(ch, "right_pad", 0, 64, &cb.right_pad);
+        read_chrome_dim(ch, "nav_button_w", 24, 200, &cb.nav_button_w);
+        read_chrome_int(ch, "nav_font_px", 8, 48, &cb.nav_font_px);
+        read_chrome_int(ch, "dev_font_px", 8, 48, &cb.dev_font_px);
+        read_chrome_dim(ch, "chip_y", 0, 64, &cb.chip_y);
+        read_chrome_dim(ch, "chip_inset_v", 0, 48, &cb.chip_inset_v);
+        read_chrome_dim(ch, "chip_gap", 0, 48, &cb.chip_gap);
+        read_chrome_dim(ch, "wifi_chip_w", 16, 200, &cb.wifi_chip_w);
+        read_chrome_dim(ch, "eth_chip_w", 16, 200, &cb.eth_chip_w);
+        read_chrome_dim(ch, "dev_chip_w", 24, 400, &cb.dev_chip_w);
+        read_chrome_dim(ch, "wifi_icon_slot", 8, 64, &cb.wifi_icon_slot);
+
+        const cJSON *eth_draw = cJSON_GetObjectItem(ch, "eth_draw");
+        if (eth_draw) {
+            auto &ed = s_shell.eth_draw;
+            read_chrome_dim(eth_draw, "size", 8, 64, &ed.size);
+            read_chrome_dim(eth_draw, "radius", 0, 32, &ed.radius);
+            read_chrome_dim(eth_draw, "border", 0, 8, &ed.border);
+            auto read_eth_box = [&](const cJSON *obj, LcdSbDotGeom *out) {
+                if (!obj || !out) {
+                    return;
+                }
+                read_chrome_dim(obj, "x", 0, 64, &out->x);
+                read_chrome_dim(obj, "y", 0, 64, &out->y);
+                read_chrome_dim(obj, "w", 2, 64, &out->w);
+                read_chrome_dim(obj, "h", 2, 64, &out->h);
+                read_chrome_dim(obj, "r", 0, 32, &out->r);
+            };
+            read_eth_box(cJSON_GetObjectItem(eth_draw, "body"), &ed.body);
+            read_eth_box(cJSON_GetObjectItem(eth_draw, "step"), &ed.step);
+            const cJSON *pin = cJSON_GetObjectItem(eth_draw, "pin");
+            if (pin) {
+                read_chrome_dim(pin, "w", 1, 8, &ed.pin_w);
+                read_chrome_dim(pin, "h", 1, 16, &ed.pin_h);
+                read_chrome_dim(pin, "y", 0, 32, &ed.pin_y);
+                read_chrome_int(pin, "count", 1, 16, &ed.pin_count);
+                read_chrome_dim(pin, "pitch", 0, 8, &ed.pin_pitch);
+            }
+        }
+
+        const cJSON *nav = cJSON_GetObjectItem(ch, "nav");
+        if (cJSON_IsArray(nav)) {
+            const int n = cJSON_GetArraySize(nav);
+            if (n < 1) {
+                ESP_LOGW(TAG, "channel_bar.nav empty; clearing channel buttons");
+                cb.nav_count = 0;
+            } else {
+                if (n > LCD_CHANNEL_NAV_MAX) {
+                    ESP_LOGW(TAG, "channel_bar.nav has %d entries; truncating to %d", n,
+                             LCD_CHANNEL_NAV_MAX);
+                }
+                const int count = n > LCD_CHANNEL_NAV_MAX ? LCD_CHANNEL_NAV_MAX : n;
+                cb.nav_count = 0;
+                for (int i = 0; i < count; i++) {
+                    const cJSON *item = cJSON_GetArrayItem(nav, i);
+                    const cJSON *screen = item ? cJSON_GetObjectItem(item, "screen") : nullptr;
+                    const cJSON *label = item ? cJSON_GetObjectItem(item, "label_key") : nullptr;
+                    if (!cJSON_IsString(screen) || !screen->valuestring || !screen->valuestring[0] ||
+                        !cJSON_IsString(label) || !label->valuestring || !label->valuestring[0]) {
+                        ESP_LOGW(TAG, "channel_bar.nav[%d] missing screen/label_key; skipped", i);
+                        continue;
+                    }
+                    strncpy(cb.nav[cb.nav_count].screen, screen->valuestring,
+                            sizeof(cb.nav[cb.nav_count].screen) - 1);
+                    cb.nav[cb.nav_count].screen[sizeof(cb.nav[cb.nav_count].screen) - 1] = '\0';
+                    strncpy(cb.nav[cb.nav_count].label_key, label->valuestring,
+                            sizeof(cb.nav[cb.nav_count].label_key) - 1);
+                    cb.nav[cb.nav_count].label_key[sizeof(cb.nav[cb.nav_count].label_key) - 1] =
+                        '\0';
+                    cb.nav_count++;
+                }
+            }
+        }
+    }
+
     const cJSON *standby = cJSON_GetObjectItem(mani, "standby");
     if (standby) {
         const cJSON *en = cJSON_GetObjectItem(standby, "enabled");
@@ -2084,6 +2712,9 @@ static bool lcd_ui_load_active_and_shell()
         if (cJSON_IsNumber(idle) && idle->valuedouble >= 5) {
             s_shell.standby_idle_ms = static_cast<uint32_t>(idle->valuedouble) * 1000u;
         }
+        /* Same box as screens/standby.json placement — pin after push. */
+        read_box(cJSON_GetObjectItem(standby, "panel"), &s_shell.standby_x, &s_shell.standby_y,
+                 &s_shell.standby_w, &s_shell.standby_h);
     }
 
     char theme_path[128];
@@ -2210,16 +2841,16 @@ void pin_shell_geometry(lv_obj_t *shell, lv_coord_t screen_w, lv_coord_t screen_
         lv_obj_add_flag(sidebar, LV_OBJ_FLAG_HIDDEN);
     }
     /* Inset main under firmware chrome on layer_top. Pack main.y is margin
-     * under that chrome, not including it — do not put kChannelBarH /
+     * under that chrome, not including it — do not put channel_bar.h /
      * status_strip.h into manifest main.y. Bottom: overlay floats; main already
      * ends above the tab via manifest sidebar/main. */
     lv_coord_t main_x = s_shell.main_x;
     lv_coord_t main_y = s_shell.main_y;
     lv_coord_t main_w = s_shell.main_w;
     lv_coord_t main_h = s_shell.main_h;
-    if (shell_is_grid()) {
-        main_y += kChannelBarH;
-        main_h -= kChannelBarH;
+    if (shell_is_grid() && s_shell.channel_bar.h > 0) {
+        main_y += s_shell.channel_bar.h;
+        main_h -= s_shell.channel_bar.h;
     } else if (s_shell.status_strip_h > 0) {
         main_y += s_shell.status_strip_h;
         main_h -= s_shell.status_strip_h;
@@ -2307,7 +2938,7 @@ void pin_screen_shell_layout()
          * Only walk each visible shell's main column, and only scroll_to on
          * SCROLLABLE nodes — calling scroll_to on every label/button under
          * config used to cost ~400ms of pin_ms. */
-        if (is_lcd_screen("system") || is_lcd_screen("config")) {
+        if (is_lcd_screen(LCD_SCREEN_SYSTEM) || is_lcd_screen(LCD_SCREEN_CONFIG)) {
             for (uint32_t i = 0; i < child_cnt; i++) {
                 lv_obj_t *shell = lv_obj_get_child(scr, i);
                 if (shell == nullptr || lv_obj_has_flag(shell, LV_OBJ_FLAG_HIDDEN) ||
@@ -2563,9 +3194,8 @@ bool start_display_service()
         return false;
     }
 
-    set_display_backlight(true);
-    ESP_LOGI(TAG, "LCD backlight ON (display up)");
-
+    /* Backlight stays off until setup_lcd_hw fills both FBs with the boot
+     * colour — turning it on here showed an unpainted / light splash as white. */
     return true;
 }
 
@@ -2601,6 +3231,7 @@ void set_view_hidden(const char *path, bool hidden)
         view.set_hidden(hidden);
     }
 }
+
 
 /* Config net cards: green solid dot + 「已连接」 when up, muted otherwise. */
 static void set_net_link_badge(const char *status_path, const char *dot_path, bool up)
@@ -3343,11 +3974,15 @@ void bottom_sb_overlay_init()
     if (top == nullptr) {
         return;
     }
+    const auto &sb = s_shell.bottom_status_bar;
+    const lv_coord_t weather_x = sb.left_pad + sb.clock_w + sb.left_pad;
+    const uint16_t wifi_scale = wifi_icon_scale_for(sb.wifi_icon);
+
     s_sb_root = lv_obj_create(top);
     lv_obj_remove_flag(s_sb_root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(s_sb_root, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(s_sb_root, 0, 0);
-    lv_obj_set_size(s_sb_root, panel_width(), kBottomStatusBarH);
+    lv_obj_set_size(s_sb_root, panel_width(), sb.h);
     lv_obj_set_style_bg_color(s_sb_root, lv_color_hex(s_shell.theme.sidebar), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_sb_root, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_side(s_sb_root, LV_BORDER_SIDE_BOTTOM, LV_PART_MAIN);
@@ -3357,45 +3992,61 @@ void bottom_sb_overlay_init()
     lv_obj_set_style_pad_all(s_sb_root, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(s_sb_root, 0, LV_PART_MAIN);
 
-    lv_obj_t *clock = sb_capsule(s_sb_root, kSbLeftPad, kSbChipY, kSbClockW, kSbChipH);
-    s_sb_clock = sb_label(clock, 10, 3, 96, 18, s_shell.theme.text);
+    const auto &ct = sb.clock_time;
+    const auto &cs = sb.clock_sub;
+    const auto &sun_g = sb.weather_sun;
+    const auto &wt = sb.weather_temp;
+    const auto &ws = sb.weather_sub;
+
+    lv_obj_t *clock = sb_capsule(s_sb_root, sb.left_pad, sb.chip_y, sb.clock_w, sb.chip_h);
+    s_sb_clock = sb_label(clock, ct.x, ct.y, ct.w, static_cast<uint32_t>(ct.font_px),
+                          s_shell.theme.text);
     lv_obj_set_style_text_align(s_sb_clock, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    s_sb_clock_sub = sb_label(clock, 10, 23, 96, 10, s_shell.theme.muted);
+    s_sb_clock_sub = sb_label(clock, cs.x, cs.y, cs.w, static_cast<uint32_t>(cs.font_px),
+                              s_shell.theme.muted);
     lv_obj_set_style_text_align(s_sb_clock_sub, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
-    lv_obj_t *weather = sb_capsule(s_sb_root, kSbWeatherX, kSbChipY, kSbWeatherW, kSbChipH);
-    lv_obj_t *sun = sb_dot(weather, 10, 10, 16, 16, 8, s_shell.theme.weather);
+    lv_obj_t *weather = sb_capsule(s_sb_root, weather_x, sb.chip_y, sb.weather_w, sb.chip_h);
+    lv_obj_t *sun = sb_dot(weather, sun_g.x, sun_g.y, sun_g.w, sun_g.h, sun_g.r,
+                           s_shell.theme.weather);
     lv_obj_set_style_bg_grad_color(sun, lv_color_hex(s_shell.theme.warn), LV_PART_MAIN);
     lv_obj_set_style_bg_grad_dir(sun, LV_GRAD_DIR_VER, LV_PART_MAIN);
-    s_sb_weather = sb_label(weather, 32, 8, 44, 14, s_shell.theme.text);
-    s_sb_weather_sub = sb_label(weather, 80, 9, 62, 12, s_shell.theme.muted);
+    s_sb_weather = sb_label(weather, wt.x, wt.y, wt.w, static_cast<uint32_t>(wt.font_px),
+                            s_shell.theme.text);
+    s_sb_weather_sub = sb_label(weather, ws.x, ws.y, ws.w, static_cast<uint32_t>(ws.font_px),
+                                s_shell.theme.muted);
     lv_label_set_long_mode(s_sb_weather, LV_LABEL_LONG_MODE_CLIP);
     lv_label_set_long_mode(s_sb_weather_sub, LV_LABEL_LONG_MODE_CLIP);
-    lv_obj_set_height(s_sb_weather, 20);
-    lv_obj_set_height(s_sb_weather_sub, 20);
+    if (wt.h > 0) {
+        lv_obj_set_height(s_sb_weather, wt.h);
+    }
+    if (ws.h > 0) {
+        lv_obj_set_height(s_sb_weather_sub, ws.h);
+    }
 
     /* Right-pack net/device chips from the panel edge (eth present at init). */
     const lv_coord_t sb_w = panel_width();
-    lv_coord_t sb_x = sb_w - kSbRightPad - kSbDevsW;
-    s_sb_devs_cap = sb_capsule(s_sb_root, sb_x, kSbChipY, kSbDevsW, kSbChipH);
-    sb_x -= kSbChipGap + kSbEthW;
-    s_sb_eth_cap = sb_capsule(s_sb_root, sb_x, kSbChipY, kSbEthW, kSbChipH);
-    s_sb_wifi_cap = sb_capsule(s_sb_root, bottom_sb_wifi_x(true), kSbChipY, kSbWifiW, kSbChipH);
+    lv_coord_t sb_x = sb_w - sb.right_pad - sb.devs_w;
+    s_sb_devs_cap = sb_capsule(s_sb_root, sb_x, sb.chip_y, sb.devs_w, sb.chip_h);
+    sb_x -= sb.chip_gap + sb.eth_w;
+    s_sb_eth_cap = sb_capsule(s_sb_root, sb_x, sb.chip_y, sb.eth_w, sb.chip_h);
+    s_sb_wifi_cap = sb_capsule(s_sb_root, bottom_sb_wifi_x(true), sb.chip_y, sb.wifi_w, sb.chip_h);
     s_sb_wifi_icon = lv_image_create(s_sb_wifi_cap);
     lv_obj_remove_flag(s_sb_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(s_sb_wifi_icon, kSbWifiIcon, kSbWifiIcon);
-    lv_obj_set_pos(s_sb_wifi_icon, (kSbWifiW - kSbWifiIcon) / 2,
-                   (kSbChipH - kSbWifiIcon) / 2);
+    lv_obj_set_size(s_sb_wifi_icon, sb.wifi_icon, sb.wifi_icon);
+    lv_obj_set_pos(s_sb_wifi_icon, (sb.wifi_w - sb.wifi_icon) / 2,
+                   (sb.chip_h - sb.wifi_icon) / 2);
     lv_image_set_src(s_sb_wifi_icon, &s_wifi_icon_s3);
-    lv_image_set_scale(s_sb_wifi_icon, kSbWifiIconScale);
+    lv_image_set_scale(s_sb_wifi_icon, wifi_scale);
 
     s_sb_eth_icon = lv_image_create(s_sb_eth_cap);
     lv_obj_remove_flag(s_sb_eth_icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(s_sb_eth_icon, kSbEthIcon, kSbEthIcon);
-    lv_obj_set_pos(s_sb_eth_icon, (kSbEthW - kSbEthIcon) / 2,
-                   (kSbChipH - kSbEthIcon) / 2);
+    lv_obj_set_size(s_sb_eth_icon, sb.eth_icon, sb.eth_icon);
+    lv_obj_set_pos(s_sb_eth_icon, (sb.eth_w - sb.eth_icon) / 2,
+                   (sb.chip_h - sb.eth_icon) / 2);
     lv_image_set_src(s_sb_eth_icon, &s_eth_icon);
-    s_sb_devs = sb_label(s_sb_devs_cap, 0, 0, kSbDevsW, kSbDevsFontPx, s_shell.theme.ok);
+    s_sb_devs = sb_label(s_sb_devs_cap, 0, 0, sb.devs_w,
+                         static_cast<uint32_t>(sb.devs_font_px), s_shell.theme.ok);
     lv_obj_set_align(s_sb_devs, LV_ALIGN_CENTER);
     lv_obj_set_style_text_align(s_sb_devs, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 }
@@ -3468,7 +4119,8 @@ static void bottom_sb_set_wifi_icon(int arcs, uint32_t rgb)
     }
     if (lv_image_get_src(s_sb_wifi_icon) != src) {
         lv_image_set_src(s_sb_wifi_icon, src);
-        lv_image_set_scale(s_sb_wifi_icon, kSbWifiIconScale);
+        lv_image_set_scale(s_sb_wifi_icon,
+                           wifi_icon_scale_for(s_shell.bottom_status_bar.wifi_icon));
     }
     sb_set_image_color(s_sb_wifi_icon, rgb);
 }
@@ -3705,7 +4357,7 @@ static void schedule_overview_auth_poll()
         s_auth_poll_inflight.store(false, std::memory_order_release);
         with_lvgl_lock([]() {
             s_auth_poll_skip = true;
-            if (is_lcd_screen("overview")) {
+            if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
                 refresh_overview();
             }
             request_display_refresh();
@@ -3968,26 +4620,360 @@ static void paint_overview_cards(size_t begin, size_t shown, bool schedule_rest,
 /* Real-data tiles: the 8 overview shortcuts and the 8 device-station tiles
  * used to be hard-coded demo names. Fill them from the point registry and the
  * scenes config; empty slots show a neutral "no devices/scenes" state. */
+/* FreeType labels paint opaque ink boxes. Clear the label (and optional text
+ * column parent). Never clear a clickable parent — that erased power-pill
+ * backgrounds and left a bare 「开/关」 next to the subtitle. */
+static void clear_label_chrome(const char *path, bool clear_parent = true)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !path || !path[0]) {
+        return;
+    }
+    auto view = s_lcd.runtime->find_view(s_lcd.document_id, path);
+    if (!view.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(view, [clear_parent](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (!obj || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        lv_obj_set_style_bg_opa(obj, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_bg_grad_dir(obj, LV_GRAD_DIR_NONE, LV_PART_MAIN);
+        lv_obj_set_style_border_width(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_outline_width(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+        if (!clear_parent) {
+            return;
+        }
+        lv_obj_t *parent = lv_obj_get_parent(obj);
+        if (!parent || !lv_obj_is_valid(parent)) {
+            return;
+        }
+        /* Power / action pills are buttons — keep their filled chrome. */
+        if (lv_obj_has_flag(parent, LV_OBJ_FLAG_CLICKABLE) &&
+            lv_obj_check_type(parent, &lv_button_class)) {
+            return;
+        }
+        lv_obj_set_style_bg_opa(parent, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_bg_grad_dir(parent, LV_GRAD_DIR_NONE, LV_PART_MAIN);
+        lv_obj_set_style_border_width(parent, 0, LV_PART_MAIN);
+    });
+}
+
+static lv_coord_t shell_device_tile_w(lv_obj_t *obj);
+static lv_coord_t shell_device_tile_h();
+
+/* Device-card chrome: keep power away from the favorite star
+ * (star = bottom-left, power = bottom-right). Name size follows the pack's
+ * clock chrome — status_strip time when present, else overview metrics. */
+static constexpr lv_coord_t kDeviceCardIconPx = 52;
+static constexpr lv_coord_t kDeviceCardPowerW = 80;
+static constexpr lv_coord_t kDeviceCardPowerH = 44;
+static constexpr lv_coord_t kDeviceCardFavHit = 44;
+
+static void style_device_card_labels(const char *name_path, const char *sub_path)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    /* Reason: refresh overwrites JSON fontSize; must read shell clock sizes.
+     * Without this: device names stay stuck at a hardcoded size and drift from 时间. */
+    int name_px = s_shell.overview_metrics.name_font_px;
+    int sub_px = s_shell.overview_metrics.sub_font_px;
+    if (s_shell.status_strip_h > 0) {
+        name_px = s_shell.status_strip.font_primary_px;
+        sub_px = s_shell.status_strip.font_sub_px;
+    }
+    if (name_px < 8) {
+        name_px = 8;
+    }
+    if (sub_px < 8) {
+        sub_px = 8;
+    }
+    const lv_font_t *name_font = ensure_sc_freetype_font(name_px);
+    const lv_font_t *sub_font = ensure_sc_freetype_font(sub_px);
+    auto name_v = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
+    if (name_v.valid() && name_font) {
+        (void)s_lcd.runtime->with_native_object(name_v, [name_font](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (!obj || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            lv_obj_set_style_text_font(obj, name_font, LV_PART_MAIN);
+            lv_obj_set_style_text_color(obj, lv_color_hex(s_shell.theme.text), LV_PART_MAIN);
+            lv_label_set_long_mode(obj, LV_LABEL_LONG_DOT);
+        });
+    }
+    auto sub_v = s_lcd.runtime->find_view(s_lcd.document_id, sub_path);
+    if (sub_v.valid() && sub_font) {
+        (void)s_lcd.runtime->with_native_object(sub_v, [sub_font](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (!obj || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            lv_obj_set_style_text_font(obj, sub_font, LV_PART_MAIN);
+            lv_obj_set_style_text_color(obj, lv_color_hex(s_shell.theme.dim), LV_PART_MAIN);
+        });
+    }
+}
+
+static void style_device_card_icon(const char *ic_path)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !ic_path) {
+        return;
+    }
+    auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
+    if (!ic.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(ic, [](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (!obj || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        lv_obj_set_size(obj, kDeviceCardIconPx, kDeviceCardIconPx);
+        lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_margin_top(obj, 2, LV_PART_MAIN);
+        lv_obj_set_style_margin_left(obj, 0, LV_PART_MAIN);
+    });
+}
+
+/* Device card face (home / 平铺 / 房间插件卡 — cobalt has no device grid).
+ * Online+power-on OR online without a power control → bright.
+ * Online+power-off → mid. Offline → dark. Palette from active theme. */
+enum class DeviceCardFace : uint8_t {
+    Offline = 0,
+    Off = 1,
+    On = 2,
+};
+
+static uint32_t mix_rgb_u8(uint32_t a, uint32_t b, int b_pct)
+{
+    if (b_pct <= 0) {
+        return a;
+    }
+    if (b_pct >= 100) {
+        return b;
+    }
+    const int a_pct = 100 - b_pct;
+    auto ch = [a_pct, b_pct](uint32_t av, uint32_t bv) -> uint32_t {
+        return static_cast<uint32_t>((static_cast<int>(av) * a_pct + static_cast<int>(bv) * b_pct) /
+                                     100);
+    };
+    return (ch((a >> 16) & 0xff, (b >> 16) & 0xff) << 16) |
+           (ch((a >> 8) & 0xff, (b >> 8) & 0xff) << 8) | ch(a & 0xff, b & 0xff);
+}
+
+static DeviceCardFace device_card_face(const minihub_point_t &pt)
+{
+    if (!pt.online) {
+        return DeviceCardFace::Offline;
+    }
+    if (!point_allows_power_control(pt)) {
+        return DeviceCardFace::On;
+    }
+    return point_power_on(pt) ? DeviceCardFace::On : DeviceCardFace::Off;
+}
+
+static void style_device_card_shell(lv_obj_t *obj, DeviceCardFace face)
+{
+    if (!obj || !lv_obj_is_valid(obj)) {
+        return;
+    }
+    lv_obj_set_size(obj, shell_device_tile_w(obj), shell_device_tile_h());
+    /* Top-aligned row so the icon sits toward the upper-left. */
+    lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(obj, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(obj, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_top(obj, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(obj, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_left(obj, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_right(obj, 14, LV_PART_MAIN);
+    uint32_t bg = s_shell.theme.tile;
+    lv_opa_t opa = LV_OPA_COVER;
+    if (face == DeviceCardFace::Offline) {
+        bg = s_shell.theme.sidebar;
+        opa = LV_OPA_60;
+    } else if (face == DeviceCardFace::Off) {
+        /* Between bright tile and dark sidebar. */
+        bg = mix_rgb_u8(s_shell.theme.tile, s_shell.theme.sidebar, 45);
+        opa = LV_OPA_COVER;
+    }
+    lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(obj, lv_color_hex(s_shell.theme.outline), LV_PART_MAIN);
+    lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(obj, 18, LV_PART_MAIN);
+    lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
+    lv_obj_set_style_outline_width(obj, 0, LV_PART_MAIN);
+    /* Whole card (star + power pill + labels) dims together when offline. */
+    lv_obj_set_style_opa(obj, opa, LV_PART_MAIN);
+}
+
+static void style_power_pill(const char *power_path, const char *power_lbl, bool on)
+{
+    set_label_text(power_lbl, on ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
+    clear_label_chrome(power_lbl, false);
+    auto pwr = s_lcd.runtime->find_view(s_lcd.document_id, power_path);
+    if (!pwr.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(pwr, [on](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (obj == nullptr || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        /* Float bottom-right so it sits lower and does not squeeze the name. */
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_FLOATING);
+        lv_obj_set_size(obj, kDeviceCardPowerW, kDeviceCardPowerH);
+        lv_obj_align(obj, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(
+            obj, lv_color_hex(on ? s_shell.theme.ok : s_shell.theme.line), LV_PART_MAIN);
+        lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
+        lv_obj_set_style_border_color(obj, lv_color_hex(s_shell.theme.outline), LV_PART_MAIN);
+        lv_obj_set_style_radius(obj, 18, LV_PART_MAIN);
+        lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(obj);
+    });
+    auto lbl = s_lcd.runtime->find_view(s_lcd.document_id, power_lbl);
+    if (lbl.valid()) {
+        const lv_font_t *font = ensure_sc_freetype_font(20);
+        (void)s_lcd.runtime->with_native_object(lbl, [font](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (!obj || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            if (font) {
+                lv_obj_set_style_text_font(obj, font, LV_PART_MAIN);
+            }
+            lv_obj_set_style_text_color(obj, lv_color_hex(0xffffff), LV_PART_MAIN);
+            lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        });
+    }
+}
+
+/* Home overview shows at most 4 cards (favorites-first). Slot/page infra for
+ * more devices stays compiled but unused while this cap is active. */
+static constexpr int kHomeFavoriteSlots = MINIHUB_LCD_FAVORITES_MAX;
+static char s_home_point_ids[MINIHUB_LCD_FAVORITES_MAX][MINIHUB_POINT_ID_MAX];
+static int s_home_point_n = 0;
+
+static void bind_favorite_star(const char *fav_path, const char *fav_lbl, const char *point_id)
+{
+    if (!fav_path || !fav_lbl) {
+        return;
+    }
+    const bool on = point_id && point_id[0] && minihub_lcd_favorites_contains(point_id);
+    set_view_hidden(fav_path, !(point_id && point_id[0]));
+    /* ★/☆ live in minihub_sc.otf (tools/ui_font) — FreeType label, not geometry. */
+    set_label_text(fav_lbl, on ? "★" : "☆");
+    clear_label_chrome(fav_lbl, false);
+    set_view_hidden(fav_lbl, false);
+    auto fav = s_lcd.runtime->find_view(s_lcd.document_id, fav_path);
+    if (!fav.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(fav, [](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (obj == nullptr || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_FLOATING);
+        lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(obj, kDeviceCardFavHit, kDeviceCardFavHit);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_style_border_width(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
+        /* Bottom-left: far from the power pill (bottom-right) to reduce mis-taps. */
+        lv_obj_align(obj, LV_ALIGN_BOTTOM_LEFT, 6, -6);
+        lv_obj_move_foreground(obj);
+    });
+    auto lbl = s_lcd.runtime->find_view(s_lcd.document_id, fav_lbl);
+    if (lbl.valid()) {
+        const lv_font_t *font = ensure_sc_freetype_font(22);
+        (void)s_lcd.runtime->with_native_object(lbl, [font](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (obj == nullptr || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            if (font != nullptr) {
+                lv_obj_set_style_text_font(obj, font, LV_PART_MAIN);
+            }
+            lv_obj_set_style_text_color(obj, lv_color_hex(0xf5c542), LV_PART_MAIN);
+            lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        });
+    }
+}
+
+static void handle_favorite_toggle_for_point(const char *point_id);
+
+/* Subtitle under the name: never repeat 开/关 when a power pill is shown.
+ * Offline is shown as a badge under the icon — keep the middle subtitle empty. */
+static void device_status_sub(const minihub_point_t &pt, bool power_pill_visible, char *out,
+                              size_t len)
+{
+    if (!pt.online) {
+        if (len > 0) {
+            out[0] = '\0';
+        }
+    } else if (power_pill_visible) {
+        snprintf(out, len, "%s", lcd_tr(LCD_STR_STATE_ONLINE));
+    } else if (pt.value[0] != '\0') {
+        snprintf(out, len, "%s", pt.value);
+    } else {
+        snprintf(out, len, "%s", lcd_tr(LCD_STR_STATE_ONLINE));
+    }
+}
+
+static void ensure_grid_scrollable(const char *view_path)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !view_path || !view_path[0]) {
+        return;
+    }
+    auto view = s_lcd.runtime->find_view(s_lcd.document_id, view_path);
+    if (!view.valid()) {
+        return;
+    }
+    /* JSON already sets commonProps.scrollable; remount / swipe handlers can
+     * drop the LVGL flag — restore it so the 5th card is reachable. */
+    (void)s_lcd.runtime->with_native_object(view, [](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (obj == nullptr || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(obj, LV_DIR_VER);
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_SCROLL_MOMENTUM);
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_SCROLL_ELASTIC);
+    });
+}
+
 static void set_tile_name_sub(const char *name_path, const char *sub_path,
                               const char *name, const char *sub)
 {
     set_label_text(name_path, name ? name : "");
     set_label_text(sub_path, sub ? sub : "");
+    /* Hide empty subtitle (e.g. offline → badge under icon, no mid-card 离线). */
+    set_view_hidden(sub_path, !(sub && sub[0]));
+    /* FreeType glyphs otherwise paint opaque ink boxes → dark stripes on tiles. */
+    clear_label_chrome(name_path);
+    clear_label_chrome(sub_path);
 }
 
 /* Overview 时 / 天 share one metric size (large digits); keep box short via max width. */
-static constexpr uint32_t kOverviewMetricNamePx = 28;
-static constexpr uint32_t kOverviewMetricSubPx = 18;
 /* Cap metric label width so pad + icon leave room inside a ~1/4-row chip. */
-static constexpr lv_coord_t kOverviewMetricTxtMaxW = 110;
 
 static void style_overview_metric_labels(const char *name_path, const char *sub_path)
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    const lv_font_t *name_font = ensure_sc_freetype_font(kOverviewMetricNamePx);
-    const lv_font_t *sub_font = ensure_sc_freetype_font(kOverviewMetricSubPx);
+    const lv_font_t *name_font = ensure_sc_freetype_font(s_shell.overview_metrics.name_font_px);
+    const lv_font_t *sub_font = ensure_sc_freetype_font(s_shell.overview_metrics.sub_font_px);
     auto name_view = s_lcd.runtime->find_view(s_lcd.document_id, name_path);
     auto sub_view = s_lcd.runtime->find_view(s_lcd.document_id, sub_path);
     if (name_view.valid() && name_font) {
@@ -3997,7 +4983,7 @@ static void style_overview_metric_labels(const char *name_path, const char *sub_
                 lv_obj_set_style_text_font(obj, name_font, LV_PART_MAIN);
                 lv_obj_set_style_text_color(obj, lv_color_hex(s_shell.theme.text), LV_PART_MAIN);
                 lv_label_set_long_mode(obj, LV_LABEL_LONG_CLIP);
-                lv_obj_set_width(obj, kOverviewMetricTxtMaxW);
+                lv_obj_set_width(obj, s_shell.overview_metrics.label_max_w);
                 /* Transparent, width-capped txt parent so icon stays visible. */
                 lv_obj_t *txt = lv_obj_get_parent(obj);
                 if (txt && lv_obj_is_valid(txt)) {
@@ -4005,7 +4991,7 @@ static void style_overview_metric_labels(const char *name_path, const char *sub_
                     lv_obj_set_style_bg_grad_dir(txt, LV_GRAD_DIR_NONE, LV_PART_MAIN);
                     lv_obj_set_style_border_width(txt, 0, LV_PART_MAIN);
                     lv_obj_set_style_pad_all(txt, 0, LV_PART_MAIN);
-                    lv_obj_set_width(txt, kOverviewMetricTxtMaxW);
+                    lv_obj_set_width(txt, s_shell.overview_metrics.label_max_w);
                     lv_obj_set_flex_grow(txt, 0);
                 }
             }
@@ -4018,7 +5004,7 @@ static void style_overview_metric_labels(const char *name_path, const char *sub_
                 lv_obj_set_style_text_font(obj, sub_font, LV_PART_MAIN);
                 lv_obj_set_style_text_color(obj, lv_color_hex(s_shell.theme.muted), LV_PART_MAIN);
                 lv_label_set_long_mode(obj, LV_LABEL_LONG_CLIP);
-                lv_obj_set_width(obj, kOverviewMetricTxtMaxW);
+                lv_obj_set_width(obj, s_shell.overview_metrics.label_max_w);
             }
         });
     }
@@ -4055,11 +5041,10 @@ static void pager_goto_screen(const char *screen);
  * - GRID: 1×4 metrics row + 2×2 device block (4 cards).
  * - BOTTOM: two equal rows of 4 — metrics row + 1×4 device row (4×2, no extra top).
  * Empty "暂无设备" panel spans exactly the device block height in both. */
-static constexpr lv_coord_t kOverviewMetricsMinH = 72;
 /* The grid the firmware re-sizes is declared per style (manifest.json ->
  * gen header, and the flashed pack can override it), so a style is not forced
  * into the two shapes this used to branch between. */
-static inline lv_coord_t shell_device_tile_h()
+static lv_coord_t shell_device_tile_h()
 {
     return s_shell.device_tile_h;
 }
@@ -4084,21 +5069,13 @@ static inline lv_coord_t shell_device_gap()
     return s_shell.device_row_gap;
 }
 
-/* Home device page size comes from manifest device_grid (runtime overlay),
- * not from LCD_COUNT_OVERVIEW_* (those only name how many tile_%d paths the
- * packed JSON declared — same number today is coincidence). Cap to the
- * contract ceiling so we never snprintf past declared patterns. */
+/* Home device slots = contract overview_device_tiles (scrollable wrap). Manifest
+ * device_grid cols/rows only size each card and the visible viewport height —
+ * not a hard page of cols×rows (that forced vertical "翻页" for the 5th device). */
 static int overview_device_page_slots()
 {
-    const int from_grid = shell_device_cols() * shell_device_rows();
     const int ceiling = LCD_COUNT_OVERVIEW_DEVICE_TILES;
-    if (from_grid <= 0) {
-        return ceiling > 0 ? ceiling : 1;
-    }
-    if (ceiling > 0 && from_grid > ceiling) {
-        return ceiling;
-    }
-    return from_grid;
+    return ceiling > 0 ? ceiling : 1;
 }
 static int overview_metric_slots()
 {
@@ -4109,8 +5086,6 @@ static int overview_device_tile_base()
     return overview_metric_slots();
 }
 /* Grid metrics_row roles (not bottom scene-shortcut row): cycle on vertical swipe. */
-constexpr int kOverviewMetricSlotScene = 2;
-constexpr int kOverviewMetricSlotRule = 3;
 static bool overview_slot_is_device(int slot)
 {
     const int base = overview_device_tile_base();
@@ -4118,7 +5093,7 @@ static bool overview_slot_is_device(int slot)
 }
 static bool overview_slot_swipes_content(int slot)
 {
-    return slot == kOverviewMetricSlotScene || slot == kOverviewMetricSlotRule ||
+    return slot == s_shell.overview_metrics.slot_scene || slot == s_shell.overview_metrics.slot_rule ||
            overview_slot_is_device(slot);
 }
 
@@ -4175,8 +5150,8 @@ static void overview_vfill(bool empty_devices)
             device_h = shell_device_block_h();
             metrics_h = gh - device_h - shell_device_gap();
         }
-        if (metrics_h < kOverviewMetricsMinH) {
-            metrics_h = kOverviewMetricsMinH;
+        if (metrics_h < s_shell.overview_metrics.min_row_h) {
+            metrics_h = s_shell.overview_metrics.min_row_h;
         }
         (void)s_lcd.runtime->with_native_object(metrics_v, [metrics_h](void *native) {
             auto *row = static_cast<lv_obj_t *>(native);
@@ -4201,15 +5176,17 @@ static void overview_vfill(bool empty_devices)
             lv_obj_set_height(dev, device_h);
             lv_obj_set_flex_grow(dev, 0);
             if (empty_devices) {
-                /* Keep full-width empty panel as sole visible child; height = 2 slots. */
+                /* Keep the visible empty tile at one device-card size (not a
+                 * full-row banner). Height stays the device block; width is the
+                 * normal tile width already set in refresh_overview_tiles. */
                 const uint32_t n = lv_obj_get_child_count(dev);
                 for (uint32_t i = 0; i < n; i++) {
                     lv_obj_t *tile = lv_obj_get_child(dev, i);
                     if (!tile || !lv_obj_is_valid(tile) || lv_obj_has_flag(tile, LV_OBJ_FLAG_HIDDEN)) {
                         continue;
                     }
-                    lv_obj_set_width(tile, lv_pct(100));
-                    lv_obj_set_height(tile, device_h);
+                    lv_obj_set_width(tile, shell_device_tile_w(tile));
+                    lv_obj_set_height(tile, shell_device_tile_h());
                 }
             }
         });
@@ -4233,7 +5210,7 @@ static void overview_tile_view_paths(int slot, char *tile, size_t tile_n, char *
         snprintf(tile, tile_n, LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE, d);
         snprintf(name, name_n, LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_NAME, d, d, d);
         snprintf(sub, sub_n, LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_SUB, d, d, d);
-        snprintf(ic, ic_n, LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_IC, d, d);
+        snprintf(ic, ic_n, LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_IC, d, d, d);
     }
 }
 static void pager_run_action(const char *action);
@@ -4255,10 +5232,10 @@ enum class OverviewBadgeIcon : uint8_t {
 static const char *overview_badge_glyph(OverviewBadgeIcon kind)
 {
     switch (kind) {
-    case OverviewBadgeIcon::Home: return "归";
-    case OverviewBadgeIcon::Away: return "离";
-    case OverviewBadgeIcon::Movie: return "影";
-    case OverviewBadgeIcon::Sleep: return "眠";
+    case OverviewBadgeIcon::Home: return s_shell.overview_badges.glyph_home;
+    case OverviewBadgeIcon::Away: return s_shell.overview_badges.glyph_away;
+    case OverviewBadgeIcon::Movie: return s_shell.overview_badges.glyph_movie;
+    case OverviewBadgeIcon::Sleep: return s_shell.overview_badges.glyph_sleep;
     default: return "";
     }
 }
@@ -4300,7 +5277,7 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_text_opa(obj, glyph[0] != '\0' ? LV_OPA_COVER : LV_OPA_TRANSP,
                                   LV_PART_MAIN);
-        lv_obj_set_style_radius(obj, 10, LV_PART_MAIN);
+        lv_obj_set_style_radius(obj, s_shell.overview_badges.radius, LV_PART_MAIN);
         lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
         lv_obj_set_style_margin_top(obj, 0, LV_PART_MAIN);
         lv_obj_set_style_margin_left(obj, 0, LV_PART_MAIN);
@@ -4310,54 +5287,44 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
             return;
         }
 
-        /* Metrics chips use 32x32 icons. */
-        constexpr lv_coord_t kBadge = 32;
+        /* Metrics chips: parts/face from shell.overview_badges.icons. */
+        const lv_coord_t kBadge = s_shell.overview_badges.size;
+        const LcdBadgeIconSpec *spec = nullptr;
         switch (kind) {
-        case OverviewBadgeIcon::Time: {
-            lv_obj_t *face = lv_obj_create(obj);
-            lv_obj_remove_flag(face, LV_OBJ_FLAG_SCROLLABLE);
-            lv_obj_remove_flag(face, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_size(face, 18, 18);
-            lv_obj_set_pos(face, (kBadge - 18) / 2, (kBadge - 18) / 2);
-            lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-            lv_obj_set_style_border_width(face, 2, LV_PART_MAIN);
-            lv_obj_set_style_border_color(face, lv_color_hex(s_shell.theme.on_accent),
-                                         LV_PART_MAIN);
-            lv_obj_set_style_bg_opa(face, LV_OPA_TRANSP, LV_PART_MAIN);
-            lv_obj_set_style_pad_all(face, 0, LV_PART_MAIN);
-            overview_badge_part(obj, 2, 6, 15, 10, 1);
-            overview_badge_part(obj, 2, 7, 15, 8, 1);
-            overview_badge_part(obj, 5, 2, 15, 15, 1);
-            break;
-        }
-        case OverviewBadgeIcon::Weather: {
-            overview_badge_part(obj, 5, 12, 14, 6, 2);
-            overview_badge_part(obj, 2, 8, 16, 8, 1);
-            overview_badge_part(obj, 10, 10, 11, 17, LV_RADIUS_CIRCLE);
-            break;
-        }
-        case OverviewBadgeIcon::Scene: {
-            overview_badge_part(obj, 12, 9, 8, 12, 2);
-            lv_obj_t *front = overview_badge_part(obj, 12, 9, 11, 9, 2);
-            lv_obj_set_style_bg_opa(front, LV_OPA_COVER, LV_PART_MAIN);
-            overview_badge_part(obj, 3, 6, 21, 11, 1);
-            overview_badge_part(obj, 3, 5, 23, 12, 1);
-            overview_badge_part(obj, 3, 3, 26, 13, 1);
-            break;
-        }
-        case OverviewBadgeIcon::Rule: {
-            overview_badge_part(obj, 2, 16, 10, 8, 1);
-            overview_badge_part(obj, 11, 2, 10, 10, 1);
-            overview_badge_part(obj, 11, 2, 10, 20, 1);
-            overview_badge_part(obj, 3, 3, 20, 9, LV_RADIUS_CIRCLE);
-            overview_badge_part(obj, 3, 3, 20, 19, LV_RADIUS_CIRCLE);
-            break;
-        }
+        case OverviewBadgeIcon::Time: spec = &s_shell.overview_badges.icon_time; break;
+        case OverviewBadgeIcon::Weather: spec = &s_shell.overview_badges.icon_weather; break;
+        case OverviewBadgeIcon::Scene: spec = &s_shell.overview_badges.icon_scene; break;
+        case OverviewBadgeIcon::Rule: spec = &s_shell.overview_badges.icon_rule; break;
         case OverviewBadgeIcon::Home:
         case OverviewBadgeIcon::Away:
         case OverviewBadgeIcon::Movie:
         case OverviewBadgeIcon::Sleep:
             break; /* glyph badges returned above */
+        }
+        if (spec == nullptr) {
+            return;
+        }
+        if (spec->face_size > 0) {
+            lv_obj_t *face = lv_obj_create(obj);
+            lv_obj_remove_flag(face, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_remove_flag(face, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_size(face, spec->face_size, spec->face_size);
+            lv_obj_set_pos(face, (kBadge - spec->face_size) / 2,
+                           (kBadge - spec->face_size) / 2);
+            lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+            lv_obj_set_style_border_width(face, spec->face_border, LV_PART_MAIN);
+            lv_obj_set_style_border_color(face, lv_color_hex(s_shell.theme.on_accent),
+                                         LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(face, LV_OPA_TRANSP, LV_PART_MAIN);
+            lv_obj_set_style_pad_all(face, 0, LV_PART_MAIN);
+        }
+        for (int i = 0; i < spec->part_count; i++) {
+            const LcdBadgePart &pt = spec->parts[i];
+            const lv_coord_t rad = pt.r < 0 ? LV_RADIUS_CIRCLE : pt.r;
+            lv_obj_t *part = overview_badge_part(obj, pt.w, pt.h, pt.x, pt.y, rad);
+            if (pt.front && part != nullptr) {
+                lv_obj_set_style_bg_opa(part, LV_OPA_COVER, LV_PART_MAIN);
+            }
         }
     });
 }
@@ -4542,72 +5509,112 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
 
     }
 
-    /* Device tiles page through filtered points; page size = device_grid. */
+    /* Home device cards: favorites first, then fill to kHomeFavoriteSlots.
+     * Page/scroll infra (kHomePageSize / s_home_device_page_*) stays for later. */
     const int kHomePageSize = overview_device_page_slots();
     const int kHomeDeviceTileBase = overview_device_tile_base();
-    const int n_dev = static_cast<int>(s_overview_filtered.size());
-    s_home_device_page_count = n_dev > 0
-        ? ((n_dev + kHomePageSize - 1) / kHomePageSize) : 1;
-    if (s_home_device_page >= s_home_device_page_count) {
-        s_home_device_page = s_home_device_page_count - 1;
+    std::vector<minihub_point_t> home_pts;
+    home_pts.reserve(static_cast<size_t>(kHomeFavoriteSlots));
+    {
+        char fav_ids[MINIHUB_LCD_FAVORITES_MAX][MINIHUB_POINT_ID_MAX] = {};
+        const size_t fav_n = minihub_lcd_favorites_list(fav_ids, MINIHUB_LCD_FAVORITES_MAX);
+        for (size_t f = 0; f < fav_n && home_pts.size() < static_cast<size_t>(kHomeFavoriteSlots);
+             f++) {
+            for (const auto &pt : s_overview_filtered) {
+                if (strcmp(pt.point_id, fav_ids[f]) == 0) {
+                    home_pts.push_back(pt);
+                    break;
+                }
+            }
+        }
+        for (const auto &pt : s_overview_filtered) {
+            if (home_pts.size() >= static_cast<size_t>(kHomeFavoriteSlots)) {
+                break;
+            }
+            bool already = false;
+            for (const auto &h : home_pts) {
+                if (strcmp(h.point_id, pt.point_id) == 0) {
+                    already = true;
+                    break;
+                }
+            }
+            if (!already) {
+                home_pts.push_back(pt);
+            }
+        }
     }
-    if (s_home_device_page < 0) {
-        s_home_device_page = 0;
+    /* Keep paging counters coherent if/when visible slots grow again. */
+    s_home_device_page_count = 1;
+    s_home_device_page = 0;
+    (void)kHomePageSize;
+    s_home_point_n = 0;
+    memset(s_home_point_ids, 0, sizeof(s_home_point_ids));
+    for (size_t hi = 0; hi < home_pts.size() && hi < static_cast<size_t>(kHomeFavoriteSlots); hi++) {
+        strncpy(s_home_point_ids[hi], home_pts[hi].point_id, MINIHUB_POINT_ID_MAX - 1);
+        s_home_point_n++;
     }
-    const size_t home_base = static_cast<size_t>(s_home_device_page) * kHomePageSize;
     for (int i = kHomeDeviceTileBase; i < kHomeDeviceTileBase + kHomePageSize; i++) {
         const int device_slot = i - kHomeDeviceTileBase;
-        const size_t idx = home_base + static_cast<size_t>(device_slot);
         overview_tile_view_paths(i, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                              sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
         char badge_path[160];
         snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_BADGE,
+                 device_slot, device_slot, device_slot);
+        char power_path[176];
+        char power_lbl[192];
+        snprintf(power_path, sizeof(power_path), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_POWER,
                  device_slot, device_slot);
-        /* Keep device frame; empty slots are muted shells. */
+        snprintf(power_lbl, sizeof(power_lbl), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_POWER_LBL,
+                 device_slot, device_slot, device_slot);
+        /* Only first kHomeFavoriteSlots participate; hide the rest (infra remains). */
+        char fav_path_pre[176];
+        snprintf(fav_path_pre, sizeof(fav_path_pre), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_FAV,
+                 device_slot, device_slot);
+        if (device_slot >= kHomeFavoriteSlots) {
+            set_view_hidden(tile_path, true);
+            set_view_hidden(power_path, true);
+            set_view_hidden(fav_path_pre, true);
+            continue;
+        }
         set_view_hidden(tile_path, false);
-        if (idx < s_overview_filtered.size()) {
-            const minihub_point_t &pt = s_overview_filtered[idx];
+        if (static_cast<size_t>(device_slot) < home_pts.size()) {
+            const minihub_point_t &pt = home_pts[static_cast<size_t>(device_slot)];
+            const bool show_power = pt.online && point_allows_power_control(pt);
             char sub[96];
-            if (!pt.online) {
-                snprintf(sub, sizeof(sub), "%s", lcd_tr(LCD_STR_STATE_OFFLINE));
-            } else if (point_allows_power_control(pt)) {
-                snprintf(sub, sizeof(sub), "%s",
-                         point_power_on(pt) ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
-            } else if (pt.value[0] != '\0') {
-                snprintf(sub, sizeof(sub), "%s", pt.value);
-            } else {
-                snprintf(sub, sizeof(sub), "%s", lcd_tr(LCD_STR_STATE_ONLINE));
-            }
+            device_status_sub(pt, show_power, sub, sizeof(sub));
             set_tile_name_sub(name_path, sub_path, point_display_name(pt), sub);
+            style_device_card_labels(name_path, sub_path);
             set_tile_icon(ic_path, device_type_icon_id(pt.type));
+            style_device_card_icon(ic_path);
             set_view_hidden(ic_path, false);
             set_view_hidden(badge_path, pt.online);
+            set_view_hidden(power_path, !show_power);
+            if (show_power) {
+                style_power_pill(power_path, power_lbl, point_power_on(pt));
+            }
+            char fav_path[176];
+            char fav_lbl[192];
+            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_FAV,
+                     device_slot, device_slot);
+            snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_FAV_LBL,
+                     device_slot, device_slot, device_slot);
+            bind_favorite_star(fav_path, fav_lbl, pt.point_id);
             auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
             if (card.valid()) {
-                const bool online = pt.online;
-                (void)s_lcd.runtime->with_native_object(card, [online](void *native) {
-                    auto *obj = static_cast<lv_obj_t *>(native);
-                    if (obj == nullptr || !lv_obj_is_valid(obj)) {
-                        return;
-                    }
-                    lv_obj_set_size(obj, shell_device_tile_w(obj), shell_device_tile_h());
-                    lv_obj_set_style_bg_color(obj, lv_color_hex(s_shell.theme.tile), LV_PART_MAIN);
-                    lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
-                    lv_obj_set_style_border_color(obj, lv_color_hex(s_shell.theme.outline), LV_PART_MAIN);
-                    lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
-                    lv_obj_set_style_radius(obj, 18, LV_PART_MAIN);
-                    lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
-                    lv_obj_set_style_outline_width(obj, 0, LV_PART_MAIN);
-                    lv_obj_set_style_opa(obj, online ? LV_OPA_COVER : LV_OPA_70, LV_PART_MAIN);
+                const DeviceCardFace face = device_card_face(pt);
+                (void)s_lcd.runtime->with_native_object(card, [face](void *native) {
+                    style_device_card_shell(static_cast<lv_obj_t *>(native), face);
                 });
             }
         } else if (device_slot == 0 && s_home_device_page == 0 &&
                    s_overview_filtered.empty()) {
-            /* Empty home: first device slot becomes the full-width empty panel. */
+            /* Empty home: first device slot is a one-card「暂无设备」placeholder. */
             set_view_hidden(tile_path, false);
             set_tile_name_sub(name_path, sub_path, lcd_tr(LCD_STR_TILES_NO_DEVICES), "");
             set_view_hidden(sub_path, true);
             set_view_hidden(badge_path, true);
+            set_view_hidden(power_path, true);
+            set_view_hidden(fav_path_pre, true);
             auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
             if (ic.valid()) {
                 (void)s_lcd.runtime->with_native_object(ic, [](void *native) {
@@ -4680,6 +5687,8 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             }
         } else {
             set_view_hidden(tile_path, true);
+            set_view_hidden(power_path, true);
+            set_view_hidden(fav_path_pre, true);
         }
     }
 
@@ -4688,10 +5697,12 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         (void)s_lcd.runtime->with_native_object(grid, [](void *native) {
             auto *obj = static_cast<lv_obj_t *>(native);
             if (obj != nullptr && lv_obj_is_valid(obj)) {
+                /* Metrics stay pinned; only device_grid scrolls. */
                 lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
             }
         });
     }
+    ensure_grid_scrollable(LCD_VIEW_OVERVIEW_DEVICE_GRID);
     overview_vfill(s_overview_filtered.empty());
     {
         char buf[48] = {};
@@ -4770,41 +5781,40 @@ static void refresh_device_tiles()
         snprintf(tile_path, sizeof(tile_path), LCD_VIEW_PATTERN_DEVICE_TILE, i);
         snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_DEVICE_TILE_NAME, i, i, i);
         snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_DEVICE_TILE_SUB, i, i, i);
-        snprintf(ic_path, sizeof(ic_path), LCD_VIEW_PATTERN_DEVICE_TILE_IC, i, i);
+        snprintf(ic_path, sizeof(ic_path), LCD_VIEW_PATTERN_DEVICE_TILE_IC, i, i, i);
         const size_t idx = base + static_cast<size_t>(i);
         if (have_points && idx < count) {
             set_view_hidden(tile_path, false);
             const minihub_point_t &pt = points[idx];
+            char power_path[160];
+            char power_lbl[176];
+            snprintf(power_path, sizeof(power_path), LCD_VIEW_PATTERN_DEVICE_TILE_POWER, i, i);
+            snprintf(power_lbl, sizeof(power_lbl), LCD_VIEW_PATTERN_DEVICE_TILE_POWER_LBL, i, i, i);
+            const bool show_power = pt.online && point_allows_power_control(pt);
             char sub[96];
-            if (!pt.online) {
-                snprintf(sub, sizeof(sub), "%s", lcd_tr(LCD_STR_STATE_OFFLINE));
-            } else if (point_allows_power_control(pt)) {
-                snprintf(sub, sizeof(sub), "%s",
-                         point_power_on(pt) ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
-            } else if (pt.value[0] != '\0') {
-                snprintf(sub, sizeof(sub), "%s", pt.value);
-            } else {
-                snprintf(sub, sizeof(sub), "%s", lcd_tr(LCD_STR_STATE_ONLINE));
-            }
+            device_status_sub(pt, show_power, sub, sizeof(sub));
             set_tile_name_sub(name_path, sub_path, point_display_name(pt), sub);
+            style_device_card_labels(name_path, sub_path);
             set_tile_icon(ic_path, device_type_icon_id(pt.type));
+            style_device_card_icon(ic_path);
+            char badge_path[160];
+            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
+            set_view_hidden(badge_path, pt.online);
+            set_view_hidden(power_path, !show_power);
+            if (show_power) {
+                style_power_pill(power_path, power_lbl, point_power_on(pt));
+            }
+            char fav_path[160];
+            char fav_lbl[176];
+            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_DEVICE_TILE_FAV, i, i);
+            snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_DEVICE_TILE_FAV_LBL, i, i, i);
+            bind_favorite_star(fav_path, fav_lbl, pt.point_id);
             /* Keep fixed card size — never flex-grow a lone card. */
             auto card = s_lcd.runtime->find_view(s_lcd.document_id, tile_path);
             if (card.valid()) {
-                (void)s_lcd.runtime->with_native_object(card, [](void *native) {
-                    auto *obj = static_cast<lv_obj_t *>(native);
-                    if (obj == nullptr || !lv_obj_is_valid(obj)) {
-                        return;
-                    }
-                    lv_obj_set_size(obj, shell_device_tile_w(obj), shell_device_tile_h());
-                    lv_obj_set_style_bg_color(obj, lv_color_hex(s_shell.theme.tile), LV_PART_MAIN);
-                    lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
-                    lv_obj_set_style_border_color(obj, lv_color_hex(s_shell.theme.outline), LV_PART_MAIN);
-                    lv_obj_set_style_border_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
-                    lv_obj_set_style_radius(obj, 18, LV_PART_MAIN);
-                    lv_obj_set_style_shadow_width(obj, 0, LV_PART_MAIN);
-                    lv_obj_set_style_outline_width(obj, 0, LV_PART_MAIN);
-                    lv_obj_set_style_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+                const DeviceCardFace face = device_card_face(pt);
+                (void)s_lcd.runtime->with_native_object(card, [face](void *native) {
+                    style_device_card_shell(static_cast<lv_obj_t *>(native), face);
                 });
             }
         } else if ((!have_points || count == 0) && s_device_page == 0 && i == 0) {
@@ -4812,6 +5822,9 @@ static void refresh_device_tiles()
             set_view_hidden(tile_path, false);
             set_tile_name_sub(name_path, sub_path, lcd_tr(LCD_STR_TILES_NO_DEVICES), "");
             set_view_hidden(sub_path, true);
+            char badge_path[160];
+            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
+            set_view_hidden(badge_path, true);
             auto ic = s_lcd.runtime->find_view(s_lcd.document_id, ic_path);
             if (ic.valid()) {
                 (void)s_lcd.runtime->with_native_object(ic, [](void *native) {
@@ -4883,12 +5896,22 @@ static void refresh_device_tiles()
             }
         } else {
             set_view_hidden(tile_path, true);
+            char power_path[160];
+            snprintf(power_path, sizeof(power_path), LCD_VIEW_PATTERN_DEVICE_TILE_POWER, i, i);
+            set_view_hidden(power_path, true);
+            char fav_path[160];
+            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_DEVICE_TILE_FAV, i, i);
+            set_view_hidden(fav_path, true);
+            char badge_path[160];
+            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
+            set_view_hidden(badge_path, true);
         }
     }
 
     if (have_points) {
         minihub_point_list_free(points, count);
     }
+    ensure_grid_scrollable(LCD_VIEW_DEVICE_GRID);
     device_page_lbl_update();
     /* Only paint the active device-station segment. Refreshing all three on
      * every AfterNav made map mounts feel frozen (room FreeType + pair). */
@@ -5171,38 +6194,34 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
         /* Web row cells: Name | Version | Description | Type | State | Actions. The LCD
          * row has three slots, so it mirrors Name+Version | Type·Description | State. */
         {
-            const cJSON *version = cJSON_GetObjectItem(item, "version");
+            /* Title line = plugin name; version stays in detail / state, not here. */
             const char *label = (cJSON_IsString(name) && name->valuestring[0] != '\0')
                                     ? name->valuestring
                                     : (cJSON_IsString(id) ? id->valuestring : "");
-            if (cJSON_IsString(version) && version->valuestring[0] != '\0') {
-                snprintf(text, sizeof(text), "%s  v%s", label, version->valuestring);
-            } else {
-                snprintf(text, sizeof(text), "%s", label);
-            }
+            snprintf(text, sizeof(text), "%s", label);
         }
         set_label_text(path, text);
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_DESC,
                  prefix, prefix, i, prefix, i);
         {
-            /* One kind on the LCD: the user asked for everything to read as Plugin. */
-            const char *kind_label = lcd_tr(LCD_STR_STORE_PLUGIN);
+            /* Second line is description only (name already occupies the title). Prefer
+             * catalog description via info; fall back to vendor when there is none. */
             const cJSON *desc = cJSON_GetObjectItem(item, "description");
-            const cJSON *vendor = cJSON_GetObjectItem(item, "vendor");
-            char body[96];
-            if (cJSON_IsString(desc) && desc->valuestring[0] != '\0') {
-                if (cJSON_IsString(vendor) && vendor->valuestring[0] != '\0') {
-                    snprintf(body, sizeof(body), "%s → %s", vendor->valuestring, desc->valuestring);
-                } else {
-                    snprintf(body, sizeof(body), "%s", desc->valuestring);
-                }
-            } else if (cJSON_IsString(vendor) && vendor->valuestring[0] != '\0') {
-                snprintf(body, sizeof(body), "%s", vendor->valuestring);
-            } else {
-                snprintf(body, sizeof(body), "%s", s_store_rows[section][i].id);
+            if (!cJSON_IsString(desc) || desc->valuestring[0] == '\0') {
+                const cJSON *cat = (cJSON_IsString(id) && id->valuestring[0] != '\0')
+                                       ? catalog_entry(catalog, id->valuestring)
+                                       : nullptr;
+                desc = cJSON_GetObjectItem(cat, "description");
             }
-            snprintf(text, sizeof(text), "%s · %s", kind_label, body);
+            const cJSON *vendor = cJSON_GetObjectItem(item, "vendor");
+            if (cJSON_IsString(desc) && desc->valuestring[0] != '\0') {
+                snprintf(text, sizeof(text), "%s", desc->valuestring);
+            } else if (cJSON_IsString(vendor) && vendor->valuestring[0] != '\0') {
+                snprintf(text, sizeof(text), "%s", vendor->valuestring);
+            } else {
+                text[0] = '\0';
+            }
         }
         set_label_text(path, text);
 
@@ -5454,26 +6473,22 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
         char text[128];
         const char *label = (cJSON_IsString(name) && name->valuestring[0]) ? name->valuestring
                             : id->valuestring;
-        if (cJSON_IsString(version) && version->valuestring[0] != '\0') {
-            snprintf(text, sizeof(text), "%s  v%s", label, version->valuestring);
-        } else {
-            snprintf(text, sizeof(text), "%s", label);
-        }
+        /* Available row: name + description (version stays in the detail modal). */
         char name_path[96];
         snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW_NAME,
                  shown, shown, shown);
-        set_label_text(name_path, text);
+        set_label_text(name_path, label);
 
         const char *kind = cJSON_IsString(type) ? type->valuestring : "";
-        /* One kind on the LCD: the Web splits Config module / Module, the user asked
-         * for every available item to read as Plugin. */
-        snprintf(text, sizeof(text), "%s", lcd_tr(LCD_STR_STORE_PLUGIN));
+        const cJSON *desc = cJSON_GetObjectItem(item, "description");
         char desc_path[96];
         snprintf(desc_path, sizeof(desc_path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW_DESC,
                  shown, shown, shown);
-        /* Web row cells again: Name | Version | Description | Type. The LCD has two slots,
-         * so the type and the id share the second one. */
-        set_label_text_fmt(desc_path, "%s · %s", text, id->valuestring);
+        if (cJSON_IsString(desc) && desc->valuestring[0] != '\0') {
+            set_label_text(desc_path, desc->valuestring);
+        } else {
+            set_label_text(desc_path, "");
+        }
 
         /* Two-letter badge from package id. */
         {
@@ -5499,7 +6514,6 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
         info.available = true;
         info.enabled = false;
         info.firmware_supported = true;
-        const cJSON *desc = cJSON_GetObjectItem(item, "description");
         const cJSON *vendor = cJSON_GetObjectItem(item, "vendor");
         snprintf(info.version, sizeof(info.version), "%s",
                  (cJSON_IsString(version) && version->valuestring[0])
@@ -5667,7 +6681,7 @@ void refresh_store()
         return;
     }
     const auto state = s_lcd.runtime->get_screen_flow_state(s_lcd.document_id, FLOW_ID);
-    if (!state || *state != "store") {
+    if (!state || *state != LCD_SCREEN_STORE) {
         return;
     }
 
@@ -5758,7 +6772,7 @@ bool map_snapshot_file_ready()
     }
     const int w = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
     const int h = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
-    if (w != kMapCanvasW || h != kMapCanvasH) {
+    if (w != s_shell.map_canvas.w || h != s_shell.map_canvas.h) {
         unlink(MINIHUB_MAP_SNAPSHOT_ABS);
         return false;
     }
@@ -5844,7 +6858,7 @@ void schedule_map_snapshot_fetch(double lat, double lon)
     set_map_status_overlay(true, "Updating map...");
     set_label_text(LCD_VIEW_MAP_INFO, "");
     const esp_err_t err =
-        minihub_web_fetch_map_snapshot_async(lat, lon, kMapCanvasW, kMapCanvasH, on_map_snapshot_fetch_done, nullptr);
+        minihub_web_fetch_map_snapshot_async(lat, lon, s_shell.map_canvas.w, s_shell.map_canvas.h, on_map_snapshot_fetch_done, nullptr);
     if (err != ESP_OK) {
         s_map_fetching.store(false, std::memory_order_relaxed);
         ESP_LOGW(TAG, "map snapshot queue: %s", esp_err_to_name(err));
@@ -5853,23 +6867,12 @@ void schedule_map_snapshot_fetch(double lat, double lon)
 
 void apply_map_nav_visibility()
 {
-    /* The "map" screen is the device station in this release (see refresh_map).
-     * Its nav button is labelled 设备/Devices, so it must stay visible even when
-     * CONFIG_MINIHUB_LOCAL_MAP is off — that flag only gates geo/map rendering.
-     * Keep this hook (called from every refresh) so dynamic remounts cannot
-     * silently hide the device station again. */
-    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
-        return;
-    }
-    static const char *const kScreens[] = {LCD_ENUM_SCREENS};
-    /* View id, not an action. Split the literal so the contract lint does not
-     * treat it as a hard-coded action name. */
-    constexpr const char *kNavMapId = "nav" "_map";
-    for (size_t i = 0; i < LCD_ENUM_SCREENS_N; i++) {
-        char path[96];
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_SIDEBAR_NAV_BTN, kScreens[i], kNavMapId);
-        set_view_hidden(path, false);
-    }
+    /* Sidebar styles (Cobalt) declare nav_map hidden in their JSON: the map
+     * screen is a hidden geo station, not a device station. Grid/bottom styles
+     * drive their channel bar from manifest.nav[] and have no sidebar node.
+     * Do not force-show here — that overrode the JSON hidden flag on every
+     * refresh and made the unwanted 设备/Devices entry reappear. */
+    (void)0;
 }
 
 void refresh_map()
@@ -5954,7 +6957,13 @@ void refresh_user_sidebar()
 
 bool is_controllable_point_type(const char *type)
 {
-    return type && (strcmp(type, "light") == 0 || strcmp(type, "switch") == 0);
+    /* Types whose primary/common control is on/off power (device-widget catalog). */
+    return type && (strcmp(type, "light") == 0 ||
+                    strcmp(type, "light_strip") == 0 ||
+                    strcmp(type, "fan_light") == 0 ||
+                    strcmp(type, "switch") == 0 ||
+                    strcmp(type, "air-conditioner") == 0 ||
+                    strcmp(type, "speaker") == 0);
 }
 
 /* Mirror overview.js pointParamVal(p, 'power') + powerOn. */
@@ -6060,7 +7069,7 @@ bool pager_blocked();
  * screen so unhide/bind hit a visible tree. */
 static const char *detail_host_screen()
 {
-    return is_lcd_screen("map") ? "map" : "overview";
+    return is_lcd_screen(LCD_SCREEN_MAP) ? LCD_SCREEN_MAP : LCD_SCREEN_OVERVIEW;
 }
 
 static void detail_path(char *out, size_t out_len, const char *pattern)
@@ -6293,17 +7302,15 @@ static const lv_font_t *media_symbol_font()
 #endif
 }
 
-/* Web uses compact icon pills for speaker media; LCD FreeType CJK has no
- * emoji, so FontAwesome LV_SYMBOL_* + Montserrat matches that look. */
+/* State-driven theme paint only. Size / radius / border width stay in the
+ * JSON templates (do not lv_obj_set_size here). Web uses compact icon pills;
+ * LCD FreeType CJK has no emoji, so FontAwesome LV_SYMBOL_* + Montserrat. */
 static void apply_button_chrome_at(const char *btn_path, const char *lbl_path, bool media,
                                    bool is_on)
 {
     if (!s_lcd.runtime || !btn_path) {
         return;
     }
-    const int32_t width = media ? 56 : 148;
-    const int32_t height = media ? 40 : 36;
-    const int32_t radius = media ? 20 : 18;
     const uint32_t bg =
         media ? (is_on ? s_shell.theme.accent : s_shell.theme.card2) : s_shell.theme.accent2;
     const uint32_t border =
@@ -6312,19 +7319,15 @@ static void apply_button_chrome_at(const char *btn_path, const char *lbl_path, b
 
     auto btn_view = s_lcd.runtime->find_view(s_lcd.document_id, btn_path);
     if (btn_view.valid()) {
-        (void)s_lcd.runtime->with_native_object(
-            btn_view, [width, height, radius, bg, border](void *native) {
-                auto *obj = static_cast<lv_obj_t *>(native);
-                if (!obj || !lv_obj_is_valid(obj)) {
-                    return;
-                }
-                lv_obj_set_size(obj, width, height);
-                lv_obj_set_style_radius(obj, radius, LV_PART_MAIN);
-                lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
-                lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
-                lv_obj_set_style_border_width(obj, 1, LV_PART_MAIN);
-                lv_obj_set_style_border_color(obj, lv_color_hex(border), LV_PART_MAIN);
-            });
+        (void)s_lcd.runtime->with_native_object(btn_view, [bg, border](void *native) {
+            auto *obj = static_cast<lv_obj_t *>(native);
+            if (!obj || !lv_obj_is_valid(obj)) {
+                return;
+            }
+            lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_border_color(obj, lv_color_hex(border), LV_PART_MAIN);
+        });
     }
 
     if (!lbl_path) {
@@ -7135,62 +8138,118 @@ static void handle_device_tile_tap(int slot)
     handle_device_point_index_tap(idx);
 }
 
-static void device_sub_text(const minihub_point_t &pt, char *out, size_t len)
+static void remind_device_offline();
+static void invoke_point_power_toggle(const char *point_id);
+
+static void handle_favorite_toggle_for_point(const char *point_id)
 {
-    if (!pt.online) {
-        snprintf(out, len, "%s", lcd_tr(LCD_STR_STATE_OFFLINE));
-    } else if (point_allows_power_control(pt)) {
-        snprintf(out, len, "%s",
-                 point_power_on(pt) ? lcd_tr(LCD_STR_OV_ON) : lcd_tr(LCD_STR_OV_OFF));
-    } else if (pt.value[0] != '\0') {
-        snprintf(out, len, "%s", pt.value);
-    } else {
-        snprintf(out, len, "%s", lcd_tr(LCD_STR_STATE_ONLINE));
+    if (!point_id || !point_id[0]) {
+        return;
     }
+    const esp_err_t err = minihub_lcd_favorites_toggle(point_id);
+    if (err == ESP_ERR_NO_MEM) {
+        module_auth_lcd::show_user_toast(lcd_tr(LCD_STR_FAV_MAX), 2000);
+        return;
+    }
+    if (err != ESP_OK) {
+        module_auth_lcd::show_user_toast(lcd_tr(LCD_STR_FAV_SAVE_FAIL), 2000);
+        return;
+    }
+    with_lvgl_lock([]() {
+        refresh_device_tiles();
+        if (s_device_view == DeviceView::Rooms) {
+            refresh_room_view();
+        }
+        refresh_overview_tiles(false);
+    });
 }
 
-/* Web groups by props.room; points without one fall back to their adapter so
- * the room board still reflects real devices instead of demo names. */
+static void handle_device_tile_power(int slot)
+{
+    if (slot < 0 || slot >= LCD_COUNT_DEVICE_TILE_SLOTS) {
+        return;
+    }
+    const int point_index = s_device_page * LCD_COUNT_DEVICE_TILE_SLOTS + slot;
+    minihub_point_t *points = nullptr;
+    size_t count = 0;
+    if (minihub_point_list(&points, &count) != ESP_OK || !points) {
+        return;
+    }
+    if (static_cast<size_t>(point_index) >= count) {
+        minihub_point_list_free(points, count);
+        return;
+    }
+    const minihub_point_t &pt = points[static_cast<size_t>(point_index)];
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    bool allow = false;
+    bool offline = false;
+    if (point_allows_power_control(pt)) {
+        if (!pt.online) {
+            offline = true;
+        } else {
+            strncpy(point_id, pt.point_id, sizeof(point_id) - 1);
+            allow = true;
+        }
+    }
+    minihub_point_list_free(points, count);
+    if (offline) {
+        with_lvgl_lock([]() { remind_device_offline(); });
+        return;
+    }
+    if (!allow) {
+        return;
+    }
+    invoke_point_power_toggle(point_id);
+}
+
+static void device_sub_text(const minihub_point_t &pt, char *out, size_t len)
+{
+    const bool power_pill = pt.online && point_allows_power_control(pt);
+    device_status_sub(pt, power_pill, out, len);
+}
+
+/* Device → 插件分组: always group by adapter (plugin id). props.room is not a
+ * Hub-wide room model yet, so labeling this "房间" was misleading when every
+ * miot/zigbee device fell back to its adapter name. */
 void refresh_room_view()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    struct RoomGroup {
+    struct PluginGroup {
+        char adapter[32];
         char name[64];
         std::vector<int> points;
     };
-    std::vector<RoomGroup> groups;
+    std::vector<PluginGroup> groups;
     minihub_point_t *points = nullptr;
     size_t count = 0;
     const bool ok = (minihub_point_list(&points, &count) == ESP_OK && points != nullptr);
     if (ok) {
         for (size_t i = 0; i < count; i++) {
             const minihub_point_t &pt = points[i];
-            const cJSON *room = pt.props ? cJSON_GetObjectItem(pt.props, "room") : nullptr;
-            const char *label = (cJSON_IsString(room) && room->valuestring[0])
-                                    ? room->valuestring : pt.adapter;
-            if (!label || !label[0]) {
-                label = "device";
-            }
-            RoomGroup *group = nullptr;
+            const char *ad = (pt.adapter[0] != '\0') ? pt.adapter : "device";
+            PluginGroup *group = nullptr;
             for (auto &candidate : groups) {
-                if (strcmp(candidate.name, label) == 0) {
+                if (strcmp(candidate.adapter, ad) == 0) {
                     group = &candidate;
                     break;
                 }
             }
             if (!group) {
-                groups.push_back(RoomGroup{});
+                groups.push_back(PluginGroup{});
                 group = &groups.back();
-                snprintf(group->name, sizeof(group->name), "%s", label);
+                snprintf(group->adapter, sizeof(group->adapter), "%s", ad);
+                adapter_display_label(ad, nullptr, group->name, sizeof(group->name));
+                if (group->name[0] == '\0') {
+                    snprintf(group->name, sizeof(group->name), "%s", ad);
+                }
             }
             group->points.push_back(static_cast<int>(i));
         }
     }
 
-    char path[160];
-    constexpr int kPerRoom = LCD_COUNT_ROOM_DEVICE_SLOTS / LCD_COUNT_ROOM_SLOTS;
+    char path[192];
     for (int r = 0; r < LCD_COUNT_ROOM_SLOTS; r++) {
         const bool has = ok && r < static_cast<int>(groups.size());
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_CARD, r);
@@ -7209,31 +8268,73 @@ void refresh_room_view()
         set_label_text_fmt(path, lcd_tr(LCD_STR_ROOM_META_FMT),
                            has ? static_cast<int>(groups[r].points.size()) : 0, online);
 
-        for (int d = 0; d < kPerRoom; d++) {
-            const int g = r * kPerRoom + d;
+        /* Each group card declares local plugin_dev_0..N-1; never reuse a global
+         * index as the local id (that left empty shells visible on every card). */
+        for (int d = 0; d < kRoomDevicesPerGroup; d++) {
+            const int g = r * kRoomDevicesPerGroup + d;
             s_room_point[g] = -1;
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE, r, r, g);
+            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE, r, r, d);
             auto row = s_lcd.runtime->find_view(s_lcd.document_id, path);
             const bool show = has && d < static_cast<int>(groups[r].points.size());
             if (row.valid()) {
                 row.set_hidden(!show);
             }
+            char power_path[208];
+            char fav_path[208];
+            char badge_path_hide[208];
+            snprintf(power_path, sizeof(power_path),
+                     LCD_VIEW_PATTERN_ROOM_DEVICE_POWER, r, r, d, d);
+            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_ROOM_DEVICE_FAV, r, r, d, d);
+            snprintf(badge_path_hide, sizeof(badge_path_hide),
+                     LCD_VIEW_PATTERN_ROOM_DEVICE_BADGE, r, r, d, d, d);
             if (!show) {
+                set_view_hidden(power_path, true);
+                set_view_hidden(fav_path, true);
+                set_view_hidden(badge_path_hide, true);
                 continue;
             }
             const int idx = groups[r].points[d];
             s_room_point[g] = idx;
             char sub[96];
             device_sub_text(points[idx], sub, sizeof(sub));
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE_NAME, r, r, g, g);
-            set_label_text(path, point_display_name(points[idx]));
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE_SUB, r, r, g, g);
-            set_label_text(path, sub);
-            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE_IC, r, r, g, g);
+            char name_path[192];
+            char sub_path[192];
+            snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_ROOM_DEVICE_NAME, r, r, d, d,
+                     d);
+            snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_ROOM_DEVICE_SUB, r, r, d, d, d);
+            set_tile_name_sub(name_path, sub_path, point_display_name(points[idx]), sub);
+            style_device_card_labels(name_path, sub_path);
+            snprintf(path, sizeof(path), LCD_VIEW_PATTERN_ROOM_DEVICE_IC, r, r, d, d, d);
             set_tile_icon(path, device_type_icon_id(points[idx].type));
+            style_device_card_icon(path);
+            char badge_path[208];
+            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_ROOM_DEVICE_BADGE, r, r, d, d, d);
+            set_view_hidden(badge_path, points[idx].online);
+
+            /* Same footprint as 平铺设备 cards (halo/obsidian/aurora; not cobalt). */
+            if (row.valid()) {
+                const DeviceCardFace face = device_card_face(points[idx]);
+                (void)s_lcd.runtime->with_native_object(row, [face](void *native) {
+                    style_device_card_shell(static_cast<lv_obj_t *>(native), face);
+                });
+            }
+
+            const bool show_power =
+                points[idx].online && point_allows_power_control(points[idx]);
+            set_view_hidden(power_path, !show_power);
+            if (show_power) {
+                char power_lbl[220];
+                snprintf(power_lbl, sizeof(power_lbl),
+                         LCD_VIEW_PATTERN_ROOM_DEVICE_POWER_LBL, r, r, d, d, d);
+                style_power_pill(power_path, power_lbl, point_power_on(points[idx]));
+            }
+            char fav_lbl[220];
+            snprintf(fav_lbl, sizeof(fav_lbl), LCD_VIEW_PATTERN_ROOM_DEVICE_FAV_LBL, r, r, d, d, d);
+            bind_favorite_star(fav_path, fav_lbl, points[idx].point_id);
         }
     }
     set_view_hidden(LCD_VIEW_ROOM_EMPTY, ok && !groups.empty());
+    ensure_grid_scrollable(LCD_VIEW_ROOM_SECTION);
     if (ok) {
         minihub_point_list_free(points, count);
     }
@@ -7274,11 +8375,18 @@ void refresh_pair_view()
     }
     char adapter[32] = {};
     const bool has = minihub_module_pick_auth_adapter(adapter, sizeof(adapter));
+    const bool busy = has && minihub_module_cloud_login_busy();
     const char *status = !has ? lcd_tr(LCD_STR_PAIR_CLOUD_NO_ADAPTER)
-                       : minihub_module_cloud_login_busy() ? lcd_tr(LCD_STR_AUTH_SYNCING)
+                       : busy ? lcd_tr(LCD_STR_AUTH_SYNCING)
                        : s_pair_logged_in ? lcd_tr(LCD_STR_AUTH_CTA)
                                           : lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN);
     set_label_text(LCD_VIEW_PAIR_CLOUD_STATUS, status);
+    /* Same cloud row: 登录+同步 when signed out, 退出+同步 when signed in. */
+    set_label_text(LCD_VIEW_PAIR_CLOUD_LOGIN_LBL,
+                   s_pair_logged_in ? lcd_tr(LCD_STR_AUTH_LOGOUT)
+                                    : lcd_tr(LCD_STR_AUTH_LOGIN));
+    set_view_hidden(LCD_VIEW_PAIR_CLOUD_LOGIN, !has || busy);
+    set_view_hidden(LCD_VIEW_PAIR_CLOUD_SYNC, !has || busy || !s_pair_logged_in);
 
     const bool zb_on = minihub_zigbee_permit_join_active();
     const bool bm_on = minihub_ble_mesh_permit_provision_active() ||
@@ -7385,6 +8493,30 @@ static void remind_device_offline()
     module_auth_lcd::show_user_toast(lcd_tr(LCD_STR_DEVICE_OFFLINE), 2000);
 }
 
+static void invoke_point_power_toggle(const char *point_id)
+{
+    if (!point_id || !point_id[0]) {
+        return;
+    }
+    minihub_command_t command{};
+    strncpy(command.point_id, point_id, sizeof(command.point_id) - 1);
+    strncpy(command.cmd, "toggle", sizeof(command.cmd) - 1);
+    esp_err_t err = minihub_command_invoke(&command);
+    ESP_LOGI(TAG, "toggle %s: %s", point_id, esp_err_to_name(err));
+    if (err == ESP_OK) {
+        with_lvgl_lock([]() {
+            refresh_overview();
+            if (s_device_view == DeviceView::Rooms) {
+                refresh_room_view();
+            }
+            if (s_detail_point_id[0]) {
+                refresh_device_detail();
+            }
+            request_display_refresh();
+        });
+    }
+}
+
 void handle_device_power(int slot)
 {
     /* Keep LVGL lock off the cloud/js path — invoke can block for seconds when
@@ -7410,20 +8542,51 @@ void handle_device_power(int slot)
     if (!allow) {
         return;
     }
-    minihub_command_t command{};
-    strncpy(command.point_id, point_id, sizeof(command.point_id) - 1);
-    strncpy(command.cmd, "toggle", sizeof(command.cmd) - 1);
-    esp_err_t err = minihub_command_invoke(&command);
-    ESP_LOGI(TAG, "toggle %s: %s", point_id, esp_err_to_name(err));
-    if (err == ESP_OK) {
-        with_lvgl_lock([]() {
-            refresh_overview();
-            if (s_detail_point_id[0]) {
-                refresh_device_detail();
-            }
-            request_display_refresh();
-        });
+    invoke_point_power_toggle(point_id);
+}
+
+/* Plugin-group card power pill — index into s_room_point, not overview cards. */
+static void handle_room_device_power(int g)
+{
+    int point_index = -1;
+    with_lvgl_lock([&]() {
+        if (g >= 0 && g < kRoomPointSlots) {
+            point_index = s_room_point[g];
+        }
+    });
+    if (point_index < 0) {
+        return;
     }
+    minihub_point_t *points = nullptr;
+    size_t count = 0;
+    if (minihub_point_list(&points, &count) != ESP_OK || !points) {
+        return;
+    }
+    if (static_cast<size_t>(point_index) >= count) {
+        minihub_point_list_free(points, count);
+        return;
+    }
+    const minihub_point_t &pt = points[static_cast<size_t>(point_index)];
+    char point_id[MINIHUB_POINT_ID_MAX] = {};
+    bool allow = false;
+    bool offline = false;
+    if (point_allows_power_control(pt)) {
+        if (!pt.online) {
+            offline = true;
+        } else {
+            strncpy(point_id, pt.point_id, sizeof(point_id) - 1);
+            allow = true;
+        }
+    }
+    minihub_point_list_free(points, count);
+    if (offline) {
+        with_lvgl_lock([]() { remind_device_offline(); });
+        return;
+    }
+    if (!allow) {
+        return;
+    }
+    invoke_point_power_toggle(point_id);
 }
 
 static void handle_device_detail_close()
@@ -7922,7 +9085,7 @@ void refresh_rules()
         return;
     }
     const auto state = s_lcd.runtime->get_screen_flow_state(s_lcd.document_id, FLOW_ID);
-    if (!state || *state != "rules") {
+    if (!state || *state != LCD_SCREEN_RULES) {
         return;
     }
 
@@ -7970,7 +9133,7 @@ void refresh_scenes()
         return;
     }
     const auto state = s_lcd.runtime->get_screen_flow_state(s_lcd.document_id, FLOW_ID);
-    if (!state || *state != "scenes") {
+    if (!state || *state != LCD_SCREEN_SCENES) {
         return;
     }
 
@@ -8094,7 +9257,7 @@ enum FormField {
 
 static const char *form_screen()
 {
-    return s_form.target == FormTarget::Scene ? "scenes" : "rules";
+    return s_form.target == FormTarget::Scene ? LCD_SCREEN_SCENES : LCD_SCREEN_RULES;
 }
 
 static void form_resolve(const char *pattern, char *out, size_t out_len)
@@ -9159,8 +10322,8 @@ void rename_modal_open(RenameMode mode, const char *seed, const char *title, con
     s_rename_mode = mode;
     s_rename_text = seed;
     char input_path[128], modal_path[128];
-    snprintf(input_path, sizeof(input_path), LCD_VIEW_PATTERN_NAME_INPUT, "overview");
-    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, "overview");
+    snprintf(input_path, sizeof(input_path), LCD_VIEW_PATTERN_NAME_INPUT, LCD_SCREEN_OVERVIEW);
+    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
     s_lcd.runtime->set_binding_value(s_lcd.document_id, input_path,
                                      "rename.text", s_rename_text);
     set_label_text(LCD_VIEW_RENAME_TITLE, title);
@@ -9218,7 +10381,7 @@ void handle_rename_changed(const std::string &value)
 void handle_rename_cancel()
 {
     char modal_path[128];
-    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, "overview");
+    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
     s_rename_mode = RenameMode::None;
     s_rename_slot = -1;
     s_rename_scene_id[0] = '\0';
@@ -9272,7 +10435,7 @@ void handle_rename_ok()
         }
         (void)minihub_scenes_reload(minihub_config_get_scenes());
         char modal_path[128];
-        snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, "overview");
+        snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
         s_rename_mode = RenameMode::None;
         s_rename_scene_id[0] = '\0';
         s_rename_text.clear();
@@ -9293,7 +10456,7 @@ void handle_rename_ok()
         }
         ESP_LOGI(TAG, "user display name -> %s", name.c_str());
         char modal_path[128];
-        snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, "overview");
+        snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
         s_rename_mode = RenameMode::None;
         s_rename_text.clear();
         set_view_hidden(modal_path, true);
@@ -9323,7 +10486,7 @@ void handle_rename_ok()
         return;
     }
     char modal_path[128];
-    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, "overview");
+    snprintf(modal_path, sizeof(modal_path), LCD_VIEW_PATTERN_NAME_MODAL, LCD_SCREEN_OVERVIEW);
     s_rename_mode = RenameMode::None;
     s_rename_slot = -1;
     s_rename_text.clear();
@@ -9778,7 +10941,7 @@ static void form_open(FormTarget target)
     /* form_modal only exists on rules/scenes. Opening it from overview (or any
      * other station) sets pager_blocked() while nothing is visible → touch
      * looks dead. Refuse until that screen is active. */
-    const char *need = (target == FormTarget::Scene) ? "scenes" : "rules";
+    const char *need = (target == FormTarget::Scene) ? LCD_SCREEN_SCENES : LCD_SCREEN_RULES;
     if (!is_lcd_screen(need)) {
         return;
     }
@@ -10258,8 +11421,6 @@ static esp_err_t partition_usage_cached(const char *label, size_t *total, size_t
     return err;
 }
 
-static bool s_system_static_painted = false;
-static bool s_system_storage_painted = false;
 static bool s_tz_options_bound = false;
 static bool s_lang_options_bound = false;
 static bool s_wifi_fields_seeded = false;
@@ -10278,11 +11439,14 @@ void refresh_system(bool light)
         return;
     }
     const auto state = s_lcd.runtime->get_screen_flow_state(s_lcd.document_id, FLOW_ID);
-    if (!state || *state != "system") {
+    if (!state || *state != LCD_SCREEN_SYSTEM) {
         return;
     }
 
-    if (!light || !s_system_static_painted) {
+    /* Always repaint static fields: cobalt system.json is mount_mode=dynamic,
+     * so a nav-away/nav-back remount restores the JSON "—" placeholders while
+     * the cache still says painted. The values are cheap (no FS walk). */
+    {
         set_label_text_fmt(LCD_VIEW_SYSTEM_FW, "v%s", CONFIG_MINIHUB_VERSION);
         /* Same cards as the Web console, in the same order: Chip / Flash /
          * Internal RAM / PSRAM / Storage / Modstore / Uptime. */
@@ -10296,12 +11460,11 @@ void refresh_system(bool light)
         /* The Web console shows the flash capacity; the Kconfig value is the
          * same number esptool flashed. */
         set_label_text_fmt(LCD_VIEW_SYSTEM_FLASH, "Flash %s", CONFIG_ESPTOOLPY_FLASHSIZE);
-        s_system_static_painted = true;
     }
 
-    /* LittleFS info walks the FS (~400–500ms). AfterNav keeps the last paint;
-     * Full / first visit refresh via the short TTL cache. */
-    if (!light || !s_system_storage_painted) {
+    /* LittleFS info walks the FS (~400–500ms) but partition_usage_cached()
+     * keeps it cheap; repaint on nav too so dynamic remounts are not blank. */
+    {
         size_t total = 0, used = 0;
         if (partition_usage_cached("storage", &total, &used) == ESP_OK) {
             set_label_text_fmt(LCD_VIEW_SYSTEM_STORAGE, lcd_tr(LCD_STR_SYS_STORAGE_FMT),
@@ -10317,11 +11480,15 @@ void refresh_system(bool light)
         } else {
             set_label_text(LCD_VIEW_SYSTEM_MODSTORE, lcd_tr(LCD_STR_SYS_NOT_MOUNTED));
         }
-        s_system_storage_painted = true;
     }
 
     {
-        /* Network address / link status live on Config dual cards now. */
+        char ip_buf[48] = {};
+        if (minihub_net_get_ip(ip_buf, sizeof(ip_buf)) && ip_buf[0] != '\0') {
+            set_label_text(LCD_VIEW_SYSTEM_IP, ip_buf);
+        } else {
+            set_label_text(LCD_VIEW_SYSTEM_IP, lcd_tr(LCD_STR_STATE_OFFLINE));
+        }
         const uint64_t up_s = (uint64_t)(esp_timer_get_time() / 1000000ULL);
         const uint32_t days = (uint32_t)(up_s / 86400ULL);
         const uint32_t hours = (uint32_t)((up_s % 86400ULL) / 3600ULL);
@@ -11293,10 +12460,10 @@ bool store_start_request(const StoreOpRequest &request)
 std::string current_screen()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
-        return "system";
+        return LCD_SCREEN_SYSTEM;
     }
     const auto state = s_lcd.runtime->get_screen_flow_state(s_lcd.document_id, FLOW_ID);
-    return (state && !state->empty()) ? *state : std::string("system");
+    return (state && !state->empty()) ? *state : std::string(LCD_SCREEN_SYSTEM);
 }
 
 static void set_confirm_cancel_hidden(bool hidden)
@@ -11622,7 +12789,7 @@ void handle_store_row_tap(const std::string &path)
     };
     int section = -1;
     int index = -1;
-    for (int s = 0; s < kStoreSections; s++) {
+    for (int s = 0; s < s_shell.store_sections && s < kStoreSectionsMax; s++) {
         const size_t at = path.find(needles[s]);
         if (at == std::string::npos) {
             continue;
@@ -12133,8 +13300,8 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
         refresh_bottom_statusbar();
     }
 
-    if (is_lcd_screen("overview")) {
-        screen = "overview";
+    if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
+        screen = LCD_SCREEN_OVERVIEW;
         /* Nav away mid-press can leave the tile drag gate stuck. */
         s_overview_block_pager = false;
         s_overview_swipe_moved = false;
@@ -12149,35 +13316,35 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
         }
         ensure_home_page_lbl();
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("map")) {
-        screen = "map";
+    } else if (is_lcd_screen(LCD_SCREEN_MAP)) {
+        screen = LCD_SCREEN_MAP;
         const int64_t s0 = esp_timer_get_time();
         refresh_map();
         /* Device-station tiles are real point data, independent of geo/map. */
         refresh_device_tiles();
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("store")) {
-        screen = "store";
+    } else if (is_lcd_screen(LCD_SCREEN_STORE)) {
+        screen = LCD_SCREEN_STORE;
         const int64_t s0 = esp_timer_get_time();
         refresh_store();
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("system")) {
-        screen = "system";
+    } else if (is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+        screen = LCD_SCREEN_SYSTEM;
         const int64_t s0 = esp_timer_get_time();
         refresh_system(scope == LcdRefreshScope::AfterNav);
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("config")) {
-        screen = "config";
+    } else if (is_lcd_screen(LCD_SCREEN_CONFIG)) {
+        screen = LCD_SCREEN_CONFIG;
         const int64_t s0 = esp_timer_get_time();
         refresh_config(scope == LcdRefreshScope::AfterNav);
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("rules")) {
-        screen = "rules";
+    } else if (is_lcd_screen(LCD_SCREEN_RULES)) {
+        screen = LCD_SCREEN_RULES;
         const int64_t s0 = esp_timer_get_time();
         refresh_rules();
         screen_ms = elapsed_ms_since(s0);
-    } else if (is_lcd_screen("scenes")) {
-        screen = "scenes";
+    } else if (is_lcd_screen(LCD_SCREEN_SCENES)) {
+        screen = LCD_SCREEN_SCENES;
         const int64_t s0 = esp_timer_get_time();
         refresh_scenes();
         screen_ms = elapsed_ms_since(s0);
@@ -12190,14 +13357,14 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
     /* Dropdowns need Montserrat on LV_PART_INDICATOR (CJK face draws "x") and
      * an opaque popup list. Eager screens keep widgets mounted, so AfterNav
      * only styles once per screen; Full always re-applies. */
-    if (strcmp(screen, "system") == 0 || strcmp(screen, "config") == 0 ||
-        strcmp(screen, "rules") == 0 || strcmp(screen, "scenes") == 0) {
+    if (strcmp(screen, LCD_SCREEN_SYSTEM) == 0 || strcmp(screen, LCD_SCREEN_CONFIG) == 0 ||
+        strcmp(screen, LCD_SCREEN_RULES) == 0 || strcmp(screen, LCD_SCREEN_SCENES) == 0) {
         uint8_t bit = 0;
-        if (strcmp(screen, "system") == 0) {
+        if (strcmp(screen, LCD_SCREEN_SYSTEM) == 0) {
             bit = 1u << 0;
-        } else if (strcmp(screen, "config") == 0) {
+        } else if (strcmp(screen, LCD_SCREEN_CONFIG) == 0) {
             bit = 1u << 1;
-        } else if (strcmp(screen, "rules") == 0) {
+        } else if (strcmp(screen, LCD_SCREEN_RULES) == 0) {
             bit = 1u << 2;
         } else {
             bit = 1u << 3;
@@ -12662,9 +13829,9 @@ static void overview_tile_swipe_cb(lv_event_t *e)
     if (code == LV_EVENT_PRESSING) {
         /* Scene/rule cycle; device tiles page home devices. Vertical only. */
         if (!s_overview_swipe_moved && ady > 28 && ady > adx + 8) {
-            if (slot == kOverviewMetricSlotScene || slot == kOverviewMetricSlotRule) {
+            if (slot == s_shell.overview_metrics.slot_scene || slot == s_shell.overview_metrics.slot_rule) {
                 s_overview_swipe_moved = true;
-                if (slot == kOverviewMetricSlotScene) {
+                if (slot == s_shell.overview_metrics.slot_scene) {
                     cJSON *root = minihub_config_get_scenes();
                     cJSON *arr = root ? cJSON_GetObjectItem(root, "scenes") : nullptr;
                     const int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
@@ -12681,17 +13848,9 @@ static void overview_tile_swipe_cb(lv_event_t *e)
                         refresh_overview_tiles(false);
                     }
                 }
-            } else if (overview_slot_is_device(slot) && s_home_device_page_count > 1) {
-                s_overview_swipe_moved = true;
-                s_home_swipe_moved = true;
-                if (dy < 0 && s_home_device_page + 1 < s_home_device_page_count) {
-                    s_home_device_page++;
-                    refresh_overview_tiles(false);
-                } else if (dy > 0 && s_home_device_page > 0) {
-                    s_home_device_page--;
-                    refresh_overview_tiles(false);
-                }
             }
+            /* Device tiles: vertical drag scrolls device_grid (JSON scrollable).
+             * Do not steal it for home page-flips. */
         }
     }
 }
@@ -12752,6 +13911,26 @@ static void goto_screen_then_form(const char *screen, FormTarget target)
     pager_run_action(action);
 }
 
+static void handle_home_device_tap(int device_slot)
+{
+    if (device_slot < 0 || device_slot >= s_home_point_n) {
+        return;
+    }
+    if (s_home_swipe_moved) {
+        s_home_swipe_moved = false;
+        return;
+    }
+    device_detail_open_point(s_home_point_ids[device_slot]);
+}
+
+static void handle_home_device_power(int device_slot)
+{
+    if (device_slot < 0 || device_slot >= s_home_point_n) {
+        return;
+    }
+    invoke_point_power_toggle(s_home_point_ids[device_slot]);
+}
+
 static void wire_overview_tiles()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
@@ -12797,88 +13976,77 @@ static void wire_overview_tiles()
                             s_home_swipe_moved = false;
                             return;
                         }
-                        handle_device_tap(
-                            s_home_device_page * overview_device_page_slots() +
-                            (slot - overview_device_tile_base()));
+                        /* Legacy overview_tile_%d — prefer overview_device_tap_%d. */
+                        handle_home_device_tap(slot - overview_device_tile_base());
                     });
+                });
+            }));
+    }
+    /* Home device cards use overview_device_tap_%d / overview_device_power_%d. */
+    for (int d = 0; d < LCD_COUNT_OVERVIEW_DEVICE_TILES; d++) {
+        char action[48];
+        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_OVERVIEW_DEVICE_TAP, d);
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [d](const gui::Event &ev) {
+                (void)ev;
+                s_lcd.scheduler->post([d]() {
+                    with_lvgl_lock([d]() { handle_home_device_tap(d); });
+                });
+            }));
+        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_OVERVIEW_DEVICE_POWER, d);
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [d](const gui::Event &ev) {
+                (void)ev;
+                s_lcd.scheduler->post([d]() { handle_home_device_power(d); });
+            }));
+        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_OVERVIEW_DEVICE_FAV, d);
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [d](const gui::Event &ev) {
+                (void)ev;
+                s_lcd.scheduler->post([d]() {
+                    if (d < 0 || d >= s_home_point_n) {
+                        return;
+                    }
+                    handle_favorite_toggle_for_point(s_home_point_ids[d]);
                 });
             }));
     }
 }
 
-/* ---- 7-station horizontal swipe pager (all styles) ----
- * Station order: overview → devices → rules → scenes → store → config → system.
- * All 42 nav_<to>_from_<cur> transitions already exist in the contract, so the
- * pager only picks the right action and reuses trigger_screen_flow().
+/* ---- Horizontal swipe pager (stations from shell.pager in manifest) ----
+ * Action name is nav_<to>_from_<from>; contract must declare each transition.
  * Swipe works for all styles; the persistent top channel bar is grid-only.
  */
-struct PagerStation {
-    const char *screen;
-    const char *to_actions[2]; /* [0] = next station, [1] = previous station */
-};
-
-/* Array index = main.json:screens order. The to_actions table below encodes
- * the DESIGN order directly, so direction never depends on array adjacency. */
-constexpr int kPagerStationCount = 7;
-
-const PagerStation &pager_station(int i)
+static int pager_station_count()
 {
-    static const PagerStation kStations[kPagerStationCount] = {
-        /* overview */{"overview",
-            {LCD_ACTION_NAV_MAP_FROM_OVERVIEW, LCD_ACTION_NAV_SYSTEM_FROM_OVERVIEW}},
-        /* devices(map) */{"map",
-            {LCD_ACTION_NAV_RULES_FROM_MAP, LCD_ACTION_NAV_OVERVIEW_FROM_MAP}},
-        /* store(plugin) */{"store",
-            {LCD_ACTION_NAV_CONFIG_FROM_STORE, LCD_ACTION_NAV_SCENES_FROM_STORE}},
-        /* system */{"system",
-            {LCD_ACTION_NAV_OVERVIEW_FROM_SYSTEM, LCD_ACTION_NAV_CONFIG_FROM_SYSTEM}},
-        /* config */{"config",
-            {LCD_ACTION_NAV_SYSTEM_FROM_CONFIG, LCD_ACTION_NAV_STORE_FROM_CONFIG}},
-        /* rules */{"rules",
-            {LCD_ACTION_NAV_SCENES_FROM_RULES, LCD_ACTION_NAV_MAP_FROM_RULES}},
-        /* scenes */{"scenes",
-            {LCD_ACTION_NAV_STORE_FROM_SCENES, LCD_ACTION_NAV_RULES_FROM_SCENES}},
-    };
-    return kStations[i];
+    return s_shell.pager.count;
 }
 
-/* Direct (from,to) action lookup. Rows/cols follow pager_station() array order:
- * overview, map, store, system, config, rules, scenes. nullptr means "no route". */
+/* Build nav_<to>_from_<from>. Buffer is valid until the next call; callers that
+ * post async must copy (pager_run_action does). */
 const char *pager_nav_action(int from, int to)
 {
-    static const char *const kNav[kPagerStationCount][kPagerStationCount] = {
-        /* from overview */{nullptr, LCD_ACTION_NAV_MAP_FROM_OVERVIEW, LCD_ACTION_NAV_STORE_FROM_OVERVIEW,
-                            LCD_ACTION_NAV_SYSTEM_FROM_OVERVIEW, LCD_ACTION_NAV_CONFIG_FROM_OVERVIEW,
-                            LCD_ACTION_NAV_RULES_FROM_OVERVIEW, LCD_ACTION_NAV_SCENES_FROM_OVERVIEW},
-        /* from map */     {LCD_ACTION_NAV_OVERVIEW_FROM_MAP, nullptr, LCD_ACTION_NAV_STORE_FROM_MAP,
-                            LCD_ACTION_NAV_SYSTEM_FROM_MAP, LCD_ACTION_NAV_CONFIG_FROM_MAP,
-                            LCD_ACTION_NAV_RULES_FROM_MAP, LCD_ACTION_NAV_SCENES_FROM_MAP},
-        /* from store */   {LCD_ACTION_NAV_OVERVIEW_FROM_STORE, LCD_ACTION_NAV_MAP_FROM_STORE, nullptr,
-                            LCD_ACTION_NAV_SYSTEM_FROM_STORE, LCD_ACTION_NAV_CONFIG_FROM_STORE,
-                            LCD_ACTION_NAV_RULES_FROM_STORE, LCD_ACTION_NAV_SCENES_FROM_STORE},
-        /* from system */  {LCD_ACTION_NAV_OVERVIEW_FROM_SYSTEM, LCD_ACTION_NAV_MAP_FROM_SYSTEM,
-                            LCD_ACTION_NAV_STORE_FROM_SYSTEM, nullptr, LCD_ACTION_NAV_CONFIG_FROM_SYSTEM,
-                            LCD_ACTION_NAV_RULES_FROM_SYSTEM, LCD_ACTION_NAV_SCENES_FROM_SYSTEM},
-        /* from config */  {LCD_ACTION_NAV_OVERVIEW_FROM_CONFIG, LCD_ACTION_NAV_MAP_FROM_CONFIG,
-                            LCD_ACTION_NAV_STORE_FROM_CONFIG, LCD_ACTION_NAV_SYSTEM_FROM_CONFIG, nullptr,
-                            LCD_ACTION_NAV_RULES_FROM_CONFIG, LCD_ACTION_NAV_SCENES_FROM_CONFIG},
-        /* from rules */   {LCD_ACTION_NAV_OVERVIEW_FROM_RULES, LCD_ACTION_NAV_MAP_FROM_RULES,
-                            LCD_ACTION_NAV_STORE_FROM_RULES, LCD_ACTION_NAV_SYSTEM_FROM_RULES,
-                            LCD_ACTION_NAV_CONFIG_FROM_RULES, nullptr, LCD_ACTION_NAV_SCENES_FROM_RULES},
-        /* from scenes */  {LCD_ACTION_NAV_OVERVIEW_FROM_SCENES, LCD_ACTION_NAV_MAP_FROM_SCENES,
-                            LCD_ACTION_NAV_STORE_FROM_SCENES, LCD_ACTION_NAV_SYSTEM_FROM_SCENES,
-                            LCD_ACTION_NAV_CONFIG_FROM_SCENES, LCD_ACTION_NAV_RULES_FROM_SCENES, nullptr},
-    };
-    if (from < 0 || to < 0 || from >= kPagerStationCount || to >= kPagerStationCount) {
+    static char buf[64];
+    if (from < 0 || to < 0 || from >= s_shell.pager.count || to >= s_shell.pager.count ||
+        from == to) {
         return nullptr;
     }
-    return kNav[from][to];
+    const char *from_s = s_shell.pager.stations[from].screen;
+    const char *to_s = s_shell.pager.stations[to].screen;
+    if (from_s[0] == '\0' || to_s[0] == '\0') {
+        return nullptr;
+    }
+    snprintf(buf, sizeof(buf), LCD_SHELL_PAGER_NAV_FMT, to_s, from_s);
+    return buf;
 }
 
 int pager_station_index(const std::string &screen)
 {
-    for (int i = 0; i < kPagerStationCount; i++) {
-        if (screen == pager_station(i).screen) {
+    for (int i = 0; i < s_shell.pager.count; i++) {
+        if (screen == s_shell.pager.stations[i].screen) {
             return i;
         }
     }
@@ -12943,17 +14111,19 @@ static void pager_run_action(const char *action)
     if (action == nullptr || !s_lcd.scheduler) {
         return;
     }
-    s_lcd.scheduler->post([action]() {
+    /* Copy: pager_nav_action reuses a static buffer; the post may run later. */
+    const std::string act(action);
+    s_lcd.scheduler->post([act]() {
         if (!s_lcd.runtime) {
             return;
         }
         std::expected<void, std::string> result;
         with_lvgl_lock([&]() {
-            lcd_indev_cancel_press(action);
-            result = s_lcd.runtime->trigger_screen_flow(s_lcd.document_id, FLOW_ID, action);
+            lcd_indev_cancel_press(act.c_str());
+            result = s_lcd.runtime->trigger_screen_flow(s_lcd.document_id, FLOW_ID, act.c_str());
         });
         if (!result) {
-            ESP_LOGW(TAG, "nav %s failed: %s", action, result.error().c_str());
+            ESP_LOGW(TAG, "nav %s failed: %s", act.c_str(), result.error().c_str());
             return;
         }
         LvglAdapterPauseGuard pause;
@@ -12993,10 +14163,17 @@ static void pager_goto_screen(const char *screen)
 
 void pager_switch(int from_index, bool forward)
 {
-    if (from_index < 0 || from_index >= kPagerStationCount) {
+    if (from_index < 0 || from_index >= pager_station_count()) {
         return;
     }
-    pager_run_action(pager_station(from_index).to_actions[forward ? 0 : 1]);
+    const char *peer = forward ? s_shell.pager.stations[from_index].next
+                               : s_shell.pager.stations[from_index].prev;
+    const int to = pager_station_index(peer ? peer : "");
+    const char *action = pager_nav_action(from_index, to);
+    if (action == nullptr) {
+        return;
+    }
+    pager_run_action(action);
 }
 
 static bool overview_pointer_pressed()
@@ -13072,13 +14249,13 @@ void wire_pager()
     }
 }
 
-/* ---- persistent top channel bar (7 stations, grid shell only) ----
+/* ---- persistent top channel bar (grid shell only) ----
  * Drawn on layer_top so it survives screen remounts. Sidebar / bottom shells
  * keep their native rail / tab strip as the station switcher.
- * Height: kChannelBarH (shared with pin_shell_geometry inset).
+ * Height / nav come from shell.channel_bar (shared with pin_shell_geometry inset).
  */
 lv_obj_t *s_channel_bar = nullptr;
-lv_obj_t *s_channel_btns[kPagerStationCount] = {};
+lv_obj_t *s_channel_btns[LCD_CHANNEL_NAV_MAX] = {};
 lv_obj_t *s_channel_wifi_chip = nullptr;
 lv_obj_t *s_channel_wifi_icon = nullptr; /* lv_image: AA PNG matching HTML SVG */
 lv_obj_t *s_channel_eth_chip = nullptr;
@@ -13087,37 +14264,37 @@ lv_obj_t *s_channel_eth_body = nullptr;
 lv_obj_t *s_channel_eth_step = nullptr;
 lv_obj_t *s_channel_devices_chip = nullptr;
 lv_obj_t *s_channel_devices = nullptr;
-constexpr lv_coord_t kChannelStatusX0 = 78 * kPagerStationCount + 8;
-constexpr lv_coord_t kChannelWifiChipW = 48;
-constexpr lv_coord_t kChannelEthChipW = 40;
-constexpr lv_coord_t kChannelDevChipW = 104;
-constexpr lv_coord_t kChannelChipGap = 8;
-/* ~32px slot on the 52px channel bar (48×40 asset via wifi_icon_scale_for). */
-constexpr lv_coord_t kChannelWifiIconSlot = 32;
-constexpr uint16_t kChannelWifiIconScale = wifi_icon_scale_for(kChannelWifiIconSlot);
 
-/* Display order: Home·Devices·Rules·Scenes·Plugins·Config·System.
- * pager_station()'s index is bound to main.json:screens order and must not be
- * reordered, so the bar maps its display slot -> pager index here. */
-static const char *const kChannelLabelKeys[kPagerStationCount] = {
-    LCD_STR_NAV_OVERVIEW, LCD_STR_NAV_MAP, LCD_STR_NAV_RULES, LCD_STR_NAV_SCENES,
-    LCD_STR_NAV_STORE, LCD_STR_NAV_CONFIG, LCD_STR_NAV_SYSTEM,
-};
-/* pager index order: overview(0), map(1), store(2), system(3),
- * config(4), rules(5), scenes(6). */
-static const int kChannelSlotToPager[kPagerStationCount] = {0, 1, 5, 6, 2, 4, 3};
+static int channel_bar_nav_count()
+{
+    const int n = s_shell.channel_bar.nav_count;
+    if (n < 1) {
+        return 0;
+    }
+    return n > LCD_CHANNEL_NAV_MAX ? LCD_CHANNEL_NAV_MAX : n;
+}
 
+static lv_coord_t channel_bar_status_x0()
+{
+    const auto &cb = s_shell.channel_bar;
+    return cb.left_pad + cb.nav_button_w * channel_bar_nav_count();
+}
+
+/* Display slot → pager_station index via manifest nav[].screen. */
 static int channel_bar_pager_index(int slot)
 {
-    return (slot >= 0 && slot < kPagerStationCount) ? kChannelSlotToPager[slot] : -1;
+    if (slot < 0 || slot >= channel_bar_nav_count()) {
+        return -1;
+    }
+    return pager_station_index(s_shell.channel_bar.nav[slot].screen);
 }
 
 static const char *channel_bar_label(int slot)
 {
-    if (slot < 0 || slot >= kPagerStationCount) {
+    if (slot < 0 || slot >= channel_bar_nav_count()) {
         return "";
     }
-    return lcd_tr(kChannelLabelKeys[slot]);
+    return lcd_tr(s_shell.channel_bar.nav[slot].label_key);
 }
 
 void channel_bar_refresh_highlight()
@@ -13126,7 +14303,8 @@ void channel_bar_refresh_highlight()
         return;
     }
     const int cur = pager_station_index(current_screen());
-    for (int i = 0; i < kPagerStationCount; i++) {
+    const int nav_n = channel_bar_nav_count();
+    for (int i = 0; i < nav_n; i++) {
         if (s_channel_btns[i] == nullptr || !lv_obj_is_valid(s_channel_btns[i])) {
             continue;
         }
@@ -13174,7 +14352,8 @@ void channel_bar_btn_cb(lv_event_t *e)
     if (from < 0) {
         return;
     }
-    for (int i = 0; i < kPagerStationCount; i++) {
+    const int nav_n = channel_bar_nav_count();
+    for (int i = 0; i < nav_n; i++) {
         if (s_channel_btns[i] == btn) {
             const int to = channel_bar_pager_index(i);
             if (to != from) {
@@ -13203,27 +14382,29 @@ static void channel_bar_refresh_status()
     const bool eth_up = eth_present && eth.up && eth.ip[0];
     const bool eth_link = eth_present && eth.link;
 
+    const auto &cb = s_shell.channel_bar;
+    const uint16_t wifi_scale = wifi_icon_scale_for(cb.wifi_icon_slot);
     /* Pack chips flush to the right edge of the channel bar. */
-    lv_coord_t pack_w = kChannelDevChipW;
+    lv_coord_t pack_w = cb.dev_chip_w;
     if (wifi_present) {
-        pack_w += kChannelWifiChipW + kChannelChipGap;
+        pack_w += cb.wifi_chip_w + cb.chip_gap;
     }
     if (eth_present) {
-        pack_w += kChannelEthChipW + kChannelChipGap;
+        pack_w += cb.eth_chip_w + cb.chip_gap;
     }
-    constexpr lv_coord_t kRightPad = 10;
     const lv_coord_t bar_w = (s_channel_bar != nullptr && lv_obj_is_valid(s_channel_bar))
                                  ? lv_obj_get_width(s_channel_bar)
                                  : panel_width();
-    lv_coord_t x = bar_w - kRightPad - pack_w;
-    if (x < kChannelStatusX0) {
-        x = kChannelStatusX0; /* never overlap nav labels */
+    lv_coord_t x = bar_w - cb.right_pad - pack_w;
+    const lv_coord_t status_x0 = channel_bar_status_x0();
+    if (x < status_x0) {
+        x = status_x0; /* never overlap nav labels */
     }
     if (s_channel_wifi_chip && lv_obj_is_valid(s_channel_wifi_chip)) {
         if (wifi_present) {
             lv_obj_clear_flag(s_channel_wifi_chip, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_pos(s_channel_wifi_chip, x, 6);
-            x += kChannelWifiChipW + kChannelChipGap;
+            lv_obj_set_pos(s_channel_wifi_chip, x, cb.chip_y);
+            x += cb.wifi_chip_w + cb.chip_gap;
         } else {
             lv_obj_add_flag(s_channel_wifi_chip, LV_OBJ_FLAG_HIDDEN);
         }
@@ -13231,14 +14412,14 @@ static void channel_bar_refresh_status()
     if (s_channel_eth_chip && lv_obj_is_valid(s_channel_eth_chip)) {
         if (eth_present) {
             lv_obj_clear_flag(s_channel_eth_chip, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_pos(s_channel_eth_chip, x, 6);
-            x += kChannelEthChipW + kChannelChipGap;
+            lv_obj_set_pos(s_channel_eth_chip, x, cb.chip_y);
+            x += cb.eth_chip_w + cb.chip_gap;
         } else {
             lv_obj_add_flag(s_channel_eth_chip, LV_OBJ_FLAG_HIDDEN);
         }
     }
     if (s_channel_devices_chip && lv_obj_is_valid(s_channel_devices_chip)) {
-        lv_obj_set_pos(s_channel_devices_chip, x, 6);
+        lv_obj_set_pos(s_channel_devices_chip, x, cb.chip_y);
     }
 
     if (wifi_present && s_channel_wifi_icon && lv_obj_is_valid(s_channel_wifi_icon)) {
@@ -13265,7 +14446,7 @@ static void channel_bar_refresh_status()
             src = &s_wifi_icon_s2;
         }
         lv_image_set_src(s_channel_wifi_icon, src);
-        lv_image_set_scale(s_channel_wifi_icon, kChannelWifiIconScale);
+        lv_image_set_scale(s_channel_wifi_icon, wifi_scale);
         const uint32_t wifi_col = wifi_up ? s_shell.theme.ok : s_shell.theme.dim;
         lv_obj_set_style_image_recolor(s_channel_wifi_icon, lv_color_hex(wifi_col),
                                        LV_PART_MAIN);
@@ -13314,9 +14495,18 @@ void channel_bar_init()
     if (top == nullptr) {
         return;
     }
+    const auto &cb = s_shell.channel_bar;
+    if (cb.h <= 0 || channel_bar_nav_count() <= 0) {
+        ESP_LOGW(TAG, "channel_bar: h=%d nav=%d; skip init", (int)cb.h, channel_bar_nav_count());
+        return;
+    }
+    const lv_coord_t status_x0 = channel_bar_status_x0();
+    const lv_coord_t chip_h = cb.h - cb.chip_inset_v;
+    const uint16_t wifi_scale = wifi_icon_scale_for(cb.wifi_icon_slot);
+
     s_channel_bar = lv_obj_create(top);
     lv_obj_remove_flag(s_channel_bar, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(s_channel_bar, panel_width(), kChannelBarH);
+    lv_obj_set_size(s_channel_bar, panel_width(), cb.h);
     lv_obj_set_pos(s_channel_bar, 0, 0);
     /* Channel bar gradient + bottom hairline. */
     lv_obj_set_style_bg_color(s_channel_bar, lv_color_hex(s_shell.theme.sidebar), LV_PART_MAIN);
@@ -13329,13 +14519,13 @@ void channel_bar_init()
     lv_obj_set_style_border_opa(s_channel_bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_pad_all(s_channel_bar, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(s_channel_bar, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_left(s_channel_bar, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_left(s_channel_bar, cb.left_pad, LV_PART_MAIN);
 
-    constexpr lv_coord_t kNavButtonW = 78;
-    for (int i = 0; i < kPagerStationCount; i++) {
+    const int nav_n = channel_bar_nav_count();
+    for (int i = 0; i < nav_n; i++) {
         lv_obj_t *btn = lv_button_create(s_channel_bar);
-        lv_obj_set_size(btn, kNavButtonW, kChannelBarH);
-        lv_obj_set_pos(btn, 8 + i * kNavButtonW, 0);
+        lv_obj_set_size(btn, cb.nav_button_w, cb.h);
+        lv_obj_set_pos(btn, cb.left_pad + i * cb.nav_button_w, 0);
         lv_obj_set_style_radius(btn, 0, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_bg_color(btn, lv_color_hex(s_shell.theme.bg), LV_PART_MAIN);
@@ -13349,7 +14539,7 @@ void channel_bar_init()
         lv_obj_center(label);
         /* Native LVGL chrome has no Brookesia style/font pass. Borrow the
          * FreeType CJK face or the channel labels render as tofu boxes. */
-        const lv_font_t *cjk = ensure_sc_freetype_font(18);
+        const lv_font_t *cjk = ensure_sc_freetype_font(static_cast<uint32_t>(cb.nav_font_px));
         if (cjk != nullptr) {
             lv_obj_set_style_text_font(label, cjk, LV_PART_MAIN);
         }
@@ -13357,12 +14547,15 @@ void channel_bar_init()
         lv_obj_add_event_cb(btn, channel_bar_btn_cb, LV_EVENT_CLICKED, nullptr);
         s_channel_btns[i] = btn;
     }
+    for (int i = nav_n; i < LCD_CHANNEL_NAV_MAX; i++) {
+        s_channel_btns[i] = nullptr;
+    }
 
     auto make_chip = [&](lv_coord_t x, lv_coord_t w) {
         lv_obj_t *chip = lv_obj_create(s_channel_bar);
         lv_obj_remove_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_size(chip, w, kChannelBarH - 12);
-        lv_obj_set_pos(chip, x, 6);
+        lv_obj_set_size(chip, w, chip_h > 0 ? chip_h : cb.h);
+        lv_obj_set_pos(chip, x, cb.chip_y);
         lv_obj_set_style_bg_color(chip, lv_color_hex(s_shell.theme.card), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_border_color(chip, lv_color_hex(s_shell.theme.line), LV_PART_MAIN);
@@ -13374,36 +14567,36 @@ void channel_bar_init()
 
     /* Wi-Fi: AA PNG (same path geometry as lcd_preview SVG), recolored by RSSI. */
     {
-        s_channel_wifi_chip = make_chip(kChannelStatusX0, kChannelWifiChipW);
+        s_channel_wifi_chip = make_chip(status_x0, cb.wifi_chip_w);
         s_channel_wifi_icon = lv_image_create(s_channel_wifi_chip);
         lv_obj_remove_flag(s_channel_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
         lv_image_set_src(s_channel_wifi_icon, &s_wifi_icon_s3);
-        lv_image_set_scale(s_channel_wifi_icon, kChannelWifiIconScale);
+        lv_image_set_scale(s_channel_wifi_icon, wifi_scale);
         lv_obj_center(s_channel_wifi_icon);
         lv_obj_set_style_image_recolor(s_channel_wifi_icon, lv_color_hex(s_shell.theme.dim), LV_PART_MAIN);
         lv_obj_set_style_image_recolor_opa(s_channel_wifi_icon, LV_OPA_50, LV_PART_MAIN);
     }
     /* Ethernet: rounded-square RJ45 jack (8 pins + stepped toe; green=up). */
     {
-        s_channel_eth_chip = make_chip(kChannelStatusX0 + kChannelWifiChipW + kChannelChipGap,
-                                      kChannelEthChipW);
+        s_channel_eth_chip = make_chip(status_x0 + cb.wifi_chip_w + cb.chip_gap, cb.eth_chip_w);
+        const auto &ed = s_shell.eth_draw;
         s_channel_eth_icon = lv_obj_create(s_channel_eth_chip);
         lv_obj_remove_flag(s_channel_eth_icon, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_remove_flag(s_channel_eth_icon, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(s_channel_eth_icon, 24, 24);
+        lv_obj_set_size(s_channel_eth_icon, ed.size, ed.size);
         lv_obj_center(s_channel_eth_icon);
-        lv_obj_set_style_radius(s_channel_eth_icon, 6, LV_PART_MAIN);
-        lv_obj_set_style_border_width(s_channel_eth_icon, 2, LV_PART_MAIN);
+        lv_obj_set_style_radius(s_channel_eth_icon, ed.radius, LV_PART_MAIN);
+        lv_obj_set_style_border_width(s_channel_eth_icon, ed.border, LV_PART_MAIN);
         lv_obj_set_style_border_color(s_channel_eth_icon, lv_color_hex(s_shell.theme.dim), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(s_channel_eth_icon, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_style_pad_all(s_channel_eth_icon, 0, LV_PART_MAIN);
-        /* Jack body (wide face) + narrower stepped toe — matches HTML RJ45 SVG. */
+        /* Jack body + stepped toe — geometry from shell.channel_bar.eth_draw. */
         s_channel_eth_body = lv_obj_create(s_channel_eth_icon);
         lv_obj_remove_flag(s_channel_eth_body, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_remove_flag(s_channel_eth_body, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(s_channel_eth_body, 14, 8);
-        lv_obj_set_pos(s_channel_eth_body, 5, 4);
-        lv_obj_set_style_radius(s_channel_eth_body, 1, LV_PART_MAIN);
+        lv_obj_set_size(s_channel_eth_body, ed.body.w, ed.body.h);
+        lv_obj_set_pos(s_channel_eth_body, ed.body.x, ed.body.y);
+        lv_obj_set_style_radius(s_channel_eth_body, ed.body.r, LV_PART_MAIN);
         lv_obj_set_style_border_width(s_channel_eth_body, 0, LV_PART_MAIN);
         lv_obj_set_style_bg_color(s_channel_eth_body, lv_color_hex(s_shell.theme.dim), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(s_channel_eth_body, LV_OPA_COVER, LV_PART_MAIN);
@@ -13411,19 +14604,19 @@ void channel_bar_init()
         s_channel_eth_step = lv_obj_create(s_channel_eth_icon);
         lv_obj_remove_flag(s_channel_eth_step, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_remove_flag(s_channel_eth_step, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(s_channel_eth_step, 10, 5);
-        lv_obj_set_pos(s_channel_eth_step, 7, 11);
-        lv_obj_set_style_radius(s_channel_eth_step, 1, LV_PART_MAIN);
+        lv_obj_set_size(s_channel_eth_step, ed.step.w, ed.step.h);
+        lv_obj_set_pos(s_channel_eth_step, ed.step.x, ed.step.y);
+        lv_obj_set_style_radius(s_channel_eth_step, ed.step.r, LV_PART_MAIN);
         lv_obj_set_style_border_width(s_channel_eth_step, 0, LV_PART_MAIN);
         lv_obj_set_style_bg_color(s_channel_eth_step, lv_color_hex(s_shell.theme.dim), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(s_channel_eth_step, LV_OPA_COVER, LV_PART_MAIN);
-        /* Eight contact slots across the jack face (chip bg shows through). */
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < ed.pin_count; i++) {
             lv_obj_t *pin = lv_obj_create(s_channel_eth_body);
             lv_obj_remove_flag(pin, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_remove_flag(pin, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_size(pin, 1, 3);
-            lv_obj_set_pos(pin, 1 + i * 1 + (i > 0 ? i / 2 : 0), 1);
+            lv_obj_set_size(pin, ed.pin_w, ed.pin_h);
+            lv_obj_set_pos(pin, ed.pin_w + i * ed.pin_w + (i > 0 ? i * ed.pin_pitch / 2 : 0),
+                           ed.pin_y);
             lv_obj_set_style_radius(pin, 0, LV_PART_MAIN);
             lv_obj_set_style_border_width(pin, 0, LV_PART_MAIN);
             lv_obj_set_style_bg_color(pin, lv_color_hex(s_shell.theme.card), LV_PART_MAIN);
@@ -13433,9 +14626,8 @@ void channel_bar_init()
     /* Devices online/total as m/n (replaces overview stats_row). */
     {
         s_channel_devices_chip = make_chip(
-            kChannelStatusX0 + kChannelWifiChipW + kChannelChipGap + kChannelEthChipW
-                + kChannelChipGap,
-            kChannelDevChipW);
+            status_x0 + cb.wifi_chip_w + cb.chip_gap + cb.eth_chip_w + cb.chip_gap,
+            cb.dev_chip_w);
         s_channel_devices = lv_label_create(s_channel_devices_chip);
         {
             char init_dev[32];
@@ -13443,8 +14635,7 @@ void channel_bar_init()
             lv_label_set_text(s_channel_devices, init_dev);
         }
         lv_obj_center(s_channel_devices);
-        /* Match channel tab weight a bit below 18px nav labels. */
-        const lv_font_t *cjk = ensure_sc_freetype_font(16);
+        const lv_font_t *cjk = ensure_sc_freetype_font(static_cast<uint32_t>(cb.dev_font_px));
         if (cjk != nullptr) {
             lv_obj_set_style_text_font(s_channel_devices, cjk, LV_PART_MAIN);
         }
@@ -13710,48 +14901,8 @@ void wire_device_tap()
         }));
 }
 
-static void device_grid_swipe_cb(lv_event_t *e)
-{
-    if (s_device_view != DeviceView::Default) {
-        return;
-    }
-    const lv_event_code_t code = lv_event_get_code(e);
-    lv_indev_t *indev = lv_indev_active();
-    lv_point_t pt {};
-    if (indev != nullptr) {
-        lv_indev_get_point(indev, &pt);
-    }
-    if (code == LV_EVENT_PRESSED) {
-        s_device_swipe_start = pt;
-        s_device_swipe_moved = false;
-        s_overview_block_pager = true;
-        return;
-    }
-    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
-        s_overview_block_pager = false;
-        return;
-    }
-    if (code != LV_EVENT_PRESSING || s_device_swipe_moved || s_device_page_count <= 1) {
-        return;
-    }
-    const lv_coord_t dy = pt.y - s_device_swipe_start.y;
-    const lv_coord_t adx = (pt.x - s_device_swipe_start.x) < 0
-                               ? -(pt.x - s_device_swipe_start.x)
-                               : (pt.x - s_device_swipe_start.x);
-    const lv_coord_t ady = dy < 0 ? -dy : dy;
-    if (ady > 36 && ady > adx + 8) {
-        s_device_swipe_moved = true;
-        /* Finger up → next page; finger down → previous. */
-        if (dy < 0 && s_device_page + 1 < s_device_page_count) {
-            s_device_page++;
-            refresh_device_tiles();
-        } else if (dy > 0 && s_device_page > 0) {
-            s_device_page--;
-            refresh_device_tiles();
-        }
-    }
-}
-
+/* Vertical drag on device_grid is for LVGL scroll (JSON scrollable), not page
+ * flips — swipe-to-page stole the gesture and hid the 5th card. */
 static void wire_device_grid_swipe()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
@@ -13766,11 +14917,6 @@ static void wire_device_grid_swipe()
         if (obj == nullptr || !lv_obj_is_valid(obj)) {
             return;
         }
-        (void)lv_obj_remove_event_cb(obj, device_grid_swipe_cb);
-        lv_obj_add_event_cb(obj, device_grid_swipe_cb, LV_EVENT_PRESSED, nullptr);
-        lv_obj_add_event_cb(obj, device_grid_swipe_cb, LV_EVENT_PRESSING, nullptr);
-        lv_obj_add_event_cb(obj, device_grid_swipe_cb, LV_EVENT_RELEASED, nullptr);
-        lv_obj_add_event_cb(obj, device_grid_swipe_cb, LV_EVENT_PRESS_LOST, nullptr);
         if (s_device_page_lbl == nullptr || !lv_obj_is_valid(s_device_page_lbl)) {
             s_device_page_lbl = lv_label_create(obj);
             lv_obj_align(s_device_page_lbl, LV_ALIGN_BOTTOM_MID, 0, -2);
@@ -13783,6 +14929,7 @@ static void wire_device_grid_swipe()
             lv_obj_add_flag(s_device_page_lbl, LV_OBJ_FLAG_HIDDEN);
         }
     });
+    ensure_grid_scrollable(LCD_VIEW_DEVICE_GRID);
 }
 
 static void ensure_home_page_lbl()
@@ -13832,6 +14979,35 @@ void wire_device_tiles()
                     with_lvgl_lock([i]() { handle_device_tile_tap(i); });
                 });
             }));
+        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_DEVICE_TILE_POWER, i);
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [i](const gui::Event &ev) {
+                (void)ev;
+                s_lcd.scheduler->post([i]() { handle_device_tile_power(i); });
+            }));
+        snprintf(action, sizeof(action), LCD_ACTION_PATTERN_DEVICE_TILE_FAV, i);
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action,
+            [i](const gui::Event &ev) {
+                (void)ev;
+                s_lcd.scheduler->post([i]() {
+                    minihub_point_t *points = nullptr;
+                    size_t count = 0;
+                    if (minihub_point_list(&points, &count) != ESP_OK || !points) {
+                        return;
+                    }
+                    const int idx = s_device_page * LCD_COUNT_DEVICE_TILE_SLOTS + i;
+                    char pid[MINIHUB_POINT_ID_MAX] = {};
+                    if (idx >= 0 && static_cast<size_t>(idx) < count) {
+                        snprintf(pid, sizeof(pid), "%s", points[static_cast<size_t>(idx)].point_id);
+                    }
+                    minihub_point_list_free(points, count);
+                    if (pid[0]) {
+                        handle_favorite_toggle_for_point(pid);
+                    }
+                });
+            }));
     }
     wire_device_grid_swipe();
 
@@ -13855,18 +15031,57 @@ void wire_device_tiles()
     wire_segment(LCD_ACTION_DEVICE_SEG_PAIR, DeviceView::Pair);
 
     for (int r = 0; r < LCD_COUNT_ROOM_SLOTS; r++) {
-        for (int d = 0; d < LCD_COUNT_ROOM_DEVICE_SLOTS / LCD_COUNT_ROOM_SLOTS; d++) {
+        for (int d = 0; d < kRoomDevicesPerGroup; d++) {
             char action[48];
             snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_TAP, r, d);
-            const int g = r * (LCD_COUNT_ROOM_DEVICE_SLOTS / LCD_COUNT_ROOM_SLOTS) + d;
+            const int g = r * kRoomDevicesPerGroup + d;
             s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
                 s_lcd.document_id, action,
                 [g](const gui::Event &ev) {
                     (void)ev;
                     s_lcd.scheduler->post([g]() {
                         with_lvgl_lock([g]() {
+                            if (g < 0 || g >= kRoomPointSlots) {
+                                return;
+                            }
                             handle_device_point_index_tap(s_room_point[g]);
                         });
+                    });
+                }));
+            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_POWER, r, d);
+            s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+                s_lcd.document_id, action,
+                [g](const gui::Event &ev) {
+                    (void)ev;
+                    s_lcd.scheduler->post([g]() { handle_room_device_power(g); });
+                }));
+            snprintf(action, sizeof(action), LCD_ACTION_PATTERN_ROOM_DEVICE_FAV, r, d);
+            s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+                s_lcd.document_id, action,
+                [g](const gui::Event &ev) {
+                    (void)ev;
+                    s_lcd.scheduler->post([g]() {
+                        minihub_point_t *points = nullptr;
+                        size_t count = 0;
+                        if (g < 0 || g >= kRoomPointSlots) {
+                            return;
+                        }
+                        const int pidx = s_room_point[g];
+                        if (pidx < 0) {
+                            return;
+                        }
+                        if (minihub_point_list(&points, &count) != ESP_OK || !points) {
+                            return;
+                        }
+                        char pid[MINIHUB_POINT_ID_MAX] = {};
+                        if (static_cast<size_t>(pidx) < count) {
+                            snprintf(pid, sizeof(pid), "%s",
+                                     points[static_cast<size_t>(pidx)].point_id);
+                        }
+                        minihub_point_list_free(points, count);
+                        if (pid[0]) {
+                            handle_favorite_toggle_for_point(pid);
+                        }
                     });
                 }));
         }
@@ -13897,7 +15112,13 @@ void wire_device_tiles()
         [](const gui::Event &ev) {
             (void)ev;
             s_lcd.scheduler->post([]() {
-                with_lvgl_lock([]() { module_auth_lcd::login_overlay_show(); });
+                with_lvgl_lock([]() {
+                    if (s_pair_logged_in) {
+                        module_auth_lcd::schedule_logout();
+                    } else {
+                        module_auth_lcd::login_overlay_show();
+                    }
+                });
             });
         }));
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -14137,6 +15358,9 @@ static void standby_set_active(bool active)
         return;
     }
     if (active) {
+        if (s_standby_unavailable) {
+            return;
+        }
         floating_keyboard_hide();
         standby_clear_overlays();
         /* Leave every station / modal before the clock shows — user expects
@@ -14153,7 +15377,9 @@ static void standby_set_active(bool active)
         auto pushed = s_lcd.runtime->push_transient_screen(
             s_lcd.document_id, LCD_VIEW_STANDBY, target);
         if (!pushed) {
-            ESP_LOGW(TAG, "standby push failed: %s", pushed.error().c_str());
+            s_standby_unavailable = true;
+            ESP_LOGW(TAG, "standby push failed (disabling retries): %s",
+                     pushed.error().c_str());
             return;
         }
         s_standby_mount = *pushed;
@@ -14162,6 +15388,17 @@ static void standby_set_active(bool active)
         if (root.valid()) {
             (void)s_lcd.runtime->with_native_object(root, [](void *native) {
                 s_standby_native = static_cast<lv_obj_t *>(native);
+                /* Geometry from manifest standby.panel / screens/standby.json
+                 * placement — not display resolution literals. */
+                if (s_standby_native == nullptr || !lv_obj_is_valid(s_standby_native)) {
+                    return;
+                }
+                lv_obj_set_pos(s_standby_native, s_shell.standby_x, s_shell.standby_y);
+                lv_obj_set_size(s_standby_native, s_shell.standby_w, s_shell.standby_h);
+                lv_obj_set_style_pad_all(s_standby_native, 0, LV_PART_MAIN);
+                lv_obj_set_style_border_width(s_standby_native, 0, LV_PART_MAIN);
+                lv_obj_set_style_radius(s_standby_native, 0, LV_PART_MAIN);
+                lv_obj_clear_flag(s_standby_native, LV_OBJ_FLAG_SCROLLABLE);
             });
         }
         s_standby_active = true;
@@ -14396,13 +15633,14 @@ static lv_obj_t *s_strip_devs = nullptr;
  * of the strip this way, so a bare text label is not enough. */
 static lv_obj_t *strip_capsule(lv_obj_t *parent)
 {
+    const auto &st = s_shell.status_strip;
     lv_obj_t *cap = lv_obj_create(parent);
     lv_obj_remove_flag(cap, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(cap, LV_OBJ_FLAG_CLICKABLE);
     /* Height is fixed, not CONTENT: an lv_image contributes its *source* size to
      * a content-sized parent, so the 48x40 Wi-Fi art would push the pill past the
-     * 34px strip and get clipped. */
-    lv_obj_set_size(cap, LV_SIZE_CONTENT, kStatusPillH);
+     * strip band and get clipped. */
+    lv_obj_set_size(cap, LV_SIZE_CONTENT, st.pill_h);
     lv_obj_set_style_bg_color(cap, lv_color_hex(s_shell.theme.card2), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(cap, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_width(cap, 1, LV_PART_MAIN);
@@ -14410,12 +15648,12 @@ static lv_obj_t *strip_capsule(lv_obj_t *parent)
     lv_obj_set_style_border_opa(cap, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_radius(cap, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_pad_all(cap, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_hor(cap, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_ver(cap, 4, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(cap, st.pad_h, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(cap, st.pad_v, LV_PART_MAIN);
     lv_obj_set_layout(cap, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(cap, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(cap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(cap, 5, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(cap, st.col_gap, LV_PART_MAIN);
     return cap;
 }
 
@@ -14471,20 +15709,21 @@ void status_strip_init()
     lv_obj_set_flex_align(s_strip_root, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
 
+    const auto &st = s_shell.status_strip;
     lv_obj_t *left = nullptr;
     lv_obj_t *right = nullptr;
-    strip_group(s_strip_root, &left, 8);
-    strip_group(s_strip_root, &right, 6);
+    strip_group(s_strip_root, &left, st.left_gap);
+    strip_group(s_strip_root, &right, st.right_gap);
 
     lv_obj_t *clock = strip_capsule(left);
-    s_strip_clock = strip_label(clock, "--:--", 15, s_shell.theme.text);
-    s_strip_clock_sub = strip_label(clock, "", 10, s_shell.theme.dim);
+    s_strip_clock = strip_label(clock, "--:--", st.font_primary_px, s_shell.theme.text);
+    s_strip_clock_sub = strip_label(clock, "", st.font_sub_px, s_shell.theme.dim);
 
     lv_obj_t *wx = strip_capsule(left);
     lv_obj_t *dot = lv_obj_create(wx);
     lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(dot, 16, 16);
+    lv_obj_set_size(dot, st.weather_dot, st.weather_dot);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(dot, lv_color_hex(s_shell.theme.weather), LV_PART_MAIN);
     lv_obj_set_style_bg_grad_color(dot, lv_color_hex(s_shell.theme.warn), LV_PART_MAIN);
@@ -14492,27 +15731,25 @@ void status_strip_init()
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_width(dot, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(dot, 0, LV_PART_MAIN);
-    s_strip_weather = strip_label(wx, "--°", 15, s_shell.theme.text);
-    s_strip_weather_sub = strip_label(wx, "", 10, s_shell.theme.dim);
+    s_strip_weather = strip_label(wx, "--°", st.font_primary_px, s_shell.theme.text);
+    s_strip_weather_sub = strip_label(wx, "", st.font_sub_px, s_shell.theme.dim);
     dot = nullptr;
 
-    constexpr lv_coord_t kStripWifiIconW = 24;
-    constexpr lv_coord_t kStripWifiIconH = 20;
     s_strip_eth_cap = strip_capsule(right);
     s_strip_eth_icon = lv_image_create(s_strip_eth_cap);
     lv_obj_remove_flag(s_strip_eth_icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(s_strip_eth_icon, kSbEthIcon, kSbEthIcon);
+    lv_obj_set_size(s_strip_eth_icon, st.eth_size, st.eth_size);
     lv_image_set_src(s_strip_eth_icon, &s_eth_icon);
 
     s_strip_wifi_cap = strip_capsule(right);
     s_strip_wifi_icon = lv_image_create(s_strip_wifi_cap);
     lv_obj_remove_flag(s_strip_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(s_strip_wifi_icon, kStripWifiIconW, kStripWifiIconH);
+    lv_obj_set_size(s_strip_wifi_icon, st.wifi_w, st.wifi_h);
     lv_image_set_src(s_strip_wifi_icon, &s_wifi_icon_s3);
-    lv_image_set_scale(s_strip_wifi_icon, wifi_icon_scale_for(kStripWifiIconW));
+    lv_image_set_scale(s_strip_wifi_icon, wifi_icon_scale_for(st.wifi_w));
 
     lv_obj_t *devs = strip_capsule(right);
-    s_strip_devs = strip_label(devs, "", 10, s_shell.theme.warn);
+    s_strip_devs = strip_label(devs, "", st.font_devs_px, s_shell.theme.warn);
 
     status_strip_refresh();
 }
@@ -14658,7 +15895,7 @@ static void on_second_tick()
             }
         }
     }
-    if (is_lcd_screen("overview")) {
+    if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
         refresh_overview_updated_label();
     }
     if (shell_is_bottom()) {
@@ -14754,7 +15991,7 @@ void refresh_task()
          * above. */
         lv_async_call([](void *) {
             with_lvgl_lock([]() {
-                if (is_lcd_screen("overview")) {
+                if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
                     refresh_overview_updated_label();
                 }
                 web_qr_refresh();
@@ -14790,8 +16027,12 @@ bool setup_lcd_hw()
         return false;
     }
     log_lvgl_runtime("after-lvgl-start");
+    /* RGB DOUBLE_DIRECT: dummy_draw_blit returns ESP_ERR_NOT_ALLOWED — splash
+     * via LVGL screen fill only. */
     paint_boot_splash();
     sync_display_framebuffers();
+    set_display_backlight(true);
+    ESP_LOGI(TAG, "LCD backlight ON after splash fill");
     s_lcd.hw_ready = true;
     ESP_LOGI(TAG, "setup_lcd_hw done (splash+backlight) total_ms=%lld",
              (long long)elapsed_ms_since(hw_t0));
@@ -14827,6 +16068,8 @@ bool setup_lcd_ui_mount()
     /* Resolve /data/ui/active.json → styles/<id>/root.json + shell geometry
      * before parse so storage/OTA packs win over compile-time defaults. */
     (void)lcd_ui_load_active_and_shell();
+    /* Repaint splash with the active pack theme (not stale DEFAULT gen.h). */
+    paint_boot_splash();
 
     auto env = make_environment();
     ESP_LOGD(TAG, "[diag] parse begin env=%dx%d root=%s", env.width_px, env.height_px,
@@ -14843,6 +16086,28 @@ bool setup_lcd_ui_mount()
     if (!parsed) {
         ESP_LOGE(TAG, "parse UI failed: %s", parsed.error().c_str());
         return false;
+    }
+    {
+        bool has_standby = false;
+        for (const auto &screen : parsed->document.screens) {
+            if (screen.id == "standby") {
+                has_standby = true;
+            }
+            ESP_LOGI(TAG, "UI screen id=%s", screen.id.c_str());
+        }
+        s_standby_unavailable = !has_standby;
+        if (!has_standby) {
+            char standby_path[128];
+            snprintf(standby_path, sizeof(standby_path), "%s/styles/%s/screens/standby.json",
+                     UI_BASE_DIR, s_ui_style_id);
+            FILE *sf = fopen(standby_path, "r");
+            ESP_LOGW(TAG,
+                     "standby screen missing from parsed document (file %s, root=%s)",
+                     sf ? "present" : "absent", s_ui_root_path);
+            if (sf) {
+                fclose(sf);
+            }
+        }
     }
 
     ESP_LOGD(TAG, "loading UI document...");
@@ -14932,6 +16197,13 @@ bool setup_lcd_ui_mount()
         s_lcd.runtime.get(), s_lcd.document_id, s_lcd.nav_connections, s_lcd.scheduler,
         []() {
             s_auth_force_poll = true;
+            /* Pair cloud row keeps its own status cache; re-probe after login/
+             * logout/sync so 登录↔退出 swaps without leaving the 入网 tab. */
+            if (s_device_view == DeviceView::Pair && !s_pair_status_busy) {
+                s_pair_status_busy = true;
+                xTaskCreate(pair_cloud_status_task, "pair_status", 4096, nullptr, 2,
+                            nullptr);
+            }
             refresh_lcd_data();
             request_display_refresh();
         });
@@ -15105,7 +16377,6 @@ extern "C" void minihub_lcd_on_lvgl_display_ready(void)
     if (!active.has_value()) {
         ESP_LOGW(TAG, "SetActiveSourceRole before LVGL start failed");
     }
-    fill_boot_framebuffers_solid();
     paint_boot_splash();
 }
 

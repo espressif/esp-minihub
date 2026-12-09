@@ -348,6 +348,9 @@ class NoBareLiteralsTest(unittest.TestCase):
                 if ('"nav_' in line or '"filter_' in line or '"auth_' in line
                     or '"user_tap' in line or '"device_tap' in line)
                 and "LCD_ACTION" not in line
+                and "LCD_STR" not in line
+                # Manifest chrome keys (nav_button_w / nav_font_px), not actions.
+                and "read_chrome_" not in line
             ]
             self.assertEqual([], offenders, f"{f.name} still hard-codes action names")
 
@@ -432,7 +435,11 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertIn("->destroy_view(", src)
         self.assertIn("ev.path", src)
         self.assertIn("LCD_ACTION_DEVICE_TAP", src)
-        self.assertNotIn("device_tap_%d", src)
+        # No bare literal format string for device taps; C++ must use the
+        # generated LCD_ACTION_PATTERN_* macros. Comments may mention the
+        # legacy name (e.g. "prefer overview_device_tap_%d"), so only reject
+        # an actual string literal passed to snprintf.
+        self.assertNotIn('"device_tap_%d"', src)
 
     def test_instance_prefix_and_format_agree(self):
         spec = load_contract()["templates"]["DEVICE_CARD"]
@@ -841,35 +848,54 @@ class TimezonePickerTest(unittest.TestCase):
     def test_contract_declares_the_dropdown_and_action(self):
         c = load_contract()
         self.assertIn("SYSTEM_TZ", c["views"])
-        self.assertEqual("/system/system_main/sys_row_pref/sys_tz_row/sys_tz_val",
-                         c["views"]["SYSTEM_TZ"])
+        path = c["views"]["SYSTEM_TZ"]
+        self.assertTrue(path.endswith("/sys_tz_val"),
+                        f"SYSTEM_TZ must end with /sys_tz_val, got {path!r}")
+        # Packed styles use sys_row_pref; cobalt classic uses sys_grid.
+        self.assertIsNotNone(find_node(screen_asset("system"), "sys_tz_val"))
         self.assertIn("SYSTEM_TZ_PICK", c["actions"])
         self.assertEqual("system_tz_pick", c["actions"]["SYSTEM_TZ_PICK"])
 
     def test_tz_and_lang_rows_sit_after_modstore_before_wifi(self):
-        """Proposal System: status mets → update → pref (lang/tz); Wi-Fi stays on Config."""
+        """Lang/tz live on System; Wi-Fi stays on Config (layout varies by style)."""
         system = screen_asset("system")
         main = next(n for n in system["children"] if n["id"] == "system_main")
         ids = [n["id"] for n in main["children"]]
-        self.assertIn("sys_metrics_3", ids)
-        self.assertIn("sys_row_pref", ids)
-        self.assertLess(ids.index("sys_metrics_3"), ids.index("sys_row_pref"))
-        pref = next(n for n in main["children"] if n["id"] == "sys_row_pref")
-        pref_ids = [n["id"] for n in pref["children"]]
-        self.assertIn("sys_tz_row", pref_ids)
-        self.assertIn("sys_lang_row", pref_ids)
-        self.assertNotIn("sys_card_wifi", ids)
-        config = screen_asset("config")
-        cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
-        cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
-        cfg_ids = [n["id"] for n in cfg_grid["children"]]
-        self.assertIn("sys_wifi_row", cfg_ids)
-        self.assertIn("sys_eth_row", cfg_ids)
-        self.assertIn("sys_card_adapters", cfg_ids)
-        wifi_row = next(n for n in cfg_grid["children"] if n["id"] == "sys_wifi_row")
-        net_ids = [n["id"] for n in wifi_row["children"]]
-        self.assertIn("sys_card_wifi", net_ids)
-        self.assertLess(cfg_ids.index("sys_wifi_row"), cfg_ids.index("sys_card_adapters"))
+        self.assertNotIn("sys_card_wifi", ids,
+                         "Wi-Fi card must not sit on the System screen")
+        if "sys_row_pref" in ids:
+            # Packed styles (aurora/halo/obsidian): metrics → pref (lang/tz).
+            self.assertIn("sys_metrics_3", ids)
+            self.assertLess(ids.index("sys_metrics_3"), ids.index("sys_row_pref"))
+            pref = next(n for n in main["children"] if n["id"] == "sys_row_pref")
+            pref_ids = [n["id"] for n in pref["children"]]
+            self.assertIn("sys_tz_row", pref_ids)
+            self.assertIn("sys_lang_row", pref_ids)
+            config = screen_asset("config")
+            cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
+            cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
+            cfg_ids = [n["id"] for n in cfg_grid["children"]]
+            self.assertIn("sys_wifi_row", cfg_ids)
+            self.assertIn("sys_eth_row", cfg_ids)
+            self.assertIn("sys_card_adapters", cfg_ids)
+            wifi_row = next(n for n in cfg_grid["children"] if n["id"] == "sys_wifi_row")
+            net_ids = [n["id"] for n in wifi_row["children"]]
+            self.assertIn("sys_card_wifi", net_ids)
+            self.assertLess(cfg_ids.index("sys_wifi_row"), cfg_ids.index("sys_card_adapters"))
+        else:
+            # Cobalt classic: tz/lang under sys_grid; Wi-Fi/adapters on Config.
+            self.assertIn("sys_grid", ids)
+            grid = next(n for n in main["children"] if n["id"] == "sys_grid")
+            grid_ids = [n["id"] for n in grid["children"]]
+            self.assertIn("sys_tz_row", grid_ids)
+            self.assertIn("sys_lang_row", grid_ids)
+            config = screen_asset("config")
+            cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
+            cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
+            cfg_ids = [n["id"] for n in cfg_grid["children"]]
+            self.assertIn("sys_card_wifi", cfg_ids)
+            self.assertIn("sys_card_adapters", cfg_ids)
+            self.assertLess(cfg_ids.index("sys_card_wifi"), cfg_ids.index("sys_card_adapters"))
 
     def test_system_json_uses_a_dropdown_node(self):
         system = screen_asset("system")
@@ -920,8 +946,9 @@ class ShellLayoutTest(unittest.TestCase):
                          "shell geometry fell back to the hard-coded left rail")
         pin = src[src.index("void pin_shell_geometry("):]
         pin = pin[:pin.index("\nvoid pin_screen_shell_layout(")]
-        self.assertIn("kChannelBarH", pin)
+        self.assertIn("s_shell.channel_bar.h", pin)
         self.assertIn("status_strip_h", pin)
+        self.assertNotIn("kChannelBarH", pin)
         self.assertNotIn("kChannelBarReserve", pin)
         self.assertIn("shell_main_content_h()", src)
         self.assertIn("panel_width()", src)
@@ -963,7 +990,10 @@ class ShellLayoutTest(unittest.TestCase):
                 self.assertIn(f"#define {macro:<24s} {declared[key]}", h,
                               f"manifest device_grid.{key} did not reach {macro}")
         src = LCD_APP_CPP.read_text(encoding="utf-8")
-        body = src[src.index("static inline lv_coord_t shell_device_tile_h()"):]
+        # C++ now defines shell_device_tile_h() without `inline`; match the
+        # definition, not the old signature.
+        def_start = src.index("static lv_coord_t shell_device_tile_h()")
+        body = src[def_start:]
         body = body[:body.index("/* Device card width")]
         self.assertNotIn("shell_is_bottom()", body,
                          "the tile grid fell back to a per-shell branch")
@@ -985,6 +1015,69 @@ class ShellLayoutTest(unittest.TestCase):
         self.assertIn("LCD_UI_STYLE_ID", src)
         self.assertNotIn("CONFIG_MINIHUB_LCD_UI_DEFAULT_AURORA", src,
                          "C must not re-list DEFAULT style ids; use LCD_UI_STYLE_ID")
+        bsb = shell.get("bottom_status_bar") or {}
+        if "h" in bsb:
+            self.assertIn(f"#define LCD_SHELL_BOTTOM_SB_H            {bsb['h']}", h)
+            self.assertIn("s_shell.bottom_status_bar", src)
+            self.assertNotIn("kBottomStatusBarH", src)
+            self.assertNotIn("kSbClockW", src)
+            clk = (bsb.get("clock") or {}).get("time") or {}
+            if "font_px" in clk:
+                self.assertIn(
+                    f"#define LCD_SHELL_BOTTOM_SB_CLOCK_TIME_FONT_PX {clk['font_px']}", h)
+                self.assertIn("sb.clock_time", src)
+                self.assertNotIn("sb_label(clock, 10, 3, 96, 18", src)
+        # Button chrome must not overwrite JSON size/radius.
+        self.assertNotIn("lv_obj_set_size(obj, width, height)", src,
+                         "apply_button_chrome_at must not force button geometry")
+        chrome = src[src.index("static void apply_button_chrome_at("):]
+        chrome = chrome[:chrome.index("\nstatic void apply_detail_button_chrome(")]
+        self.assertNotIn("lv_obj_set_style_radius(obj, radius", chrome)
+        ch = shell.get("channel_bar") or {}
+        if "h" in ch:
+            self.assertIn(f"#define LCD_SHELL_CHANNEL_H              {ch['h']}", h)
+            self.assertIn("s_shell.channel_bar", src)
+            self.assertNotIn("kChannelBarH", src)
+            self.assertNotIn("kChannelSlotToPager", src)
+            self.assertIsInstance(ch.get("nav"), list)
+            self.assertGreaterEqual(len(ch["nav"]), 1)
+        # Remaining chrome: strip / metrics / qr / map / keyboard / badges / pager.
+        self.assertNotIn("kStatusPillH", src)
+        self.assertNotIn("kWebQrSize", src)
+        self.assertNotIn("kMapCanvasW", src)
+        self.assertNotIn("kOverviewMetricsMinH", src)
+        self.assertNotIn("kPagerStationCount", src)
+        self.assertIn("s_shell.status_strip", src)
+        self.assertIn("s_shell.overview_metrics", src)
+        self.assertIn("s_shell.web_qr", src)
+        self.assertIn("s_shell.map_canvas", src)
+        self.assertIn("s_shell.floating_keyboard", src)
+        self.assertIn("s_shell.overview_badges", src)
+        self.assertIn("s_shell.pager", src)
+        self.assertIn("LCD_SHELL_PAGER_NAV_FMT", src)
+        self.assertIn("LCD_SCREEN_OVERVIEW", src)
+        pager = shell.get("pager") or {}
+        if "stations" in pager:
+            self.assertIn(f"#define LCD_SHELL_PAGER_N                {len(pager['stations'])}", h)
+            self.assertIn("LCD_SHELL_PAGER_SCREENS", h)
+        st = shell.get("status_strip") or {}
+        if "pill_h" in st:
+            self.assertIn(f"#define LCD_SHELL_STRIP_PILL_H           {st['pill_h']}", h)
+        om = shell.get("overview_metrics") or {}
+        if "min_row_h" in om:
+            self.assertIn(f"#define LCD_SHELL_OM_MIN_ROW_H           {om['min_row_h']}", h)
+        self.assertNotIn("lv_obj_set_size(face, 18, 18)", src)
+        self.assertNotIn("lv_obj_set_size(s_channel_eth_icon, 24, 24)", src)
+        self.assertIn("s_shell.overview_badges.icon_time", src)
+        self.assertIn("s_shell.eth_draw", src)
+        self.assertIn("LCD_SHELL_STORE_SECTIONS_MAX", src)
+        self.assertIn("s_shell.wifi_icon_src_w", src)
+        ob = shell.get("overview_badges") or {}
+        if (ob.get("icons") or {}).get("time"):
+            face = (ob["icons"]["time"].get("face") or {})
+            if "size" in face:
+                self.assertIn(
+                    f"#define LCD_SHELL_BADGE_FACE_SIZE        {face['size']}", h)
 
     def test_standby_clock_enabled_for_shipped_styles(self):
         styles = LCD / "ui_styles"
@@ -1010,6 +1103,18 @@ class ShellLayoutTest(unittest.TestCase):
             self.assertIn(f"#define LCD_STANDBY_ENABLED      {1 if enabled else 0}", h)
             if enabled:
                 self.assertIn("#define LCD_STANDBY_IDLE_MS      30000", h)
+            panel = standby.get("panel") or {}
+            self.assertEqual(
+                {"x", "y", "w", "h"}, set(panel.keys()),
+                f"{style_id}: standby.panel must declare x/y/w/h")
+            for key in ("x", "y", "w", "h"):
+                self.assertIsInstance(panel[key], int, f"{style_id}: panel.{key}")
+            self.assertGreaterEqual(panel["w"], 1)
+            self.assertGreaterEqual(panel["h"], 1)
+            self.assertIn(f"#define LCD_STANDBY_X            {panel['x']}", h)
+            self.assertIn(f"#define LCD_STANDBY_Y            {panel['y']}", h)
+            self.assertIn(f"#define LCD_STANDBY_W            {panel['w']}", h)
+            self.assertIn(f"#define LCD_STANDBY_H            {panel['h']}", h)
         src = LCD_APP_CPP.read_text(encoding="utf-8")
         self.assertIn("lv_display_get_inactive_time", src)
         self.assertIn("standby_poll()", src)
@@ -1017,11 +1122,40 @@ class ShellLayoutTest(unittest.TestCase):
         self.assertIn("pop_transient_screen", src)
         self.assertIn("LCD_ACTION_STANDBY_WAKE", src)
         self.assertIn("LCD_VIEW_STANDBY_TIME", src)
+        # Pin uses s_shell.standby_* from JSON — not display-resolution literals.
+        self.assertIn("s_shell.standby_x", src)
+        self.assertIn("s_shell.standby_w", src)
+        self.assertIn('cJSON_GetObjectItem(standby, "panel")', src)
         for style_id in expected:
             standby = json.loads(
                 (styles / style_id / "screens" / "standby.json").read_text(
                     encoding="utf-8"))
             self.assertEqual(standby.get("id"), "standby")
+            place = standby.get("placement") or {}
+            panel = (json.loads(
+                (styles / style_id / "manifest.json").read_text(encoding="utf-8")
+            ).get("standby") or {}).get("panel") or {}
+            self.assertEqual(place.get("x"), f"{panel['x']}dp",
+                             f"{style_id}: standby.json placement.x vs manifest panel")
+            self.assertEqual(place.get("y"), f"{panel['y']}dp",
+                             f"{style_id}: standby.json placement.y vs manifest panel")
+            self.assertEqual(place.get("width"), f"{panel['w']}dp",
+                             f"{style_id}: standby.json placement.width vs manifest panel")
+            self.assertEqual(place.get("height"), f"{panel['h']}dp",
+                             f"{style_id}: standby.json placement.height vs manifest panel")
+            # Brookesia Absolute mode ignores align and uses raw x/y — negative
+            # bottom/right offsets then hang past the top-left of the screen.
+            def _aligned_must_be_relative(node, where):
+                if isinstance(node, dict):
+                    pl = node.get("placement") or {}
+                    if (pl.get("mode") == "absolute" and "align" in pl
+                            and node.get("id") != "standby"):
+                        self.fail(
+                            f"{style_id} {where}: absolute+align is ignored; use relative")
+                    for i, c in enumerate(node.get("children") or []):
+                        _aligned_must_be_relative(
+                            c, f"{where}/{node.get('id', i)}")
+            _aligned_must_be_relative(standby, "standby")
             self.assertNotIn(
                 "standby",
                 json.loads((styles / style_id / "flows" / "main.json").read_text(

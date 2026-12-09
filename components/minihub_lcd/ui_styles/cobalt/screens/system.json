@@ -338,9 +338,15 @@
                 "fontSize": "12sp"
               }
             }
-          ]
+          ],
+          "commonProps": {
+            "hidden": true
+          }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",

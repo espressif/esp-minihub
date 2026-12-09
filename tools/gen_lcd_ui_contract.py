@@ -152,6 +152,16 @@ def render(contract: dict) -> str:
         joined = ", ".join(f'"{v}"' for v in values)
         lines.append(f"#define LCD_ENUM_{key.upper()} {joined}")
         lines.append(f"#define LCD_ENUM_{key.upper()}_N {len(values)}")
+        # Per-value macros so C++ can compare without bare string literals.
+        # screens → LCD_SCREEN_OVERVIEW "overview"; others → LCD_ENUM_<KEY>_<VAL>.
+        for v in values:
+            if not isinstance(v, str) or not v:
+                continue
+            token = v.upper().replace("-", "_")
+            if key == "screens":
+                lines.append(f'#define LCD_SCREEN_{token} "{v}"')
+            else:
+                lines.append(f'#define LCD_ENUM_{key.upper()}_{token} "{v}"')
     lines.append("")
 
     for key, val in sorted(contract["views"].items()):

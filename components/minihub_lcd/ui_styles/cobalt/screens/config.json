@@ -338,9 +338,15 @@
                 "fontSize": "12sp"
               }
             }
-          ]
+          ],
+          "commonProps": {
+            "hidden": true
+          }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -864,7 +870,7 @@
                 "gap": "6dp"
               },
               "placement": {
-                "width": "664dp",
+                "width": "640dp",
                 "height": "wrap"
               },
               "style": {
@@ -902,10 +908,10 @@
                   "id": "sys_adapter_rows",
                   "layout": {
                     "type": "flex",
-                    "flexFlow": "column",
+                    "flexFlow": "rowWrap",
                     "mainAlign": "start",
-                    "crossAlign": "stretch",
-                    "gap": "4dp"
+                    "crossAlign": "start",
+                    "gap": "10dp"
                   },
                   "children": [
                     {
@@ -918,36 +924,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_wifi",
+                          "id": "adapter_k_wifi",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_wifi}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_wifi",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_0"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_0"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -959,36 +987,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_mqtt_broker",
+                          "id": "adapter_k_mqtt_broker",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_mqtt_broker}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_mqtt_broker",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_1"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_1"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -1000,36 +1050,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_thread",
+                          "id": "adapter_k_thread",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_thread}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_thread",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_2"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_2"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -1041,36 +1113,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_matter",
+                          "id": "adapter_k_matter",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_matter}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_matter",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_3"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_3"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -1082,36 +1176,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_zigbee",
+                          "id": "adapter_k_zigbee",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_zigbee}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_zigbee",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_4"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_4"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -1123,36 +1239,58 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_ble_mesh",
+                          "id": "adapter_k_ble_mesh",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_ble_mesh}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_ble_mesh",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_5"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_5"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     },
                     {
                       "type": "button",
@@ -1164,38 +1302,65 @@
                         }
                       ],
                       "placement": {
-                        "mode": "flow",
-                        "width": "wrap"
+                        "width": "198dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
                         "bgColor": "#1a2238",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2a3650",
                         "textColor": "#eef2ff",
-                        "fontSize": "12sp",
                         "radius": "8dp",
-                        "padding": "6dp"
+                        "paddingTop": "8dp",
+                        "paddingBottom": "8dp",
+                        "paddingLeft": "12dp",
+                        "paddingRight": "12dp"
                       },
                       "children": [
                         {
                           "type": "label",
-                          "id": "adapter_lbl_modbus",
+                          "id": "adapter_k_modbus",
                           "labelProps": {
                             "text": "${constant.strings.sys_adapter_modbus}"
                           },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
+                          "style": {
+                            "textColor": "#8b9bb4",
+                            "fontSize": "11sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_lbl_modbus",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
                           },
                           "style": {
-                            "textColor": "#eef2ff",
-                            "fontSize": "12sp"
+                            "textColor": "#22c55e",
+                            "fontSize": "14sp"
                           },
                           "bindings": {
                             "style.textColor": "adapters.color_6"
                           }
                         }
-                      ]
+                      ],
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_6"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      }
                     }
-                  ]
+                  ],
+                  "placement": {
+                    "width": "620dp",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  }
                 },
                 {
                   "type": "label",

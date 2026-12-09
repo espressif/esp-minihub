@@ -342,7 +342,8 @@
         }
       ],
       "commonProps": {
-        "hidden": true
+        "hidden": true,
+        "scrollable": false
       }
     },
     {
@@ -2003,6 +2004,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_0"
                       }
                     },
                     {
@@ -2065,6 +2069,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_1"
                       }
                     },
                     {
@@ -2124,6 +2131,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_2"
                       }
                     },
                     {
@@ -2183,6 +2193,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_3"
                       }
                     },
                     {
@@ -2242,6 +2255,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_4"
                       }
                     },
                     {
@@ -2301,6 +2317,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_5"
                       }
                     },
                     {
@@ -2360,6 +2379,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_6"
                       }
                     }
                   ],

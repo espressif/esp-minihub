@@ -28,11 +28,253 @@
       "row_gap": 10
     },
     "status_strip": {
-      "h": 42
+      "h": 42,
+      "pill_h": 30,
+      "left_gap": 8,
+      "right_gap": 6,
+      "pad_h": 8,
+      "pad_v": 4,
+      "col_gap": 5,
+      "font_primary_px": 15,
+      "font_sub_px": 10,
+      "font_devs_px": 10,
+      "weather_dot": 16,
+      "wifi_w": 24,
+      "wifi_h": 20,
+      "eth_size": 18
+    },
+    "overview_metrics": {
+      "name_font_px": 28,
+      "sub_font_px": 18,
+      "label_max_w": 110,
+      "min_row_h": 72,
+      "slot_scene": 2,
+      "slot_rule": 3
+    },
+    "web_qr": {
+      "size": 80,
+      "hint_pad": 6,
+      "border": 2,
+      "radius": 4,
+      "min_slot_w": 80,
+      "min_slot_h": 70
+    },
+    "map_canvas": {
+      "w": 664,
+      "h": 316
+    },
+    "floating_keyboard": {
+      "margin_h": 120,
+      "height": 300,
+      "bottom_inset": 4,
+      "top_bar_h": 30,
+      "inner_pad": 4,
+      "key_gap": 2,
+      "drag_keep_px": 48,
+      "panel_radius": 8,
+      "handle_h": 24,
+      "btn_h": 24,
+      "del_w": 86,
+      "close_w": 88
+    },
+    "overview_badges": {
+      "size": 32,
+      "radius": 10,
+      "glyphs": {
+        "home": "归",
+        "away": "离",
+        "movie": "影",
+        "sleep": "眠"
+      },
+      "icons": {
+        "time": {
+          "face": {
+            "size": 18,
+            "border": 2
+          },
+          "parts": [
+            {
+              "w": 2,
+              "h": 6,
+              "x": 15,
+              "y": 10,
+              "r": 1
+            },
+            {
+              "w": 2,
+              "h": 7,
+              "x": 15,
+              "y": 8,
+              "r": 1
+            },
+            {
+              "w": 5,
+              "h": 2,
+              "x": 15,
+              "y": 15,
+              "r": 1
+            }
+          ]
+        },
+        "weather": {
+          "parts": [
+            {
+              "w": 5,
+              "h": 12,
+              "x": 14,
+              "y": 6,
+              "r": 2
+            },
+            {
+              "w": 2,
+              "h": 8,
+              "x": 16,
+              "y": 8,
+              "r": 1
+            },
+            {
+              "w": 10,
+              "h": 10,
+              "x": 11,
+              "y": 17,
+              "r": -1
+            }
+          ]
+        },
+        "scene": {
+          "parts": [
+            {
+              "w": 12,
+              "h": 9,
+              "x": 8,
+              "y": 12,
+              "r": 2
+            },
+            {
+              "w": 12,
+              "h": 9,
+              "x": 11,
+              "y": 9,
+              "r": 2,
+              "front": true
+            },
+            {
+              "w": 3,
+              "h": 6,
+              "x": 21,
+              "y": 11,
+              "r": 1
+            },
+            {
+              "w": 3,
+              "h": 5,
+              "x": 23,
+              "y": 12,
+              "r": 1
+            },
+            {
+              "w": 3,
+              "h": 3,
+              "x": 26,
+              "y": 13,
+              "r": 1
+            }
+          ]
+        },
+        "rule": {
+          "parts": [
+            {
+              "w": 2,
+              "h": 16,
+              "x": 10,
+              "y": 8,
+              "r": 1
+            },
+            {
+              "w": 11,
+              "h": 2,
+              "x": 10,
+              "y": 10,
+              "r": 1
+            },
+            {
+              "w": 11,
+              "h": 2,
+              "x": 10,
+              "y": 20,
+              "r": 1
+            },
+            {
+              "w": 3,
+              "h": 3,
+              "x": 20,
+              "y": 9,
+              "r": -1
+            },
+            {
+              "w": 3,
+              "h": 3,
+              "x": 20,
+              "y": 19,
+              "r": -1
+            }
+          ]
+        }
+      }
+    },
+    "store_sections": 4,
+    "pager": {
+      "stations": [
+        {
+          "screen": "overview",
+          "next": "map",
+          "prev": "system"
+        },
+        {
+          "screen": "map",
+          "next": "rules",
+          "prev": "overview"
+        },
+        {
+          "screen": "store",
+          "next": "config",
+          "prev": "scenes"
+        },
+        {
+          "screen": "system",
+          "next": "overview",
+          "prev": "config"
+        },
+        {
+          "screen": "config",
+          "next": "system",
+          "prev": "store"
+        },
+        {
+          "screen": "rules",
+          "next": "scenes",
+          "prev": "map"
+        },
+        {
+          "screen": "scenes",
+          "next": "store",
+          "prev": "rules"
+        }
+      ]
+    },
+    "wifi_icon_src": {
+      "w": 48,
+      "h": 40
     }
   },
   "standby": {
     "enabled": true,
-    "idle_seconds": 30
+    "idle_seconds": 30,
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 480
+    }
   }
 }

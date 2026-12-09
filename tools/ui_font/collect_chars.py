@@ -58,6 +58,8 @@ LCD_EXTRA_SYMBOLS = (
     "、。：「」【】《》！？，；（）"
     # arrows / UI marks
     "←→↑↓✓"
+    # favorite star (device cards) — must be in subset; geometric draw is fallback-only
+    "★☆"
 )
 
 

@@ -1777,4 +1777,13 @@ void schedule_sync()
     s_scheduler->post_delayed([]() { post_worker(run_sync_worker); }, 3000);
 }
 
+void schedule_logout()
+{
+    char adapter[32] = {};
+    if (!current_auth_adapter(adapter, sizeof(adapter))) {
+        return;
+    }
+    post_worker(run_logout_worker);
+}
+
 }  // namespace module_auth_lcd

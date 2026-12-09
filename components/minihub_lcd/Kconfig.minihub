@@ -1,8 +1,11 @@
 menu "LCD UI"
+    depends on !MINIHUB_NET_ETH
+    help
+        Hidden when Ethernet is on (EMAC and RGB LCD share pin groups on
+        Korvo1). Use --app minihub_lcd, or turn off MINIHUB_NET_ETH first.
 
     config MINIHUB_LCD_UI
         bool "Enable LCD UI (esp-brookesia JSON UI)"
-        depends on !MINIHUB_NET_ETH
         default n
         help
             Mutually exclusive with Ethernet on some boards (EMAC vs RGB LCD).

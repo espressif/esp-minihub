@@ -10,6 +10,8 @@
       "common_delete": "Delete",
       "nav_overview": "Home",
       "nav_map": "Devices",
+      "nav_map_hidden": "Map",
+      "map_hidden_note": "nav_map hidden · not a device station",
       "nav_rules": "Rules",
       "nav_scenes": "Scenes",
       "nav_store": "Plugins",
@@ -395,7 +397,7 @@
       "scene_slot_sleep_sub": "All off · night light 5%",
       "scene_rename_title": "Rename scene",
       "device_seg_default": "Grid",
-      "device_seg_rooms": "Rooms",
+      "device_seg_rooms": "Plugins",
       "device_seg_pair": "Add device",
       "channel_devices_fmt": "Dev %d/%d",
       "badge_time": "T",
@@ -414,7 +416,9 @@
       "sys_sec_update": "Update",
       "sys_fw_update": "Firmware update",
       "sys_sec_pref": "Preferences",
-      "sys_sec_ops": "Device actions"
+      "sys_sec_ops": "Device actions",
+      "fav_max": "At most 4 favorites",
+      "fav_save_fail": "Could not save favorite"
     }
   }
 }

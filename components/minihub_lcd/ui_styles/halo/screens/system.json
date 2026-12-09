@@ -342,7 +342,8 @@
         }
       ],
       "commonProps": {
-        "hidden": true
+        "hidden": true,
+        "scrollable": false
       }
     },
     {

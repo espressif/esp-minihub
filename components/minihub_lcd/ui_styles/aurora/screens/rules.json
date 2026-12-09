@@ -352,7 +352,10 @@
             "hidden": true
           }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",

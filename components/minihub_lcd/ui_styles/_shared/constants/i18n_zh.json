@@ -10,6 +10,8 @@
       "common_delete": "删除",
       "nav_overview": "总览",
       "nav_map": "设备",
+      "nav_map_hidden": "地图",
+      "map_hidden_note": "侧栏 nav_map hidden · 非设备站",
       "nav_rules": "规则",
       "nav_scenes": "场景",
       "nav_store": "插件",
@@ -395,7 +397,7 @@
       "scene_slot_sleep_sub": "全关 · 夜灯 5%",
       "scene_rename_title": "重命名场景",
       "device_seg_default": "平铺显示",
-      "device_seg_rooms": "房间分组",
+      "device_seg_rooms": "插件分组",
       "device_seg_pair": "新设备入网",
       "channel_devices_fmt": "设备 %d/%d",
       "badge_time": "时",
@@ -414,7 +416,9 @@
       "sys_sec_update": "更新",
       "sys_fw_update": "固件更新",
       "sys_sec_pref": "偏好",
-      "sys_sec_ops": "设备操作"
+      "sys_sec_ops": "设备操作",
+      "fav_max": "最多收藏 4 个",
+      "fav_save_fail": "收藏保存失败"
     }
   }
 }

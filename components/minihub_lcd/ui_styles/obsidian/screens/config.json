@@ -344,7 +344,10 @@
             "hidden": true
           }
         }
-      ]
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
     },
     {
       "type": "container",
@@ -1957,7 +1960,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2004,6 +2007,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_0"
                       }
                     },
                     {
@@ -2016,7 +2022,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2066,6 +2072,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_1"
                       }
                     },
                     {
@@ -2078,7 +2087,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2125,6 +2134,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_2"
                       }
                     },
                     {
@@ -2137,7 +2149,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2184,6 +2196,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_3"
                       }
                     },
                     {
@@ -2196,7 +2211,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2243,6 +2258,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_4"
                       }
                     },
                     {
@@ -2255,7 +2273,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2302,6 +2320,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_5"
                       }
                     },
                     {
@@ -2314,7 +2335,7 @@
                         }
                       ],
                       "placement": {
-                        "width": "232dp",
+                        "width": "249dp",
                         "height": "72dp",
                         "flexGrow": 0
                       },
@@ -2361,6 +2382,9 @@
                         "mainAlign": "start",
                         "crossAlign": "start",
                         "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_6"
                       }
                     }
                   ],

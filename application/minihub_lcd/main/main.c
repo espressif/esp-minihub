@@ -295,10 +295,11 @@ void app_main(void)
 
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
     /* BT controller needs internal DMA heap; init display after Matter/BLE.
-     * Backlight turns on inside this call — everything above is dark screen.
-     * Mount overview next so the user sees the shell before JS/cloud/MQTT
-     * client work; Wi-Fi STA + site MQTT broker already started above (async). */
-    ESP_LOGI(TAG, "LCD: start HW (backlight) after adapters/Matter");
+     * HW start fills a theme-coloured splash then turns the backlight on —
+     * everything above stays dark. Mount overview next so the shell appears
+     * before JS/cloud/MQTT client work; Wi-Fi STA + site MQTT broker already
+     * started above (async). */
+    ESP_LOGI(TAG, "LCD: start HW (splash+backlight) after adapters/Matter");
     err = minihub_lcd_start_hw();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LCD HW init failed: %s", esp_err_to_name(err));
