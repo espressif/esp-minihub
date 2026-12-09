@@ -405,6 +405,78 @@ class DeviceTemplateTest(unittest.TestCase):
             ["icon", "name", "type", "meta", "val", "power_sw", "delete_btn"])
         self.assertNotIn("DEVICE_CARD", c["view_patterns"])
 
+    def test_device_card_icon_opens_detail(self):
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "templates" / "device_card.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            found = {}
+            containers = {}
+
+            def walk(node):
+                if isinstance(node, dict):
+                    nid = node.get("id")
+                    if nid == "icon":
+                        found[nid] = node
+                    if nid in ("top", "power_row", "actions"):
+                        containers[nid] = node
+                    for child in node.get("children") or []:
+                        walk(child)
+                    if isinstance(node.get("node"), dict):
+                        walk(node["node"])
+                elif isinstance(node, list):
+                    for child in node:
+                        walk(child)
+
+            walk(data)
+            self.assertEqual(1, len(found), f"{style}: device_card needs one icon")
+            icon = found["icon"]
+            self.assertTrue(any(
+                e.get("action") == "device_detail" for e in icon.get("events") or []),
+                f"{style}: icon must trigger device_detail")
+            self.assertTrue(
+                (icon.get("commonProps") or {}).get("clickable") is True,
+                f"{style}: icon must be clickable")
+            for cid in ("top", "power_row", "actions"):
+                self.assertIn(cid, containers, f"{style}: missing {cid}")
+                self.assertIs(
+                    (containers[cid].get("commonProps") or {}).get("clickable"), False,
+                    f"{style}/{cid}: must pass clicks to the card")
+
+    def test_device_tile_children_pass_clicks_to_parent(self):
+        # Both the home device grid and the device page grid put the detail
+        # action on the tile button. Containers and images are clickable by
+        # default in Brookesia, so they swallow taps and leave only the bare
+        # tile background (next to the power pill) able to open the sheet.
+        cases = (
+            ("map.json", r"devtile_\d+_(?:lead|txt|ic)"),
+            ("overview.json", r"tile_\d+_(?:lead|txt|ic)"),
+        )
+        for style in ("aurora", "halo", "obsidian"):
+            for filename, pattern in cases:
+                p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                    "screens" / filename
+                if not p.exists():
+                    continue
+                data = json.loads(p.read_text(encoding="utf-8"))
+                found = []
+
+                def walk(node, in_device_grid=False):
+                    if isinstance(node, dict):
+                        nid = node.get("id") or ""
+                        inside = in_device_grid or nid == "device_grid"
+                        if inside and re.fullmatch(pattern, nid):
+                            found.append((nid, node))
+                        for child in node.get("children") or []:
+                            walk(child, inside)
+
+                walk(data)
+                self.assertTrue(found, f"{style}/{filename}: no device tiles")
+                for nid, node in found:
+                    self.assertIs(
+                        (node.get("commonProps") or {}).get("clickable"), False,
+                        f"{style}/{filename}/{nid}: must pass clicks to the tile button")
+
     def test_detail_title_click_starts_rename(self):
         c = load_contract()
         title = c["view_patterns"]["DEVICE_DETAIL_TITLE"]["format"]
@@ -431,9 +503,13 @@ class DeviceTemplateTest(unittest.TestCase):
                 walk(data)
                 if not found:
                     continue
+                expected = "device_rename" if screen == "overview" else "map_device_rename"
                 self.assertTrue(any(
-                    any(e.get("action") == "device_rename" for e in n.get("events") or [])
-                    for n in found), f"{style}/{screen}: detail title lacks device_rename")
+                    any(e.get("action") == expected for e in n.get("events") or [])
+                    for n in found), f"{style}/{screen}: detail title lacks {expected}")
+                self.assertTrue(any(
+                    (n.get("commonProps") or {}).get("clickable") is True
+                    for n in found), f"{style}/{screen}: detail title must be clickable")
 
     def test_template_exists_and_has_no_indexed_slots(self):
         _, templates, actions = view_paths()
@@ -1341,6 +1417,39 @@ class ActionUniquenessTest(unittest.TestCase):
             [], offenders,
             "one action name may own only one node; the loader rejects the whole "
             "document otherwise (brookesia validator.cpp:564)")
+
+    def test_every_style_has_unique_action_owners(self):
+        """The on-device loader parses the selected style, not just the
+        default one. A duplicate action in any pack fails the whole UI mount."""
+        from pathlib import Path as _Path
+
+        offenders = []
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / style
+            owners: dict[str, set[str]] = {}
+
+            def walk(node, prefix: str, sink: dict[str, set[str]]) -> None:
+                if not isinstance(node, dict):
+                    return
+                ident = node.get("id")
+                here = f"{prefix}/{ident}" if ident else prefix
+                for e in node.get("events") or []:
+                    if isinstance(e, dict) and isinstance(e.get("action"), str):
+                        sink.setdefault(e["action"], set()).add(here)
+                for child in node.get("children") or []:
+                    walk(child, here, sink)
+
+            screen_owners: dict[str, set[str]] = {}
+            for path in sorted((base / "screens").glob("*.json")):
+                asset = json.loads(path.read_text(encoding="utf-8"))
+                if asset.get("type") == "viewScreen":
+                    walk(asset, f"{asset.get('id')}/", screen_owners)
+            owners = screen_owners
+            for action, owned in owners.items():
+                if len(owned) > 1:
+                    offenders.append(f"{style}: {action} -> {sorted(owned)}")
+        self.assertEqual([], offenders,
+                         "each style pack must have globally unique action owners")
 
     def test_the_shared_row_action_does_not_come_back(self):
         """Regression guard for the exact shape that broke the device."""

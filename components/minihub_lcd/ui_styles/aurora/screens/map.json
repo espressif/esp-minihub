@@ -687,6 +687,9 @@
                 {
                   "type": "container",
                   "id": "devtile_0_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -708,6 +711,9 @@
                     {
                       "type": "image",
                       "id": "devtile_0_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -756,6 +762,9 @@
                 {
                   "type": "container",
                   "id": "devtile_0_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -928,6 +937,9 @@
                 {
                   "type": "container",
                   "id": "devtile_1_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -949,6 +961,9 @@
                     {
                       "type": "image",
                       "id": "devtile_1_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -997,6 +1012,9 @@
                 {
                   "type": "container",
                   "id": "devtile_1_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1169,6 +1187,9 @@
                 {
                   "type": "container",
                   "id": "devtile_2_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1190,6 +1211,9 @@
                     {
                       "type": "image",
                       "id": "devtile_2_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -1238,6 +1262,9 @@
                 {
                   "type": "container",
                   "id": "devtile_2_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1410,6 +1437,9 @@
                 {
                   "type": "container",
                   "id": "devtile_3_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1431,6 +1461,9 @@
                     {
                       "type": "image",
                       "id": "devtile_3_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -1479,6 +1512,9 @@
                 {
                   "type": "container",
                   "id": "devtile_3_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1651,6 +1687,9 @@
                 {
                   "type": "container",
                   "id": "devtile_4_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1672,6 +1711,9 @@
                     {
                       "type": "image",
                       "id": "devtile_4_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -1720,6 +1762,9 @@
                 {
                   "type": "container",
                   "id": "devtile_4_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1892,6 +1937,9 @@
                 {
                   "type": "container",
                   "id": "devtile_5_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -1913,6 +1961,9 @@
                     {
                       "type": "image",
                       "id": "devtile_5_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -1961,6 +2012,9 @@
                 {
                   "type": "container",
                   "id": "devtile_5_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -2133,6 +2187,9 @@
                 {
                   "type": "container",
                   "id": "devtile_6_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -2154,6 +2211,9 @@
                     {
                       "type": "image",
                       "id": "devtile_6_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -2202,6 +2262,9 @@
                 {
                   "type": "container",
                   "id": "devtile_6_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -2374,6 +2437,9 @@
                 {
                   "type": "container",
                   "id": "devtile_7_lead",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -2395,6 +2461,9 @@
                     {
                       "type": "image",
                       "id": "devtile_7_ic",
+                        "commonProps": {
+                          "clickable": false
+                        },
                       "placement": {
                         "width": "52dp",
                         "height": "52dp",
@@ -2443,6 +2512,9 @@
                 {
                   "type": "container",
                   "id": "devtile_7_txt",
+                  "commonProps": {
+                    "clickable": false
+                  },
                   "layout": {
                     "type": "flex",
                     "flexFlow": "column",
@@ -6356,10 +6428,13 @@
                     {
                       "type": "label",
                       "id": "device_detail_title",
-                      "events": [
+                      "commonProps": {
+                      "clickable": true
+                    },
+                    "events": [
                   {
                     "type": "clicked",
-                    "action": "device_rename"
+                    "action": "map_device_rename"
                   }
                 ],
                 "labelProps": {

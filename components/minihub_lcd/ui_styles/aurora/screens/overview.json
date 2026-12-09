@@ -853,6 +853,9 @@
                     {
                       "type": "container",
                       "id": "tile_0_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -874,6 +877,9 @@
                         {
                           "type": "image",
                           "id": "tile_0_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -922,6 +928,9 @@
                     {
                       "type": "container",
                       "id": "tile_0_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1097,6 +1106,9 @@
                     {
                       "type": "container",
                       "id": "tile_1_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1118,6 +1130,9 @@
                         {
                           "type": "image",
                           "id": "tile_1_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -1166,6 +1181,9 @@
                     {
                       "type": "container",
                       "id": "tile_1_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1341,6 +1359,9 @@
                     {
                       "type": "container",
                       "id": "tile_2_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1362,6 +1383,9 @@
                         {
                           "type": "image",
                           "id": "tile_2_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -1410,6 +1434,9 @@
                     {
                       "type": "container",
                       "id": "tile_2_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1585,6 +1612,9 @@
                     {
                       "type": "container",
                       "id": "tile_3_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1606,6 +1636,9 @@
                         {
                           "type": "image",
                           "id": "tile_3_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -1654,6 +1687,9 @@
                     {
                       "type": "container",
                       "id": "tile_3_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1829,6 +1865,9 @@
                     {
                       "type": "container",
                       "id": "tile_4_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -1850,6 +1889,9 @@
                         {
                           "type": "image",
                           "id": "tile_4_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -1898,6 +1940,9 @@
                     {
                       "type": "container",
                       "id": "tile_4_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2073,6 +2118,9 @@
                     {
                       "type": "container",
                       "id": "tile_5_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2094,6 +2142,9 @@
                         {
                           "type": "image",
                           "id": "tile_5_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -2142,6 +2193,9 @@
                     {
                       "type": "container",
                       "id": "tile_5_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2317,6 +2371,9 @@
                     {
                       "type": "container",
                       "id": "tile_6_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2338,6 +2395,9 @@
                         {
                           "type": "image",
                           "id": "tile_6_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -2386,6 +2446,9 @@
                     {
                       "type": "container",
                       "id": "tile_6_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2561,6 +2624,9 @@
                     {
                       "type": "container",
                       "id": "tile_7_lead",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -2582,6 +2648,9 @@
                         {
                           "type": "image",
                           "id": "tile_7_ic",
+                          "commonProps": {
+                            "clickable": false
+                          },
                           "placement": {
                             "width": "52dp",
                             "height": "52dp",
@@ -2630,6 +2699,9 @@
                     {
                       "type": "container",
                       "id": "tile_7_txt",
+                      "commonProps": {
+                        "clickable": false
+                      },
                       "layout": {
                         "type": "flex",
                         "flexFlow": "column",
@@ -3701,7 +3773,10 @@
                     {
                       "type": "label",
                       "id": "device_detail_title",
-                      "events": [
+                      "commonProps": {
+                      "clickable": true
+                    },
+                    "events": [
                   {
                     "type": "clicked",
                     "action": "device_rename"

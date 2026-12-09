@@ -1271,7 +1271,10 @@
                     {
                       "type": "label",
                       "id": "device_detail_title",
-                      "events": [
+                      "commonProps": {
+                      "clickable": true
+                    },
+                    "events": [
                   {
                     "type": "clicked",
                     "action": "device_rename"

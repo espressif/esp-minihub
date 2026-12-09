@@ -23,6 +23,9 @@
       {
         "type": "container",
         "id": "top",
+        "commonProps": {
+          "clickable": false
+        },
         "layout": {
           "type": "flex",
           "flexFlow": "row",
@@ -41,12 +44,18 @@
             "imageProps": {
               "src": "${image.device}"
             },
+            "events": [
+              {
+                "type": "clicked",
+                "action": "device_detail"
+              }
+            ],
             "placement": {
               "width": "56dp",
               "height": "56dp"
             },
             "commonProps": {
-              "clickable": false
+              "clickable": true
             }
           },
           {
@@ -103,6 +112,9 @@
       {
         "type": "container",
         "id": "power_row",
+        "commonProps": {
+          "clickable": false
+        },
         "layout": {
           "type": "flex",
           "flexFlow": "row",
@@ -162,6 +174,9 @@
       {
         "type": "container",
         "id": "actions",
+        "commonProps": {
+          "clickable": false
+        },
         "layout": {
           "type": "flex",
           "flexFlow": "row",

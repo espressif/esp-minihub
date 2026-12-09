@@ -4983,6 +4983,33 @@ static void ensure_grid_scrollable(const char *view_path)
     });
 }
 
+/* Status badge under the device icon: the same slot shows 离线 (red) when
+ * offline and 在线 (green) when online, so users can find status in one place. */
+static void set_device_status_badge(const char *badge_path, bool online)
+{
+    set_label_text(badge_path,
+                   online ? lcd_tr(LCD_STR_STATE_ONLINE) : lcd_tr(LCD_STR_STATE_OFFLINE));
+    set_view_hidden(badge_path, false);
+    auto view = lcd_find_view(badge_path);
+    if (!view.valid()) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(view, [online](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (!obj || !lv_obj_is_valid(obj)) {
+            return;
+        }
+        const uint32_t bg = online ? 0x17392b : 0x3a2030;
+        const uint32_t fg = online ? 0x4ade80 : 0xff7a7a;
+        lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_text_color(obj, lv_color_hex(fg), LV_PART_MAIN);
+        lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_left(obj, 6, LV_PART_MAIN);
+        lv_obj_set_style_pad_right(obj, 6, LV_PART_MAIN);
+    });
+}
+
 static void set_tile_name_sub(const char *name_path, const char *sub_path,
                               const char *name, const char *sub)
 {
@@ -5618,7 +5645,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             set_tile_icon(ic_path, device_type_icon_id(pt.type));
             style_device_card_icon(ic_path);
             set_view_hidden(ic_path, false);
-            set_view_hidden(badge_path, pt.online);
+            set_device_status_badge(badge_path, pt.online);
             set_view_hidden(power_path, !show_power);
             if (show_power) {
                 style_power_pill(power_path, power_lbl, point_power_on(pt));
@@ -5831,7 +5858,7 @@ static void refresh_device_tiles()
             style_device_card_icon(ic_path);
             char badge_path[160];
             snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
-            set_view_hidden(badge_path, pt.online);
+            set_device_status_badge(badge_path, pt.online);
             set_view_hidden(power_path, !show_power);
             if (show_power) {
                 style_power_pill(power_path, power_lbl, point_power_on(pt));
@@ -8341,7 +8368,7 @@ void refresh_adapter_view()
             style_device_card_icon(path);
             char badge_path[208];
             snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_ADAPTER_DEVICE_BADGE, r, r, d, d, d);
-            set_view_hidden(badge_path, points[idx].online);
+            set_device_status_badge(badge_path, points[idx].online);
 
             /* Same footprint as 平铺设备 cards (halo/obsidian/aurora; not cobalt). */
             if (row.valid()) {
@@ -13478,8 +13505,12 @@ void wire_device_rename()
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
         return;
     }
+    /* overview.json and map.json each own a device_detail_title; Brookesia
+     * requires globally unique action names, so map uses its own action. */
+    const char *actions[] = {LCD_ACTION_DEVICE_RENAME, LCD_ACTION_MAP_DEVICE_RENAME};
+    for (const char *action : actions) {
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
-        s_lcd.document_id, LCD_ACTION_DEVICE_RENAME,
+        s_lcd.document_id, action,
         [](const gui::Event &ev) {
             if (ev.path.find("device_detail_title") != std::string::npos) {
                 /* Clicking the device name on the detail sheet edits that
@@ -13502,6 +13533,7 @@ void wire_device_rename()
                 with_lvgl_lock([slot]() { rename_open(slot); });
             });
         }));
+    }
 }
 
 void wire_matter_add()
@@ -14963,6 +14995,20 @@ void wire_device_tap()
             const int slot = device_card_slot_from_event(ev);
             if (slot < 0) {
                 ESP_LOGD(TAG, "device tap outside the template: %s", ev.path.c_str());
+                return;
+            }
+            s_lcd.scheduler->post([slot]() {
+                with_lvgl_lock([slot]() { handle_device_tap(slot); });
+            });
+        }));
+
+    /* Explicit 详情 button on the card — same behaviour, no ambiguity about
+     * which part of a card is tappable. */
+    s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+        s_lcd.document_id, LCD_ACTION_DEVICE_DETAIL,
+        [](const gui::Event &ev) {
+            const int slot = device_card_slot_from_event(ev);
+            if (slot < 0) {
                 return;
             }
             s_lcd.scheduler->post([slot]() {

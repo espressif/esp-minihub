@@ -1155,6 +1155,8 @@
     "SCENE_ADD_OPEN": "scene_add_open",
     "SYSTEM_LANG_PICK": "system_lang_pick",
     "DEVICE_RENAME": "device_rename",
+    "MAP_DEVICE_RENAME": "map_device_rename",
+    "DEVICE_DETAIL": "device_detail",
     "DEVICE_POWER": "device_power",
     "DEVICE_DELETE": "device_delete",
     "DEVICE_DETAIL_CLOSE": "device_detail_close",
