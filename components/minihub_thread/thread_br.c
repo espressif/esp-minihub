@@ -22,6 +22,12 @@
 #include "esp_openthread_types.h"
 #include "esp_ot_config.h"
 #include "esp_vfs_eventfd.h"
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+#include "driver/uart.h"
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+#include "driver/gpio.h"
+#endif
+#endif
 #if CONFIG_ESP_COEX_SW_COEXIST_ENABLE
 #include "esp_coexist.h"
 #endif
@@ -42,6 +48,31 @@ static bool s_br_ready;
 static bool s_eventfd_ok;
 static SemaphoreHandle_t s_lock;
 
+static bool config_enabled(void);
+
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+#define RCP_PROBE_TIMEOUT_MS 3000
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL
+#define RCP_PROBE_RETRY_MS   (CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC * 1000)
+#endif
+#define RCP_PROBE_IRQ_SETTLE_MS 300
+#define RCP_PROBE_DRAIN_MS   80
+#define SPINEL_FLAG          0x7e
+#define SPINEL_ESC           0x7d
+#define SPINEL_ESC_XOR       0x20
+#define SPINEL_HDR_FLAG      0x80
+#define SPINEL_CMD_VALUE_GET 2
+#define SPINEL_CMD_VALUE_IS  6
+#define SPINEL_PROP_NCP_VER  2
+
+static volatile bool s_rcp_poll_active;
+static TaskHandle_t s_rcp_poll_task;
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+static volatile bool s_rcp_irq_fired;
+static bool s_rcp_irq_armed;
+#endif
+#endif
+
 static void set_error(const char *msg)
 {
     if (!msg) {
@@ -51,6 +82,417 @@ static void set_error(const char *msg)
     strncpy(s_last_error, msg, sizeof(s_last_error) - 1);
     s_last_error[sizeof(s_last_error) - 1] = '\0';
 }
+
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+static uint16_t spinel_hdlc_fcs(const uint8_t *data, size_t len)
+{
+    uint16_t fcs = 0xffff;
+    for (size_t i = 0; i < len; i++) {
+        fcs ^= data[i];
+        for (int b = 0; b < 8; b++) {
+            fcs = (fcs & 1u) ? (uint16_t)((fcs >> 1) ^ 0x8408u) : (uint16_t)(fcs >> 1);
+        }
+    }
+    return (uint16_t)~fcs;
+}
+
+static size_t spinel_hdlc_push(uint8_t *out, size_t out_max, size_t off, uint8_t byte)
+{
+    if (byte == SPINEL_FLAG || byte == SPINEL_ESC) {
+        if (off + 2 > out_max) {
+            return out_max + 1;
+        }
+        out[off++] = SPINEL_ESC;
+        out[off++] = (uint8_t)(byte ^ SPINEL_ESC_XOR);
+        return off;
+    }
+    if (off + 1 > out_max) {
+        return out_max + 1;
+    }
+    out[off++] = byte;
+    return off;
+}
+
+static esp_err_t spinel_hdlc_write(uart_port_t port, const uint8_t *payload, size_t payload_len)
+{
+    uint8_t frame[32];
+    size_t n = 0;
+    uint16_t fcs = spinel_hdlc_fcs(payload, payload_len);
+    frame[n++] = SPINEL_FLAG;
+    for (size_t i = 0; i < payload_len; i++) {
+        n = spinel_hdlc_push(frame, sizeof(frame), n, payload[i]);
+        if (n > sizeof(frame)) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    n = spinel_hdlc_push(frame, sizeof(frame), n, (uint8_t)(fcs & 0xff));
+    n = spinel_hdlc_push(frame, sizeof(frame), n, (uint8_t)((fcs >> 8) & 0xff));
+    if (n + 1 > sizeof(frame)) {
+        return ESP_ERR_NO_MEM;
+    }
+    frame[n++] = SPINEL_FLAG;
+    if (uart_write_bytes(port, (const char *)frame, n) < 0) {
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t spinel_hdlc_read_frame(uart_port_t port, uint8_t *out, size_t out_max, size_t *out_len,
+                                        TickType_t deadline)
+{
+    uint8_t raw[192];
+    size_t raw_n = 0;
+    bool in_frame = false;
+    bool esc = false;
+
+    while (xTaskGetTickCount() <= deadline) {
+        uint8_t b = 0;
+        int r = uart_read_bytes(port, &b, 1, pdMS_TO_TICKS(50));
+        if (r <= 0) {
+            continue;
+        }
+        if (b == SPINEL_FLAG) {
+            if (in_frame && raw_n >= 3) {
+                /* Unescape already applied into raw[]; last 2 bytes are FCS. */
+                uint16_t got_fcs = (uint16_t)raw[raw_n - 2] | ((uint16_t)raw[raw_n - 1] << 8);
+                uint16_t exp_fcs = spinel_hdlc_fcs(raw, raw_n - 2);
+                if (got_fcs != exp_fcs) {
+                    /* Bad FCS — resync and keep looking. */
+                    raw_n = 0;
+                    esc = false;
+                    continue;
+                }
+                size_t plen = raw_n - 2;
+                if (plen > out_max) {
+                    return ESP_ERR_INVALID_SIZE;
+                }
+                memcpy(out, raw, plen);
+                *out_len = plen;
+                return ESP_OK;
+            }
+            in_frame = true;
+            raw_n = 0;
+            esc = false;
+            continue;
+        }
+        if (!in_frame) {
+            continue;
+        }
+        if (esc) {
+            b ^= SPINEL_ESC_XOR;
+            esc = false;
+        } else if (b == SPINEL_ESC) {
+            esc = true;
+            continue;
+        }
+        if (raw_n >= sizeof(raw)) {
+            in_frame = false;
+            raw_n = 0;
+            esc = false;
+            continue;
+        }
+        raw[raw_n++] = b;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+static void uart_drain_quiet(uart_port_t port, int quiet_ms)
+{
+    uint8_t sink[32];
+    TickType_t quiet_need = pdMS_TO_TICKS(quiet_ms);
+    TickType_t last = xTaskGetTickCount();
+    while ((xTaskGetTickCount() - last) < quiet_need) {
+        int r = uart_read_bytes(port, sink, sizeof(sink), pdMS_TO_TICKS(20));
+        if (r > 0) {
+            last = xTaskGetTickCount();
+        }
+    }
+    (void)uart_flush(port);
+}
+
+static esp_err_t probe_uart_rcp(void)
+{
+    const uart_port_t port = (uart_port_t)CONFIG_MINIHUB_THREAD_RCP_UART_PORT;
+    uart_config_t uart_cfg = {
+        .baud_rate = CONFIG_MINIHUB_THREAD_RCP_UART_BAUD,
+        .data_bits = UART_DATA_8_BITS,
+        .parity = UART_PARITY_DISABLE,
+        .stop_bits = UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+
+    esp_err_t err = uart_driver_install(port, 512, 0, 0, NULL, 0);
+    if (err == ESP_ERR_INVALID_STATE) {
+        err = ESP_OK;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "RCP probe: uart_driver_install failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    err = uart_param_config(port, &uart_cfg);
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+    err = uart_set_pin(port, CONFIG_MINIHUB_THREAD_RCP_UART_TX_GPIO, CONFIG_MINIHUB_THREAD_RCP_UART_RX_GPIO,
+                       UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+    (void)uart_flush(port);
+
+    const uint8_t payload[] = {
+        (uint8_t)(SPINEL_HDR_FLAG | 1), /* IID0 + TID1 */
+        SPINEL_CMD_VALUE_GET,
+        SPINEL_PROP_NCP_VER,
+    };
+    err = spinel_hdlc_write(port, payload, sizeof(payload));
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(RCP_PROBE_TIMEOUT_MS);
+    uint8_t spinel[160];
+    size_t spinel_len = 0;
+    bool ok = false;
+    while (xTaskGetTickCount() <= deadline) {
+        err = spinel_hdlc_read_frame(port, spinel, sizeof(spinel), &spinel_len, deadline);
+        if (err != ESP_OK) {
+            break;
+        }
+        if (spinel_len >= 3 && (spinel[0] & SPINEL_HDR_FLAG) && spinel[1] == SPINEL_CMD_VALUE_IS &&
+            spinel[2] == SPINEL_PROP_NCP_VER) {
+            ok = true;
+            break;
+        }
+    }
+
+    if (ok) {
+        uart_drain_quiet(port, RCP_PROBE_DRAIN_MS);
+    }
+    (void)uart_driver_delete(port);
+
+    if (!ok) {
+        ESP_LOGW(TAG, "UART RCP probe: no valid NCP_VERSION on UART%d (TX=%d RX=%d @%d)",
+                 (int)port, CONFIG_MINIHUB_THREAD_RCP_UART_TX_GPIO, CONFIG_MINIHUB_THREAD_RCP_UART_RX_GPIO,
+                 CONFIG_MINIHUB_THREAD_RCP_UART_BAUD);
+        return ESP_ERR_NOT_FOUND;
+    }
+    ESP_LOGI(TAG, "UART RCP probe: NCP_VERSION ok");
+    return ESP_OK;
+}
+
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+static inline bool rcp_irq_pin_configured(void)
+{
+    return CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO >= 0;
+}
+
+static inline gpio_num_t rcp_irq_gpio(void)
+{
+    return (gpio_num_t)CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO;
+}
+
+static gpio_int_type_t rcp_irq_intr_type(void)
+{
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_HIGH_LEVEL
+    return GPIO_INTR_HIGH_LEVEL;
+#else
+    return GPIO_INTR_LOW_LEVEL;
+#endif
+}
+
+static bool rcp_irq_pin_asserted(void)
+{
+    if (!rcp_irq_pin_configured()) {
+        return true;
+    }
+    const gpio_num_t pin = rcp_irq_gpio();
+    const bool active_high = (rcp_irq_intr_type() == GPIO_INTR_HIGH_LEVEL);
+    if (!s_rcp_irq_armed) {
+        gpio_config_t io = {
+            .pin_bit_mask = 1ULL << pin,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = active_high ? GPIO_PULLUP_DISABLE : GPIO_PULLUP_ENABLE,
+            .pull_down_en = active_high ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        if (gpio_config(&io) != ESP_OK) {
+            return true;
+        }
+    }
+    int level = gpio_get_level(pin);
+    return active_high ? (level != 0) : (level == 0);
+}
+
+static void IRAM_ATTR rcp_rx_gpio_isr(void *arg)
+{
+    (void)arg;
+    gpio_intr_disable(rcp_irq_gpio());
+    s_rcp_irq_fired = true;
+    BaseType_t higher_woken = pdFALSE;
+    TaskHandle_t task = s_rcp_poll_task;
+    if (task) {
+        vTaskNotifyGiveFromISR(task, &higher_woken);
+    }
+    if (higher_woken == pdTRUE) {
+        portYIELD_FROM_ISR();
+    }
+}
+
+static void rcp_irq_disarm(void)
+{
+    if (!s_rcp_irq_armed) {
+        return;
+    }
+    const gpio_num_t pin = rcp_irq_gpio();
+    (void)gpio_intr_disable(pin);
+    (void)gpio_isr_handler_remove(pin);
+    s_rcp_irq_armed = false;
+}
+
+static void rcp_irq_arm(void)
+{
+    if (!rcp_irq_pin_configured()) {
+        static bool warned;
+        if (!warned) {
+            warned = true;
+            ESP_LOGW(TAG, "UART RCP probe: IRQ needs a detect GPIO; UART RX is not used");
+        }
+        return;
+    }
+    if (s_rcp_irq_armed) {
+        return;
+    }
+    const gpio_num_t pin = rcp_irq_gpio();
+    const gpio_int_type_t intr = rcp_irq_intr_type();
+    const bool active_high = (intr == GPIO_INTR_HIGH_LEVEL);
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << pin,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = active_high ? GPIO_PULLUP_DISABLE : GPIO_PULLUP_ENABLE,
+        .pull_down_en = active_high ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+        .intr_type = intr,
+    };
+    if (gpio_config(&io) != ESP_OK) {
+        ESP_LOGW(TAG, "UART RCP probe: failed to config GPIO%d IRQ", (int)pin);
+        return;
+    }
+    esp_err_t err = gpio_install_isr_service(0);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "UART RCP probe: gpio_install_isr_service failed: %s", esp_err_to_name(err));
+        return;
+    }
+    s_rcp_irq_fired = false;
+    err = gpio_isr_handler_add(pin, rcp_rx_gpio_isr, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "UART RCP probe: gpio_isr_handler_add failed: %s", esp_err_to_name(err));
+        return;
+    }
+    (void)gpio_intr_enable(pin);
+    s_rcp_irq_armed = true;
+}
+#endif
+
+static void rcp_poll_stop(void)
+{
+    s_rcp_poll_active = false;
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+    rcp_irq_disarm();
+#endif
+    if (s_rcp_poll_task) {
+        xTaskNotifyGive(s_rcp_poll_task);
+    }
+}
+
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL || CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+static void rcp_poll_task(void *arg)
+{
+    (void)arg;
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL && CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+    ESP_LOGI(TAG, "UART RCP probe: waiting (poll every %d s + GPIO%d IRQ)",
+             CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC,
+             (int)rcp_irq_gpio());
+    const TickType_t wait_ticks = pdMS_TO_TICKS(RCP_PROBE_RETRY_MS);
+#elif CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL
+    ESP_LOGI(TAG, "UART RCP probe: retry every %d s until present",
+             CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC);
+    const TickType_t wait_ticks = pdMS_TO_TICKS(RCP_PROBE_RETRY_MS);
+#elif CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+    ESP_LOGI(TAG, "UART RCP probe: waiting for GPIO%d IRQ",
+             (int)rcp_irq_gpio());
+    const TickType_t wait_ticks = portMAX_DELAY;
+#else
+    const TickType_t wait_ticks = 0;
+#endif
+    while (s_rcp_poll_active) {
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+        rcp_irq_arm();
+#endif
+        (void)ulTaskNotifyTake(pdTRUE, wait_ticks);
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+        bool by_irq = s_rcp_irq_fired;
+        s_rcp_irq_fired = false;
+        rcp_irq_disarm();
+#endif
+        if (!s_rcp_poll_active) {
+            break;
+        }
+        if (!config_enabled()) {
+            continue;
+        }
+        if (s_started && s_br_ready) {
+            break;
+        }
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+        if (by_irq) {
+            ESP_LOGI(TAG, "UART RCP probe: woken by GPIO%d IRQ", (int)rcp_irq_gpio());
+            vTaskDelay(pdMS_TO_TICKS(RCP_PROBE_IRQ_SETTLE_MS));
+        } else {
+            ESP_LOGI(TAG, "UART RCP probe: retry (poll)");
+        }
+#else
+        ESP_LOGI(TAG, "UART RCP probe: retry");
+#endif
+        esp_err_t err = minihub_thread_start();
+        if (err == ESP_OK && s_br_ready) {
+            break;
+        }
+    }
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+    rcp_irq_disarm();
+#endif
+    s_rcp_poll_task = NULL;
+    s_rcp_poll_active = false;
+    vTaskDelete(NULL);
+}
+#endif
+
+static void rcp_poll_start(void)
+{
+#if !CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL && !CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ
+    return;
+#else
+    if (s_rcp_poll_active && s_rcp_poll_task) {
+        return;
+    }
+    s_rcp_poll_active = true;
+    if (s_rcp_poll_task) {
+        return;
+    }
+    BaseType_t ok = xTaskCreate(rcp_poll_task, "rcp_probe", 10240, NULL, 5, &s_rcp_poll_task);
+    if (ok != pdPASS) {
+        s_rcp_poll_task = NULL;
+        s_rcp_poll_active = false;
+        ESP_LOGW(TAG, "UART RCP probe: failed to start retry task");
+    }
+#endif
+}
+#endif
 
 static void hex_encode(const uint8_t *in, size_t in_len, char *out, size_t out_len)
 {
@@ -274,9 +716,7 @@ static esp_err_t apply_or_form_dataset(otOperationalDatasetTlvs *from_cfg, bool 
 static void configure_local_dns_client(void)
 {
 #if CONFIG_OPENTHREAD_DNS_CLIENT
-    /* CHIP FindOperational uses OT DNS client. Stock default server is
-     * 2001:4860:4860::8888 — UDP send fails with lwIP ERR_RTE on Thread.
-     * Point DNS at this BR's local DNS-SD server (SRP table) via ML-EID:53. */
+    /* Point OT DNS client at local DNSSD (ML-EID:53), not public resolvers. */
     otInstance *inst = esp_openthread_get_instance();
     const otIp6Address *ml = inst ? otThreadGetMeshLocalEid(inst) : NULL;
     if (inst && ml) {
@@ -323,8 +763,17 @@ static esp_err_t configure_br_after_ot(void)
         return err;
     }
 
-#if CONFIG_ESP_COEX_SW_COEXIST_ENABLE && CONFIG_SOC_IEEE802154_SUPPORTED
-    (void)esp_coex_wifi_i154_enable();
+#if CONFIG_ESP_COEX_SW_COEXIST_ENABLE && CONFIG_SOC_IEEE802154_SUPPORTED && \
+    (CONFIG_OPENTHREAD_RADIO_NATIVE || CONFIG_MINIHUB_THREAD_RADIO_NATIVE)
+    {
+        esp_err_t coex_err = esp_coex_wifi_i154_enable();
+        if (coex_err != ESP_OK) {
+            ESP_LOGW(TAG, "Wi-Fi↔802.15.4 coexistence enable failed: %s",
+                     esp_err_to_name(coex_err));
+        } else {
+            ESP_LOGI(TAG, "Wi-Fi↔802.15.4 coexistence enabled (native radio)");
+        }
+    }
 #endif
 
     otOperationalDatasetTlvs tlvs = {0};
@@ -352,12 +801,7 @@ static esp_err_t start_stack(void)
         return ESP_OK;
     }
 
-    /* Hub reload can leave the OT platform up after a failed stop (s_started
-     * stays true). Do not call esp_openthread_start again — that spawns
-     * ot_task_worker → ESP_ERROR_CHECK(esp_openthread_init) → abort.
-     *
-     * Note: esp_openthread_get_instance() is ALWAYS non-NULL (static Instance),
-     * so it must not be used as a "already running" probe. */
+    /* Failed stop can leave OT up with s_started true; do not double-start. */
     if (s_started) {
         ESP_LOGW(TAG, "re-binding Border Router to existing OpenThread platform");
         return configure_br_after_ot();
@@ -378,18 +822,42 @@ static esp_err_t start_stack(void)
                 .port_config = ESP_OPENTHREAD_DEFAULT_PORT_CONFIG(),
             },
     };
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ && (CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO >= 0)
+    if (!rcp_irq_pin_asserted()) {
+        ESP_LOGI(TAG, "UART RCP probe: GPIO%d not asserted — waiting for IRQ",
+                 (int)rcp_irq_gpio());
+        set_error("UART RCP not present (waiting for GPIO)");
+        rcp_poll_start();
+        return ESP_OK;
+    }
+#endif
+    err = probe_uart_rcp();
+    if (err != ESP_OK) {
+        set_error("UART RCP not responding (will retry)");
+        rcp_poll_start();
+        return ESP_OK;
+    }
+    rcp_poll_stop();
+    vTaskDelay(pdMS_TO_TICKS(50));
+#endif
     err = esp_openthread_start(&config);
     if (err == ESP_ERR_INVALID_STATE) {
-        /* Platform already up (e.g. stop cleared our flag incompletely). */
         ESP_LOGW(TAG, "esp_openthread_start: already running — adopting");
         s_started = true;
         return configure_br_after_ot();
     }
     if (err != ESP_OK) {
         set_error("esp_openthread_start failed");
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+        rcp_poll_start();
+#endif
         return err;
     }
     s_started = true;
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+    rcp_poll_stop();
+#endif
     return configure_br_after_ot();
 }
 
@@ -428,6 +896,9 @@ esp_err_t minihub_thread_start(void)
 
 esp_err_t minihub_thread_stop(void)
 {
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+    rcp_poll_stop();
+#endif
     if (!s_started) {
         (void)persist_enabled(false);
         return ESP_OK;
@@ -472,6 +943,9 @@ cJSON *minihub_thread_status_json(void)
     cJSON_AddBoolToObject(root, "enabled_in_firmware", true);
     cJSON_AddBoolToObject(root, "config_enabled", config_enabled());
     cJSON_AddBoolToObject(root, "border_router", true);
+#if CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND
+    cJSON_AddBoolToObject(root, "rcp_probe_pending", s_rcp_poll_active && !s_br_ready);
+#endif
 
     const char *role = "disabled";
     int channel = -1;

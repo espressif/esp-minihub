@@ -1723,6 +1723,11 @@ cJSON *minihub_module_overview_adapters_json(void)
          * latter to hide selectors for adapters that could never start. */
         cJSON_AddBoolToObject(entry, "supported", minihub_module_adapter_supported(name));
         cJSON_AddBoolToObject(entry, "auth", minihub_module_adapter_has_auth(name));
+#if CONFIG_MINIHUB_THREAD_RADIO_UART_RCP
+        if (strcmp(name, "thread") == 0) {
+            cJSON_AddBoolToObject(entry, "external_radio", true);
+        }
+#endif
 
         module_slot_t *slot = find_module_by_adapter(name);
         if (slot && slot->info.version[0]) {

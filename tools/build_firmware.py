@@ -496,8 +496,8 @@ def sync_stack_symbols_in_sdkconfig(stacks: list[str]) -> None:
     - When thread IS linked:
       * CHIP CONFIG_ENABLE_ROUTE_HOOK must stay off: OT BR already defines
         lwip_hook_ip6_route / lwip_hook_nd6_get_gw (RainMaker OTBR pattern).
-      * CHIP CONFIG_ENABLE_WIFI_STATION must stay off: Host uplink is Ethernet;
-        CHIP must not call esp_wifi_connect() beside MiniHub.
+      * CHIP CONFIG_ENABLE_WIFI_STATION must stay off: MiniHub owns STA (or
+        Ethernet); CHIP must not call esp_wifi_connect() beside MiniHub.
     """
     path = APP_DIR / "sdkconfig"
     if not path.is_file():
@@ -537,7 +537,7 @@ def sync_stack_symbols_in_sdkconfig(stacks: list[str]) -> None:
                 text = text.rstrip() + "\n" + off + "\n"
                 changed = True
     else:
-        # Thread BR owns lwip hooks and Host uplink is ETH — keep CHIP's
+        # Thread BR owns lwip hooks; MiniHub owns Wi-Fi/ETH — keep CHIP's
         # Wi-Fi station / route-hook copies out of the link and runtime.
         for sym in ("CONFIG_ENABLE_ROUTE_HOOK", "CONFIG_ENABLE_WIFI_STATION"):
             off = f"# {sym} is not set"
@@ -753,11 +753,13 @@ def matter_role_defaults_files(stacks: list[str]) -> list[Path]:
         return []
     keys: list[str] = []
     if "matter_bridge" in stacks:
-        keys.append("matter_bridge")
+        # Apply eth/wifi NC base first; matter_bridge must win so
+        # ETHERNET_NETWORK_COMMISSIONING_DRIVER=y is not clobbered off.
         if app_has_feature(ROOT, APP_NAME, "eth"):
             keys.append("matter_over_eth")
         else:
             keys.append("matter_bridge_wifi")
+        keys.append("matter_bridge")
     else:
         keys.append("matter")
         if app_has_feature(ROOT, APP_NAME, "eth"):
@@ -774,6 +776,25 @@ def matter_role_defaults_files(stacks: list[str]) -> list[Path]:
 def sync_matter_role_defaults_in_sdkconfig(stacks: list[str]) -> None:
     """Rewrite product sdkconfig from the active Matter role defaults."""
     _apply_defaults_fragment_to_sdkconfig(matter_role_defaults_files(stacks))
+
+
+def thread_uart_rcp_enabled() -> bool:
+    return os.environ.get("MINIHUB_THREAD_UART_RCP", "").lower() in {"1", "true", "yes", "y"}
+
+
+def sync_thread_uart_rcp_defaults_in_sdkconfig(stacks: list[str]) -> None:
+    """Flip OpenThread radio choice to UART Spinel when UART RCP is requested.
+
+    SDKCONFIG_DEFAULTS cannot change an already-saved OPENTHREAD_RADIO_* choice.
+    """
+    if "thread" not in stacks or not thread_uart_rcp_enabled():
+        return
+    paths: list[Path] = []
+    for rel in feature_layers(ROOT, APP_NAME, "thread_uart_rcp"):
+        path = ROOT / rel
+        if path.is_file():
+            paths.append(path)
+    _apply_defaults_fragment_to_sdkconfig(paths)
 
 
 def sdkconfig_has(option_y: str) -> bool:
@@ -894,6 +915,9 @@ def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
         features.append("ble_mesh")
     if "thread" in stacks:
         features.append("thread")
+        # External UART Spinel RCP (ESP32-C6/H2): MINIHUB_THREAD_UART_RCP=1
+        if thread_uart_rcp_enabled():
+            features.append("thread_uart_rcp")
     if "matter" in stacks:
         features.extend(["matter", "matter_memory", "matter_ble"])
         if app_has_feature(ROOT, APP_NAME, "eth") or "eth" in features:
@@ -1107,6 +1131,7 @@ def run_build(
     write_stacks_gen(stacks)
     sync_stack_symbols_in_sdkconfig(stacks)
     sync_matter_role_defaults_in_sdkconfig(stacks)
+    sync_thread_uart_rcp_defaults_in_sdkconfig(stacks)
     sync_radio_memory_in_sdkconfig(stacks)
     sync_rainmaker_defaults_in_sdkconfig()
     sync_release_defaults_in_sdkconfig(cli_release=release)

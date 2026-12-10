@@ -269,10 +269,14 @@ esp_err_t minihub_matter_devices_fail_if_waiting(uint64_t node_id, const char *e
  */
 esp_err_t minihub_matter_devices_fail_all_waiting(const char *error_msg);
 
-/**
- * @brief Remove a Matter point from adapters.json by point_id.
- */
+/** Remove Matter point from adapters.json; unpairs and evicts Thread SRP. */
 esp_err_t minihub_matter_device_remove(const char *point_id);
+
+/** True if adapters.json has this node with a successful (cleared) commission phase. */
+bool minihub_matter_node_is_commissioned_ok(uint64_t node_id);
+
+/** Unpair `node_id` and evict matching OT SRP names. */
+esp_err_t minihub_matter_forget_node(uint64_t node_id);
 
 /**
  * @brief Basic Information (cluster 0x0028, typically endpoint 0).

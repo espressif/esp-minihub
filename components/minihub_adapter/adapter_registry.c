@@ -281,9 +281,24 @@ static int radio_start_rank(const char *name)
     return 3;
 }
 
+static bool thread_radio_is_on_chip(void)
+{
+#if CONFIG_MINIHUB_THREAD_RADIO_UART_RCP
+    return false;
+#else
+    return true;
+#endif
+}
+
 static bool adapter_is_802154(const char *name)
 {
-    return name && (strcmp(name, "zigbee") == 0 || strcmp(name, "thread") == 0);
+    if (!name) {
+        return false;
+    }
+    if (strcmp(name, "zigbee") == 0) {
+        return true;
+    }
+    return strcmp(name, "thread") == 0 && thread_radio_is_on_chip();
 }
 
 static int adapter_registry_index(const minihub_adapter_t *adapter)
@@ -324,11 +339,7 @@ static bool adapter_enabled_in_config(const cJSON *adapters, const minihub_adapt
     return true;
 }
 
-/* 2.4 GHz radio arbitration (docs/zh_CN/radios.rst):
- *  - Zigbee and Thread share IEEE 802.15.4. adapters.json enabled flags
- *    choose which one runs. When both are enabled, the one registered
- *    later starts later and is skipped.
- *  - Wi-Fi + (Zigbee|Thread) + BLE Mesh is the third group → BLE Mesh loses. */
+/* On-chip Zigbee vs Thread when both enabled: later-registered loses. */
 static const char *later_802154_if_both_enabled(const cJSON *adapters)
 {
     const char *seen = NULL;
@@ -364,19 +375,33 @@ static const char *later_802154_if_both_enabled(const cJSON *adapters)
 }
 
 static void compute_radio_skips(bool has_wifi, bool has_zigbee, bool has_thread, bool has_ble_mesh,
-                                const char **skip_802154, bool *skip_ble_mesh, const cJSON *adapters)
+                                bool *skip_zigbee, bool *skip_thread, const cJSON *adapters)
 {
-    *skip_802154 = (has_zigbee && has_thread) ? later_802154_if_both_enabled(adapters) : NULL;
-    *skip_ble_mesh = has_wifi && (has_zigbee || has_thread) && has_ble_mesh;
+    *skip_zigbee = false;
+    *skip_thread = false;
+    const bool thread_on_chip = has_thread && thread_radio_is_on_chip();
+    if (has_wifi || has_ble_mesh) {
+        *skip_zigbee = has_zigbee;
+        *skip_thread = thread_on_chip;
+        return;
+    }
+    if (has_zigbee && thread_on_chip) {
+        const char *later = later_802154_if_both_enabled(adapters);
+        if (later && strcmp(later, "zigbee") == 0) {
+            *skip_zigbee = true;
+        } else {
+            *skip_thread = true;
+        }
+    }
 }
 
 /* The losing radio adapter for the current arbitration. */
-static bool adapter_is_radio_loser(const minihub_adapter_t *adapter, const char *skip_802154,
-                                   bool skip_ble_mesh)
+static bool adapter_is_radio_loser(const minihub_adapter_t *adapter,
+                                   bool skip_zigbee, bool skip_thread)
 {
     return adapter &&
-           ((skip_802154 && adapter_name_is(adapter, skip_802154)) ||
-            (skip_ble_mesh && adapter_name_is(adapter, "ble_mesh")));
+           ((skip_zigbee && adapter_name_is(adapter, "zigbee")) ||
+            (skip_thread && adapter_name_is(adapter, "thread")));
 }
 
 static int radio_start_cmp(const void *a, const void *b)
@@ -564,10 +589,6 @@ esp_err_t minihub_adapter_load_all(const cJSON *config)
         return ESP_ERR_TIMEOUT;
     }
 
-    /* Resolve the 2.4 GHz radio arbitration up front, so the losing adapter
-     * (Thread when Zigbee is also enabled, or BLE Mesh when all three groups
-     * are) is never initialised — not just never started. See
-     * docs/zh_CN/radios.rst. */
     bool has_wifi = false, has_zigbee = false, has_thread = false, has_ble_mesh = false;
     size_t rc = minihub_adapter_count();
     for (size_t i = 0; i < rc; i++) {
@@ -585,10 +606,10 @@ esp_err_t minihub_adapter_load_all(const cJSON *config)
             has_ble_mesh = true;
         }
     }
-    const char *skip_802154 = NULL;
-    bool skip_ble_mesh = false;
+    bool skip_zigbee = false;
+    bool skip_thread = false;
     compute_radio_skips(has_wifi, has_zigbee, has_thread, has_ble_mesh,
-                        &skip_802154, &skip_ble_mesh, adapters);
+                        &skip_zigbee, &skip_thread, adapters);
 
     /* Preserve radio-host adapters left active by stop_all (Zigbee / BLE Mesh).
      * Drop them if adapters.json now has enabled=false; otherwise refresh init
@@ -623,7 +644,7 @@ esp_err_t minihub_adapter_load_all(const cJSON *config)
             minihub_point_unregister_by_adapter(adapter->name);
             continue;
         }
-        if (adapter_is_radio_loser(adapter, skip_802154, skip_ble_mesh)) {
+        if (adapter_is_radio_loser(adapter, skip_zigbee, skip_thread)) {
             ESP_LOGW(TAG, "radio mutex: '%s' loses 2.4GHz arbitration — stopping",
                      adapter->name);
             if (adapter->stop) {
@@ -686,7 +707,7 @@ esp_err_t minihub_adapter_load_all(const cJSON *config)
             }
         }
 
-        if (adapter_is_radio_loser(adapter, skip_802154, skip_ble_mesh)) {
+        if (adapter_is_radio_loser(adapter, skip_zigbee, skip_thread)) {
             /* Never bring up the losing radio adapter: apply the arbitration at
              * init time, not only at start time. */
             ESP_LOGW(TAG, "radio mutex: '%s' not initialised (loses 2.4GHz arbitration)",
@@ -733,16 +754,20 @@ esp_err_t minihub_adapter_start_all(void)
         }
     }
 
-    const char *skip_802154 = NULL;
-    bool skip_ble_mesh = false;
+    bool skip_zigbee = false;
+    bool skip_thread = false;
     compute_radio_skips(has_wifi, has_zigbee, has_thread, has_ble_mesh,
-                        &skip_802154, &skip_ble_mesh, NULL);
-    if (skip_802154) {
+                        &skip_zigbee, &skip_thread, NULL);
+    if (has_wifi || has_ble_mesh) {
+        if (skip_zigbee) {
+            ESP_LOGW(TAG, "radio mutex: wifi group keeps the radio — skipping zigbee");
+        }
+        if (skip_thread) {
+            ESP_LOGW(TAG, "radio mutex: wifi group keeps the radio — skipping thread");
+        }
+    } else if (skip_zigbee || skip_thread) {
         ESP_LOGW(TAG, "radio mutex: zigbee and thread both enabled — skipping later start '%s'",
-                 skip_802154);
-    }
-    if (skip_ble_mesh) {
-        ESP_LOGW(TAG, "radio mutex: wifi + 802.15.4 + ble_mesh — skipping ble_mesh");
+                 skip_thread ? "thread" : "zigbee");
     }
 
     const minihub_adapter_t *ordered[MINIHUB_MAX_ADAPTERS];
@@ -757,8 +782,7 @@ esp_err_t minihub_adapter_start_all(void)
         if (!adapter) {
             continue;
         }
-        bool skip = (skip_802154 && adapter_name_is(adapter, skip_802154)) ||
-                    (skip_ble_mesh && adapter_name_is(adapter, "ble_mesh"));
+        bool skip = adapter_is_radio_loser(adapter, skip_zigbee, skip_thread);
         bool was_kept = adapter_was_kept(adapter);
         if (skip) {
             ESP_LOGW(TAG, "adapter '%s' not started (radio mutex)",

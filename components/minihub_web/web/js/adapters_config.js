@@ -7,14 +7,16 @@
  */
 const ADAPTER_CFG_ORDER = ['wifi', 'mqtt_broker', 'thread', 'matter', 'zigbee', 'ble_mesh', 'modbus'];
 
-/* Wi-Fi and BLE Mesh coexist; 802.15.4 (Zigbee or Thread) coexists with
- * neither, and Zigbee/Thread exclude each other. See docs/en/radios.rst. */
+/* Wi-Fi and BLE Mesh coexist. On-chip Zigbee/Thread coexist with neither of
+ * them, and on-chip Zigbee/Thread exclude each other. UART RCP Thread is not
+ * on-chip (external_radio) and may run with Wi-Fi. See docs/en/radios.rst. */
 const ADAPTER_RADIO_802154 = ['zigbee', 'thread'];
 const ADAPTER_RADIO_WIFI_GROUP = ['wifi', 'ble_mesh'];
 
 let adaptersCfg = null;
 let adaptersCfgLoadedOnce = false;
 let adaptersSupport = {};
+let adaptersExternalRadio = {};
 /* Keys cleared from enabled→false on load because firmware lacks them. Draft
  * only until Save; warn reminds the operator to persist. */
 let adaptersCfgClearedUnsupported = [];
@@ -42,6 +44,7 @@ function adaptersCfgLabel(key) {
  * Kconfig guards. Older firmwares lack it: leave those selectable. */
 async function adaptersCfgLoadSupport() {
     adaptersSupport = {};
+    adaptersExternalRadio = {};
     try {
         const r = await fetch('/api/adapters');
         if (!r.ok) return false;
@@ -49,15 +52,23 @@ async function adaptersCfgLoadSupport() {
         if (!j || typeof j !== 'object') return false;
         Object.keys(j).forEach(function (key) {
             const entry = j[key];
-            if (entry && typeof entry === 'object' &&
-                Object.prototype.hasOwnProperty.call(entry, 'supported')) {
-                adaptersSupport[key] = !!entry.supported;
+            if (entry && typeof entry === 'object') {
+                if (Object.prototype.hasOwnProperty.call(entry, 'supported')) {
+                    adaptersSupport[key] = !!entry.supported;
+                }
+                if (entry.external_radio === true) {
+                    adaptersExternalRadio[key] = true;
+                }
             }
         });
         return true;
     } catch (e) {
         return false;
     }
+}
+
+function adaptersCfgIsOnSoc802154(key) {
+    return ADAPTER_RADIO_802154.indexOf(key) >= 0 && !adaptersExternalRadio[key];
 }
 
 function adaptersCfgEnabledKeys(cfg) {
@@ -76,9 +87,9 @@ function adaptersCfgEnabledKeys(cfg) {
 
 function adaptersCfgToggleConflict(key, cfg) {
     const others = adaptersCfgEnabledKeys(cfg).filter(function (k) { return k !== key; });
-    const is154 = ADAPTER_RADIO_802154.indexOf(key) >= 0;
+    const is154 = adaptersCfgIsOnSoc802154(key);
     const isWifiGroup = ADAPTER_RADIO_WIFI_GROUP.indexOf(key) >= 0;
-    const other154 = others.some(function (k) { return ADAPTER_RADIO_802154.indexOf(k) >= 0; });
+    const other154 = others.some(function (k) { return adaptersCfgIsOnSoc802154(k); });
     const otherGroup = others.some(function (k) { return ADAPTER_RADIO_WIFI_GROUP.indexOf(k) >= 0; });
     if (is154 && other154) return t('sys.adapters.conflict_with_154');
     if ((is154 && otherGroup) || (isWifiGroup && other154)) return t('sys.adapters.conflict_with_group');
@@ -89,7 +100,7 @@ function adaptersCfgToggleConflict(key, cfg) {
  * client) could already contain an impossible combination. */
 function adaptersCfgValidate(cfg) {
     const enabled = adaptersCfgEnabledKeys(cfg);
-    const has154 = enabled.filter(function (k) { return ADAPTER_RADIO_802154.indexOf(k) >= 0; });
+    const has154 = enabled.filter(function (k) { return adaptersCfgIsOnSoc802154(k); });
     const hasGroup = enabled.filter(function (k) { return ADAPTER_RADIO_WIFI_GROUP.indexOf(k) >= 0; });
     const problems = [];
     if (has154.length > 1) problems.push(t('sys.adapters_conflict_802154'));
@@ -218,6 +229,9 @@ function adaptersCfgSetEnabled(key, on) {
     }
     /* Only touch `enabled` in the draft; every other field stays untouched. */
     adaptersCfgSlot(key).enabled = !!on;
+    if (key === 'thread' && on && adaptersSupport.matter !== false) {
+        adaptersCfgSlot('matter').enabled = true;
+    }
     if (adaptersSupport[key] === false) {
         /* Keep cleared list in sync if the operator somehow flips state. */
         adaptersCfgClearedUnsupported = adaptersCfgClearedUnsupported.filter(function (k) {

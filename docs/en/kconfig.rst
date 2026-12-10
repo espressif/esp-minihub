@@ -46,8 +46,9 @@ These rules in that chain decide what a change does:
 * ``board_manager.defaults`` is not in the list on purpose — ``esp_board_manager`` injects
   it. It is what pulls the board's own flash, PSRAM and PHY settings in.
 * Thread and Zigbee may both be linked. Which one runs is the ``enabled`` flag
-  of that entry in the product ``adapters.json``. When both are true, the one
-  that starts later is skipped.
+  of that entry in the product ``adapters.json``. When on-chip Zigbee and
+  on-chip Thread are both true, and neither Wi-Fi nor BLE Mesh is enabled,
+  Zigbee starts and Thread does not. UART RCP Thread can start beside Zigbee.
 
 To see what a configured build actually uses, read the generated files rather than the
 fragments: ``application/<app>/build/config/sdkconfig.h`` (what the C code sees),
@@ -156,9 +157,9 @@ not a tuning knob:
 * ``MINIHUB_NET_WIFI_STA`` / ``MINIHUB_NET_ETH`` — the transport. ``MINIHUB_LCD_UI``
   ``depends on !MINIHUB_NET_ETH`` because EMAC and the RGB LCD share pin groups on this
   board. ``MINIHUB_NET_WIFI_SOFTAP`` is for a product that drives Wi-Fi itself while
-  ``MINIHUB_NET_WIFI_STA`` is off; an Ethernet-only Host sets it to ``n``. Wi-Fi
-  never runs beside Zigbee or Thread, so an 802.15.4 product's transport here is
-  Ethernet (:doc:`radios`).
+  ``MINIHUB_NET_WIFI_STA`` is off; an Ethernet-only Host sets it to ``n``.
+  Wi-Fi is not started together with on-chip Zigbee or on-chip Thread. UART
+  Spinel RCP Thread can run with Wi-Fi; see :doc:`radios` and :doc:`thread`.
 * ``MINIHUB_WIFI_SSID`` / ``MINIHUB_WIFI_PASS`` — compiled into the image. Leaving the
   literal ``YOUR_SSID`` means "use NVS or provisioning"; putting a real network here writes
   its credentials into every unit's app binary, readable from flash unless flash encryption
@@ -180,7 +181,10 @@ not a tuning knob:
 * The radio-stack symbols (``MINIHUB_MATTER_ADAPTER``, ``MINIHUB_THREAD_ADAPTER``,
   ``MINIHUB_ZIGBEE_SDK``, ``MINIHUB_BLE_MESH_SDK``) — each pulls in a large component and
   changes what ``menuconfig`` can select, so they belong in a product's feature list rather
-  than in every build. ``thread`` and ``zigbee`` cannot both be on.
+  than in every build. ``thread`` and ``zigbee`` may both be linked; ``adapters.json``
+  ``enabled`` chooses which adapter starts. On-chip Zigbee and on-chip Thread are
+  not started together. ``MINIHUB_THREAD_RADIO_*`` selects native vs UART Spinel
+  RCP (:doc:`thread`).
 
 Related
 -------

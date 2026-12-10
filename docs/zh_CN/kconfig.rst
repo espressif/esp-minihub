@@ -39,7 +39,9 @@ MiniHub 的每一个构建选项都在这里，文档构建时直接从 Kconfig 
 * ``board_manager.defaults`` 是刻意不在列表里的，由 ``esp_board_manager`` 自己注入；
   板子的 flash、PSRAM、PHY 设置就是从那里进来的。
 * Thread 与 Zigbee 可以一起编进固件。哪个真正启动由产品的 ``adapters.json``
-  里对应项的 ``enabled`` 决定；两项都为 true 时，后启动的那个跳过。
+  里对应项的 ``enabled`` 决定。片上 Zigbee 与片上 Thread 都为 true、且没有 Wi-Fi
+  和 BLE Mesh 时，启动 Zigbee，不启动 Thread。外挂 UART RCP 的 Thread 可以和
+  Zigbee 同时启动。
 
 要知道一次已配置的构建到底用了什么值，读生成出来的文件而不是片段：
 ``application/<app>/build/config/sdkconfig.h``（C 代码看到的）、同目录的
@@ -143,8 +145,9 @@ Host 升级策略与 factory 恢复镜像在 ``menuconfig`` 的 ``Firmware updat
 * ``MINIHUB_NET_WIFI_STA`` / ``MINIHUB_NET_ETH``——传输方式。``MINIHUB_LCD_UI``
   ``depends on !MINIHUB_NET_ETH``，因为这块板上 EMAC 与 RGB LCD 共用引脚组。
   ``MINIHUB_NET_WIFI_SOFTAP`` 是给「自己在 ``MINIHUB_NET_WIFI_STA`` 之外驱动 Wi-Fi」的
-  产品用的；纯以太网的 Host 把它设成 ``n``。Wi-Fi 不会与 Zigbee 或 Thread 并列，
-  所以 802.15.4 产品在这里的传输方式只能是以太网（见 :doc:`radios`）。
+  产品用的；纯以太网的 Host 把它设成 ``n``。Wi-Fi 不能和片上 Zigbee、片上 Thread
+  同时启动；外挂 UART Spinel RCP 的 Thread 可以和 Wi-Fi 同时开，见 :doc:`radios`、
+  :doc:`thread`。
 * ``MINIHUB_WIFI_SSID`` / ``MINIHUB_WIFI_PASS``——编译进固件。留着字面量 ``YOUR_SSID``
   就是「用 NVS 或配网」；真把网络写在这里，等于把凭据写进每台设备的应用二进制，
   不开 flash 加密就能从 flash 里读出来，见 :doc:`security`。
@@ -163,7 +166,9 @@ Host 升级策略与 factory 恢复镜像在 ``menuconfig`` 的 ``Firmware updat
 * 射频栈符号（``MINIHUB_MATTER_ADAPTER``、``MINIHUB_THREAD_ADAPTER``、
   ``MINIHUB_ZIGBEE_SDK``、``MINIHUB_BLE_MESH_SDK``）——每一个都会拉进一个很大的组件，
   并改变 ``menuconfig`` 能选什么，所以它们属于产品的特性列表，而不是每次构建。
-  ``thread`` 与 ``zigbee`` 不能同时开。
+  ``thread`` 与 ``zigbee`` 可以一起链接，由 ``adapters.json`` 的 ``enabled`` 决定
+  哪个适配器启动。片上 Zigbee 与片上 Thread 不能同时启动。``MINIHUB_THREAD_RADIO_*``
+  在片上 native 与 UART Spinel RCP 之间选择（见 :doc:`thread`）。
 
 相关
 ----

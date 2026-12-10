@@ -754,6 +754,58 @@ esp_err_t minihub_matter_commission_cancel(uint64_t node_id)
     return ESP_OK;
 }
 
+esp_err_t minihub_matter_forget_node(uint64_t node_id)
+{
+    if (node_id < 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t unpair_err = ESP_ERR_INVALID_STATE;
+    if (s_started) {
+        auto &client = esp_matter::controller::matter_controller_client::get_instance();
+        {
+            esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+            unpair_err = client.unpair(static_cast<chip::NodeId>(node_id), nullptr);
+        }
+        if (unpair_err != ESP_OK) {
+            ESP_LOGW(TAG, "unpair node %" PRIu64 ": %s", node_id, esp_err_to_name(unpair_err));
+        } else {
+            ESP_LOGI(TAG, "unpair started for node %" PRIu64, node_id);
+        }
+    }
+
+    bool srp_attempted = false;
+#if CONFIG_MINIHUB_THREAD_ADAPTER
+    {
+        char label[40];
+        uint64_t fabric = chip::kUndefinedCompressedFabricId;
+        if (s_started) {
+            auto &client = esp_matter::controller::matter_controller_client::get_instance();
+            auto *commissioner = client.get_commissioner();
+            if (commissioner) {
+                esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+                fabric = commissioner->GetCompressedFabricId();
+            }
+        }
+        if (fabric != 0 && fabric != chip::kUndefinedCompressedFabricId) {
+            snprintf(label, sizeof(label), "%016" PRIX64 "-%016" PRIX64, fabric, node_id);
+        } else {
+            snprintf(label, sizeof(label), "-%016" PRIX64, node_id);
+        }
+        srp_attempted = true;
+        esp_err_t serr = minihub_thread_srp_evict_name(label);
+        if (serr != ESP_OK && serr != ESP_ERR_NOT_FOUND && serr != ESP_ERR_INVALID_STATE &&
+            serr != ESP_ERR_NOT_SUPPORTED) {
+            ESP_LOGW(TAG, "SRP evict %s: %s", label, esp_err_to_name(serr));
+        }
+    }
+#endif
+    if (unpair_err == ESP_OK || srp_attempted) {
+        return ESP_OK;
+    }
+    return unpair_err;
+}
+
 esp_err_t minihub_matter_commission_cancel_all(void)
 {
     esp_err_t perr = minihub_matter_devices_fail_all_waiting("commissioning cancelled");
@@ -1110,6 +1162,15 @@ esp_err_t minihub_matter_commission_code_ex(uint64_t node_id, const char *pairin
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "commission refused: bad node_id");
         return err;
+    }
+    if (!minihub_matter_node_is_commissioned_ok(node_id)) {
+        esp_err_t ferr = minihub_matter_forget_node(node_id);
+        if (ferr != ESP_OK && ferr != ESP_ERR_NOT_FOUND && ferr != ESP_ERR_INVALID_STATE) {
+            ESP_LOGW(TAG, "pre-commission overwrite node %" PRIu64 ": %s", node_id,
+                     esp_err_to_name(ferr));
+        } else {
+            ESP_LOGI(TAG, "pre-commission overwrite for node %" PRIu64, node_id);
+        }
     }
     if (!ensure_pairing_slot_free()) {
         return ESP_ERR_INVALID_STATE;

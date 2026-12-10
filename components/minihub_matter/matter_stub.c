@@ -116,6 +116,12 @@ esp_err_t minihub_matter_commission_cancel_all(void)
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+esp_err_t minihub_matter_forget_node(uint64_t node_id)
+{
+    (void)node_id;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
 esp_err_t minihub_matter_set_pending_device(uint64_t node_id, const uint16_t *endpoints,
                                             size_t endpoint_count, bool merge_existing,
                                             bool do_reload, const char *transport)

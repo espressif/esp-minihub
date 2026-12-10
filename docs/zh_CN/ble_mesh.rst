@@ -167,10 +167,8 @@ LCD 概览在 BLE Mesh 适配器启用时也有「允许入网」按钮，与 We
 
 窗口实际长度并不等于 ``seconds``：到期时若仍有配网进行中，Hub 会把它 **延长一次**
 30 秒，第二次到期就中止卡住的配网并关窗。所以 60 秒的请求最长会占用射频约 90 秒。
-另请注意 BLE Mesh 属于 Wi-Fi 那一组： ``adapters.ble_mesh.enabled`` 与
-``adapters.zigbee.enabled`` 同时为真时，留下的是 Wi-Fi 与 BLE Mesh，运行时被丢掉
-的是 802.15.4 那个适配器，只留一行
-``adapter 'zigbee' not started (radio mutex)`` 日志（见 :doc:`radios`）。
+另请注意 BLE Mesh 属于 Wi-Fi 那一组：使能 Zigbee 时，启用 Wi-Fi 与 BLE Mesh，不启用 Zigbee。
+日志为 ``adapter 'zigbee' not started (radio mutex)`` （见 :doc:`radios`）。
 
 .. code-block:: bash
 

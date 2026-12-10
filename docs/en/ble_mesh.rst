@@ -190,11 +190,9 @@ the LCD and Web stay in sync.
 The window is not exactly ``seconds`` long: if a provision is still in flight when
 it expires, the Hub extends it **once** by 30 s, and on the second expiry aborts the
 stuck provision and closes the window. So a 60 s request can hold the radio about
-90 s. Also note that BLE Mesh sits in the Wi-Fi group: with
-``adapters.ble_mesh.enabled`` and ``adapters.zigbee.enabled`` both true, the Hub
-keeps Wi-Fi and BLE Mesh and drops the 802.15.4 adapter at run time, with only a
-``adapter 'zigbee' not started (radio mutex)`` log line to show for it
-(:doc:`radios`).
+90 s. Also note that BLE Mesh sits in the Wi-Fi group: when Zigbee is enabled,
+the Hub enables Wi-Fi and BLE Mesh and does not enable Zigbee. The log line is
+``adapter 'zigbee' not started (radio mutex)`` (:doc:`radios`).
 
 .. code-block:: bash
 
