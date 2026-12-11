@@ -8,14 +8,48 @@ end-device sample. Devices live under ``adapters.zigbee``. JSON field details
 are in :doc:`data_model` (:ref:`adapters-JSON`); this chapter covers build,
 join, and REST.
 
-Zigbee does not coexist with Wi-Fi, BLE Mesh, or on-chip Thread. UART RCP
-Thread can start beside Zigbee. The two stacks may both be linked; neither
-Kconfig option depends on the other.
+On-chip Zigbee does not coexist with Wi-Fi, BLE Mesh, or on-chip Thread. UART
+RCP Zigbee or Thread does not use the Host radio and can start beside Wi-Fi and
+BLE Mesh. When both Zigbee and Thread use UART RCP, they coexist on different
+UART ports and do not coexist on the same UART port (Zigbee starts and Thread
+does not). The two stacks may both be linked; neither Kconfig option depends on
+the other.
 
-JSON that asks for Zigbee beside Wi-Fi or BLE Mesh does not start Zigbee. A
-Zigbee Hub therefore reaches the LAN over Ethernet. See
+JSON that asks for on-chip Zigbee beside Wi-Fi or BLE Mesh does not start
+Zigbee. An on-chip Zigbee Hub therefore reaches the LAN over Ethernet. See
 :doc:`getting_started` and :doc:`networking` for Hub bring-up, and :doc:`radios`
 for the full matrix.
+
+Radio path
+----------
+
+Under *MiniHub → Zigbee*:
+
+* **Native** (``CONFIG_MINIHUB_ZIGBEE_RADIO_NATIVE``) — Host SoC on-chip IEEE
+  802.15.4.
+* **UART Spinel RCP** (``CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP``) — Host talks to
+  an external radio (ESP32-C6 / H2, etc.) over UART Spinel, so Wi-Fi and Zigbee
+  use separate radios. Defaults: UART1, 460800, Host RX=GPIO4 / TX=GPIO5
+  (``CONFIG_MINIHUB_ZIGBEE_RCP_*``). Build with
+  ``MINIHUB_ZIGBEE_UART_RCP=1 ./tools/build_firmware.py --app minihub zigbee build``
+  (applies ``configs/sdkconfig/feature/zigbee_uart_rcp.defaults``).
+
+External RCP probe
+------------------
+
+``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND`` (default on) checks that
+the external RCP answers before the Zigbee stack starts. With no reply Zigbee
+stays down and the Host keeps running. The probe runs only when Zigbee is
+enabled.
+
+The two options under *UART RCP probe method* may both be on, or both off:
+
+* ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL`` — retry every
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC`` seconds (default 60).
+* ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ`` — off by default. When on, a level
+  interrupt wakes the retry. ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO``
+  must be a dedicated detect pin, not UART RX or TX. ``-1`` leaves the
+  interrupt unarmed. The trigger is low (default) or high.
 
 Build
 -----

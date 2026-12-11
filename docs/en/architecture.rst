@@ -195,8 +195,10 @@ Actual order in ``main`` (`application/minihub/main/main.c`, one call per line):
 8. ``minihub_web_start(80)`` — UI reachable while radios start
 9. ``minihub_adapter_start_all()`` — Wi-Fi STA connect is the ``wifi`` adapter;
    radio arbitration does not start on-chip Zigbee / on-chip Thread while Wi-Fi
-   or BLE Mesh is enabled. UART RCP Thread is exempt. With neither Wi-Fi nor
-   BLE Mesh, Zigbee starts and on-chip Thread does not (see :doc:`radios`)
+   or BLE Mesh is enabled. UART RCP Zigbee and UART RCP Thread are exempt. With
+   neither Wi-Fi nor BLE Mesh, on-chip Zigbee starts and on-chip Thread does not;
+   when both use UART RCP on the same UART port, Zigbee starts and Thread does
+   not (see :doc:`radios`)
 10. Matter↔Thread attach, ``minihub_js_reload()`` and the deferred hybrid module
     load, then USB MSC / RTSP / RainMaker / LCD as built, the adapter poll task,
     and the ``MiniHub ready`` log.

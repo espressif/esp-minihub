@@ -97,9 +97,9 @@ Limitations
   (:doc:`type_catalog`).
 * All JS modules share one QuickJS task. A callback that blocks therefore holds
   up every other JS module as well (:doc:`api/js_host`).
-* Wi-Fi and BLE Mesh coexist on the 2.4 GHz radio; IEEE 802.15.4 (Zigbee **or**
-  Thread) coexists with neither, and Zigbee and Thread are never started together
-  (:doc:`radios`).
+* Wi-Fi and BLE Mesh coexist on the 2.4 GHz radio; on-chip IEEE 802.15.4
+  (on-chip Zigbee **or** on-chip Thread) coexists with neither, and on-chip
+  Zigbee and on-chip Thread are never started together (:doc:`radios`).
 * The console is plain HTTP on the LAN; the Host web stack has no TLS listener.
   Log in with a session or send an optional API token, and put TLS in front of
   the Hub when the deployment needs it (:doc:`api/host_rest`).

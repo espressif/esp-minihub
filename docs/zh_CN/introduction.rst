@@ -92,8 +92,8 @@ WebSocket 与 JavaScript 接口（ :doc:`api/index` ），设备端 MCP 服务�
   （ :doc:`type_catalog` ）。
 * 所有 JS 模块共用一个 QuickJS 任务。一个回调卡住，就会连带拖住其它 JS 模块
   （ :doc:`api/js_host` ）。
-* Wi-Fi 与 BLE Mesh 能在 2.4 GHz 射频上共存；IEEE 802.15.4（Zigbee **或**
-  Thread）与两者都不共存，Zigbee 与 Thread 也不会一起启动（ :doc:`radios` ）。
+* Wi-Fi 与 BLE Mesh 能在 2.4 GHz 射频上共存；片上 IEEE 802.15.4（片上 Zigbee **或**
+  片上 Thread）与两者都不共存，片上 Zigbee 与片上 Thread 也不会一起启动（ :doc:`radios` ）。
 * 控制台是局域网明文 HTTP：Host 的 Web 栈没有 TLS 监听。要么用会话登录、要么
   带一个可选的 API token，真需要 TLS 就把它放在 Hub 前面（ :doc:`api/host_rest` ）。
 * 通用布局默认要两块可写分区， ``storage`` 放 Hub 配置 **与**  Web 控制台、

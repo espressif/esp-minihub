@@ -4,8 +4,9 @@ Thread
 :link_to_translation:`zh_CN:[中文]`
 
 MiniHub's ``thread`` adapter runs an OpenThread Border Router. On-chip Thread
-and Zigbee are not started together; UART RCP Thread can start beside Zigbee.
-Summary table: :doc:`radios`.
+and on-chip Zigbee are not started together; UART RCP Thread can start beside
+Zigbee (if Zigbee also uses UART RCP on the same UART port, Zigbee starts and
+Thread does not). Summary table: :doc:`radios`.
 
 Radio path
 ----------

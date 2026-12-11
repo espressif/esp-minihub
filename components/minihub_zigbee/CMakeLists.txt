@@ -6,7 +6,7 @@ set(REQ minihub_core nvs_flash espressif__cjson freertos minihub_product_params 
 
 if(CONFIG_MINIHUB_ZIGBEE_SDK)
     list(APPEND SRCS "zigbee_stack.c")
-    list(APPEND REQ espressif__esp-zigbee-lib esp_timer esp_coex)
+    list(APPEND REQ espressif__esp-zigbee-lib esp_timer esp_coex esp_driver_uart esp_driver_gpio)
 else()
     list(APPEND SRCS "zigbee_stack_stub.c")
 endif()

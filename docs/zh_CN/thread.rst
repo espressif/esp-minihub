@@ -4,7 +4,8 @@ Thread
 :link_to_translation:`en:[English]`
 
 MiniHub 的 ``thread`` 适配器运行 OpenThread Border Router。
-片上 Thread 与 Zigbee 不能同时启动；外挂 UART RCP 的 Thread 可以和 Zigbee 同时启动。
+片上 Thread 与片上 Zigbee 不能同时启动；外挂 UART RCP 的 Thread 可以和 Zigbee 同时
+启动（若 Zigbee 也是 UART RCP 且共用同一个 UART 端口，则启动 Zigbee、不启动 Thread）。
 总表见 :doc:`radios`。
 
 射频路径

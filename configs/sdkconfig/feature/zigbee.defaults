@@ -3,7 +3,9 @@ CONFIG_MINIHUB_ZIGBEE_SDK=n
 CONFIG_ZB_ENABLED=y
 # CONFIG_ZB_SDK_1xx is not set
 CONFIG_ZB_ZCZR=y
-CONFIG_ZB_RADIO_NATIVE=y
+# Radio choice is not pinned here. Native vs UART RCP is MINIHUB_ZIGBEE_RADIO_*
+# in the product sdkconfig; pinning ZB_RADIO_NATIVE fights a saved UART RCP
+# choice and makes kconfgen refill the UART pin values from the Kconfig default.
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
 # CONFIG_MBEDTLS_HARDWARE_SHA is not set
 # CONFIG_MBEDTLS_HARDWARE_AES is not set

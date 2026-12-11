@@ -782,6 +782,10 @@ def thread_uart_rcp_enabled() -> bool:
     return os.environ.get("MINIHUB_THREAD_UART_RCP", "").lower() in {"1", "true", "yes", "y"}
 
 
+def zigbee_uart_rcp_enabled() -> bool:
+    return os.environ.get("MINIHUB_ZIGBEE_UART_RCP", "").lower() in {"1", "true", "yes", "y"}
+
+
 def sync_thread_uart_rcp_defaults_in_sdkconfig(stacks: list[str]) -> None:
     """Flip OpenThread radio choice to UART Spinel when UART RCP is requested.
 
@@ -795,6 +799,63 @@ def sync_thread_uart_rcp_defaults_in_sdkconfig(stacks: list[str]) -> None:
         if path.is_file():
             paths.append(path)
     _apply_defaults_fragment_to_sdkconfig(paths)
+
+
+def sync_zigbee_uart_rcp_defaults_in_sdkconfig(stacks: list[str]) -> None:
+    """Flip Zigbee radio choice to UART Spinel when UART RCP is requested.
+
+    SDKCONFIG_DEFAULTS cannot change an already-saved ZB_RADIO_* choice.
+    """
+    if "zigbee" not in stacks or not zigbee_uart_rcp_enabled():
+        return
+    paths: list[Path] = []
+    for rel in feature_layers(ROOT, APP_NAME, "zigbee_uart_rcp"):
+        path = ROOT / rel
+        if path.is_file():
+            paths.append(path)
+    _apply_defaults_fragment_to_sdkconfig(paths)
+
+
+def sync_zigbee_radio_choice_in_sdkconfig(stacks: list[str]) -> None:
+    """Make ZB_RADIO_* follow MINIHUB_ZIGBEE_RADIO_* already saved in sdkconfig.
+
+    Does not touch UART port, baud, or GPIO. Those stay as edited. A stale
+    CONFIG_ZB_RADIO_NATIVE=y beside MINIHUB_ZIGBEE_RADIO_UART_RCP=y makes
+    kconfgen drop the pin user-values and write the Kconfig defaults (4 and 5).
+    """
+    if "zigbee" not in stacks:
+        return
+    path = APP_DIR / "sdkconfig"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8", errors="replace")
+    uart = "CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP=y" in {
+        line.strip() for line in text.splitlines()
+    }
+    if uart:
+        assignments = [
+            ("CONFIG_ZB_RADIO_NATIVE", "# CONFIG_ZB_RADIO_NATIVE is not set"),
+            ("CONFIG_ZB_RADIO_SPINEL_UART", "CONFIG_ZB_RADIO_SPINEL_UART=y"),
+        ]
+    elif "CONFIG_MINIHUB_ZIGBEE_RADIO_NATIVE=y" in {
+        line.strip() for line in text.splitlines()
+    }:
+        assignments = [
+            ("CONFIG_ZB_RADIO_NATIVE", "CONFIG_ZB_RADIO_NATIVE=y"),
+            ("CONFIG_ZB_RADIO_SPINEL_UART", "# CONFIG_ZB_RADIO_SPINEL_UART is not set"),
+        ]
+    else:
+        return
+    changed = False
+    for sym, replacement in assignments:
+        pattern = rf"(?m)^(?:#\s*)?{re.escape(sym)}(?:=.*|\s+is not set)\s*$"
+        new_text, n = re.subn(pattern, replacement, text)
+        if n and new_text != text:
+            text = new_text
+            changed = True
+    if changed:
+        path.write_text(text, encoding="utf-8")
+        print("sdkconfig: aligned ZB_RADIO_* with MINIHUB_ZIGBEE_RADIO_*", flush=True)
 
 
 def sdkconfig_has(option_y: str) -> bool:
@@ -911,6 +972,9 @@ def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
         features = list(features) + ["rainmaker"]
     if "zigbee" in stacks:
         features.append("zigbee")
+        # External UART Spinel RCP (ESP32-C6/H2): MINIHUB_ZIGBEE_UART_RCP=1
+        if zigbee_uart_rcp_enabled():
+            features.append("zigbee_uart_rcp")
     if "ble_mesh" in stacks:
         features.append("ble_mesh")
     if "thread" in stacks:
@@ -1132,6 +1196,8 @@ def run_build(
     sync_stack_symbols_in_sdkconfig(stacks)
     sync_matter_role_defaults_in_sdkconfig(stacks)
     sync_thread_uart_rcp_defaults_in_sdkconfig(stacks)
+    sync_zigbee_uart_rcp_defaults_in_sdkconfig(stacks)
+    sync_zigbee_radio_choice_in_sdkconfig(stacks)
     sync_radio_memory_in_sdkconfig(stacks)
     sync_rainmaker_defaults_in_sdkconfig()
     sync_release_defaults_in_sdkconfig(cli_release=release)
