@@ -8,7 +8,7 @@
 # into these components; include/link cost is only when referenced.
 
 if(CONFIG_MINIHUB_THREAD_ADAPTER)
-    set(SRCS "thread_br.c")
+    set(SRCS "thread_br.c" "thread_srp_evict.cpp")
 else()
     set(SRCS "thread_stub.c")
 endif()
@@ -26,4 +26,18 @@ idf_component_register(
         esp_coex
         esp_wifi
         mdns
+        esp_driver_uart
+        esp_driver_gpio
 )
+
+if(CONFIG_MINIHUB_THREAD_ADAPTER AND NOT CMAKE_BUILD_EARLY_EXPANSION)
+    idf_component_get_property(ot_dir openthread COMPONENT_OVERRIDEN_DIR)
+    if(NOT ot_dir)
+        idf_component_get_property(ot_dir openthread COMPONENT_DIR)
+    endif()
+    if(ot_dir)
+        target_include_directories(${COMPONENT_LIB} PRIVATE
+            "${ot_dir}/openthread/src"
+            "${ot_dir}/openthread/src/core")
+    endif()
+endif()

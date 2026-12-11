@@ -32,9 +32,9 @@ Differences from browser and Node runtimes:
 * ``setTimeout`` / ``setInterval`` / ``clearTimeout`` / ``clearInterval`` are
   installed as globals and repeated under ``host.timer``. Every callback runs on
   one JS worker task, so a callback that blocks holds up all other JS modules.
-* The worker task stack is ``CONFIG_MINIHUB_JS_WORKER_STACK_SIZE`` (32768 bytes
+* The worker task stack is ``CONFIG_MINIHUB_JS_WORKER_STACK_SIZE`` (65536 bytes
   by default, allocated in PSRAM) and QuickJS is told to stop at
-  ``CONFIG_MINIHUB_JS_WORKER_STACK_BUDGET`` (24576) so recursion hits the engine
+  ``CONFIG_MINIHUB_JS_WORKER_STACK_BUDGET`` (49152) so recursion hits the engine
   limit instead of the real stack.
 * JS needs ``CONFIG_MINIHUB_JS_PLUGINS``, which defaults to on once
   ``CONFIG_MINIHUB_DYNAMIC_MODULES`` is on.

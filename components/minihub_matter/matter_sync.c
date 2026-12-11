@@ -444,6 +444,39 @@ esp_err_t minihub_matter_devices_fail_all_waiting(const char *error_msg)
     return err;
 }
 
+bool minihub_matter_node_is_commissioned_ok(uint64_t node_id)
+{
+    if (node_id < 2) {
+        return false;
+    }
+    cJSON *adapters_root = minihub_config_get_adapters();
+    if (!adapters_root) {
+        return false;
+    }
+    cJSON *devices = get_matter_devices(adapters_root, false);
+    if (!devices) {
+        return false;
+    }
+    cJSON *item = NULL;
+    cJSON_ArrayForEach(item, devices) {
+        const cJSON *nid = cJSON_GetObjectItem(item, "node_id");
+        uint64_t n = cJSON_IsString(nid) ? parse_node_id(nid->valuestring, 0) : 0;
+        if (n != node_id) {
+            continue;
+        }
+        const cJSON *phase = cJSON_GetObjectItem(item, "commission_phase");
+        if (!cJSON_IsString(phase) || !phase->valuestring[0]) {
+            return true;
+        }
+        if (strcmp(phase->valuestring, "failed") == 0 ||
+            strcmp(phase->valuestring, "waiting") == 0) {
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
 esp_err_t minihub_matter_device_remove(const char *point_id)
 {
     if (!point_id || !point_id[0]) {
@@ -469,6 +502,13 @@ esp_err_t minihub_matter_device_remove(const char *point_id)
             uint64_t node = cJSON_IsString(nid) ? parse_node_id(nid->valuestring, 0) : 0;
             if (node && minihub_matter_commission_cancel(node) == ESP_OK) {
                 ESP_LOGI(TAG, "aborted in-flight commissioning for node %" PRIu64, node);
+            }
+            if (node) {
+                esp_err_t ferr = minihub_matter_forget_node(node);
+                if (ferr != ESP_OK && ferr != ESP_ERR_NOT_FOUND && ferr != ESP_ERR_INVALID_STATE) {
+                    ESP_LOGW(TAG, "forget node %" PRIu64 " before remove: %s", node,
+                             esp_err_to_name(ferr));
+                }
             }
             cJSON_DeleteItemFromArray(devices, i);
             esp_err_t err = minihub_config_save_adapters(adapters_root);

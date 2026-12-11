@@ -197,3 +197,22 @@ test('save refusal surfaces the device error and does not claim success', async 
     assert.equal(await b.run('adaptersCfgSave()'), false);
     assert.match(b.toasts.join('|'), /400:missing adapters object/);
 });
+
+test('thread on external UART RCP coexists with wifi and auto-enables matter', async () => {
+    const b = boot();
+    const ov = adaptersOverview();
+    ov.thread = { enabled: false, supported: true, external_radio: true };
+    b.setOverview(ov);
+    const cfg = adaptersSeed();
+    cfg.adapters.matter = { enabled: false };
+    b.setGet(cfg);
+    await b.run('adaptersCfgLoad()');
+    b.run("adaptersCfgSetEnabled('thread', true)");
+    assert.equal(b.run("adaptersCfg.adapters.thread.enabled"), true);
+    assert.equal(b.run("adaptersCfg.adapters.matter.enabled"), true);
+    assert.equal(await b.run('adaptersCfgSave()'), true);
+    assert.equal(b.puts.length, 1);
+    assert.equal(b.puts[0].body.adapters.wifi.enabled, true);
+    assert.equal(b.puts[0].body.adapters.thread.enabled, true);
+    assert.equal(b.puts[0].body.adapters.matter.enabled, true);
+});

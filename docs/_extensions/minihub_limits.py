@@ -174,9 +174,9 @@ ROWS: list[tuple] = [
     ("update", "Update URL", "更新 URL 长度", "512", 512,
      ("define", "components/minihub_update/update_internal.h", "MH_UPDATE_URL_MAX")),
 
-    ("js", "JS worker stack", "JS worker 栈", "32 KiB", 32768,
+    ("js", "JS worker stack", "JS worker 栈", "64 KiB", 65536,
      ("kconfig", "components/minihub_js/Kconfig.minihub", "MINIHUB_JS_WORKER_STACK_SIZE")),
-    ("js", "JS worker stack budget", "JS worker 栈预算", "24 KiB", 24576,
+    ("js", "JS worker stack budget", "JS worker 栈预算", "48 KiB", 49152,
      ("kconfig", "components/minihub_js/Kconfig.minihub", "MINIHUB_JS_WORKER_STACK_BUDGET")),
     ("js", "HTTP body one JS request holds", "单个 JS 请求持有的 HTTP body", "64 KiB", 65536,
      ("define", "components/minihub_js/minihub_js.c", "MINIHUB_JS_HTTP_BODY_MAX")),

@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 MiniHub Contributors
 # SPDX-License-Identifier: Apache-2.0
 #
-# OpenThread Border Router (native 802.15.4).
+# OpenThread Border Router (native 802.15.4 by default).
+# For UART Spinel RCP: MINIHUB_THREAD_UART_RCP=1 ./tools/build_firmware.py … thread
+# (appends feature/thread_uart_rcp.defaults after this file).
 
 CONFIG_MINIHUB_THREAD_ADAPTER=y
 
@@ -30,8 +32,8 @@ CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
 # lwip_hook_nd6_get_gw. CHIP's ESP32RouteTable.c must stay off or the link
 # fails with multiple definition. Same as RainMaker matter_controller OTBR.
 # CONFIG_ENABLE_ROUTE_HOOK is not set
-# Thread BR uplink is Ethernet — CHIP must not own Wi-Fi STA
-# (ConnectivityManagerImpl_WiFi → esp_wifi_connect).
+# MiniHub owns Wi-Fi/ETH STA — CHIP must not call esp_wifi_connect().
+# UART RCP Thread may share the product with MiniHub Wi-Fi.
 # CONFIG_ENABLE_WIFI_STATION is not set
 CONFIG_LWIP_IPV6_AUTOCONFIG=y
 

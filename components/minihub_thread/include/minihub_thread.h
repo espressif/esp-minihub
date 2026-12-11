@@ -46,6 +46,9 @@ esp_err_t minihub_thread_dataset_get(uint8_t **out_tlvs, size_t *out_len);
  */
 esp_err_t minihub_thread_dataset_copy(uint8_t *buf, size_t buf_len, size_t *out_len);
 
+/** Remove OT SRP host/service entries matching `instance_label` (Matter name). */
+esp_err_t minihub_thread_srp_evict_name(const char *instance_label);
+
 #ifdef __cplusplus
 }
 #endif

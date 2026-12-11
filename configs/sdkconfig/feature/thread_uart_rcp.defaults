@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+# Flip Thread radio to UART Spinel RCP (MINIHUB_THREAD_UART_RCP=1).
+# UART port/baud/pins/probe use Kconfig defaults.
+
+CONFIG_MINIHUB_THREAD_RADIO_UART_RCP=y
+# CONFIG_MINIHUB_THREAD_RADIO_NATIVE is not set
+
+CONFIG_OPENTHREAD_RADIO_SPINEL_UART=y
+# CONFIG_OPENTHREAD_RADIO_NATIVE is not set

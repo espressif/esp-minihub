@@ -7,28 +7,24 @@ Host **静态适配器** 把射频 / IP 流量变成 Core 点位。开发者逻�
 标记）由商店插件承载，写在 **同一** ``point_id`` 上。一台物理设备就是一条点；再登记
 第二个点，在 Core 看来就是第二台设备。
 
-Thread 不是设备适配器。它只做 OpenThread Border Router，所以 Matter-over-Thread
-端设备出现在 Matter 点上。MQTT / Modbus 只有配置块，见 :doc:`data_model`。
+Thread 适配器运行 OpenThread Border Router。MQTT / Modbus 只有配置块，见
+:doc:`data_model`。
 
-稀缺的是 2.4 GHz 射频。Wi-Fi 与 BLE Mesh 在同一颗射频上共存；IEEE 802.15.4
-（Zigbee **或** Thread）与这两者都不共存，Zigbee 与 Thread 也彼此排斥。所以一个
-产品要么使用 Wi-Fi / BLE Mesh 这一组，要么只启用一个 802.15.4 栈 —— 做 Zigbee 或
-Thread 的 Hub，IP 上行就得走以太网。
+稀缺的是 Host SoC 上的 2.4 GHz 射频。Wi-Fi 与 BLE Mesh 可在同一颗射频上共存。
+片上 Zigbee、片上 Thread 占用这颗射频（IEEE 802.15.4），不能和 Wi-Fi 或 BLE Mesh
+同时启动，彼此也不能同时启动。Thread 走 **外挂 UART Spinel RCP** （ESP32-C6 / H2 等）
+时，Thread 不占 Host 这颗射频，可以和 Wi-Fi、Zigbee 同时开。见 :doc:`thread`。
 
-``minihub_adapter_start_all()`` 按 Wi-Fi、802.15.4、BLE Mesh 的顺序 start；不占
-射频的适配器（如 Modbus）排在最后。Wi-Fi 一组优先： ``adapters.json`` 同时要求
-Wi-Fi 或 BLE Mesh 与 Zigbee/Thread 时，固件跳过 802.15.4 适配器：
-
-* 不会被 init
-* 不会 start
-* 不产生任何点
-* 也不会被 poll
-* 日志中出现 ``radio mutex`` 相关 WARN
-* 且不回写那个文件
+* Wi-Fi 或 BLE Mesh 与片上 Zigbee / 片上 Thread 同时 ``enabled`` → 不启动片上的
+  Zigbee 和 Thread，留下 Wi-Fi 与 BLE Mesh
+* 外挂 UART RCP 的 Thread 不参与上面这条，可以和 Wi-Fi 同时启动
+* 片上 Zigbee 与片上 Thread 同时 ``enabled`` （没有 Wi-Fi、没有 BLE Mesh）→
+  启动 Zigbee，不启动 Thread
+* 不启动的适配器不会 init / start、不产生点、不被 poll，日志有 ``radio mutex``
+  WARN，且不回写 ``adapters.json``
 
 Zigbee 与 Thread 可以一起编进固件。哪个启动由 ``adapters.json`` 里该项的
-``enabled`` 决定；两项都为 true 时，按启动顺序跳过后一个（注册顺序里 Zigbee 在
-Thread 之前）。两个 Kconfig 选项之间没有 ``depends on`` / ``select`` 依赖。
+``enabled`` 决定。两个 Kconfig 选项之间没有 ``depends on`` / ``select`` 依赖。
 
 Wi-Fi STA 是 Host 适配器（ ``adapters.wifi`` ）。以太网由 ``minihub_net_init()``
 启动，本身不是适配器，也不参与射频竞争。
@@ -40,19 +36,23 @@ Wi-Fi STA 是 Host 适配器（ ``adapters.wifi`` ）。以太网由 ``minihub_n
    * - 已启用的射频组合
      - 结果
    * - Wi-Fi + BLE Mesh
-     - 正常（唯一支持的共存组合）
+     - 正常
    * - Wi-Fi + Zigbee
-     - **丢弃 Zigbee**
-   * - Wi-Fi + Thread
-     - **丢弃 Thread**
-   * - BLE Mesh + Zigbee
-     - **丢弃 Zigbee**
-   * - BLE Mesh + Thread
-     - **丢弃 Thread**
-   * - Zigbee + Thread
-     - **丢弃后启动的那个** （Zigbee 先注册，所以是 Thread）
-   * - Wi-Fi + BLE Mesh + Zigbee
-     - **丢弃 Zigbee**，Wi-Fi + BLE Mesh 保留
+     - **不启动 Zigbee**
+   * - Wi-Fi + Thread（native）
+     - **不启动 Thread**
+   * - Wi-Fi + Thread（UART RCP）
+     - 正常（Thread 在外挂芯片上）
+   * - BLE Mesh + Zigbee，或 BLE Mesh + Thread（native）
+     - **不启动 Zigbee 或片上 Thread**
+   * - BLE Mesh + Thread（UART RCP）
+     - 正常
+   * - Zigbee + Thread（native）
+     - **启动 Zigbee，不启动片上 Thread**
+   * - Zigbee + Thread（UART RCP）
+     - 正常（Zigbee 用片上射频，Thread 用外挂芯片）
+   * - Wi-Fi + BLE Mesh + 片上 Zigbee 或片上 Thread
+     - **不启动片上 Zigbee / Thread**，Wi-Fi + BLE Mesh 保留
 
 身份、关联、OTA
 ----------------

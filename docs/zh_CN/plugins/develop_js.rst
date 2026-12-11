@@ -30,9 +30,9 @@ JS 模块既不是浏览器页面，也不是 Node 进程。
 * ``setTimeout`` / ``setInterval`` / ``clearTimeout`` / ``clearInterval`` 既装在
   全局，也在 ``host.timer`` 下重复一份。所有回调都跑在同一个 JS 工作线程上，
   一个回调卡住就会拖住其它 JS 模块。
-* 工作线程栈是 ``CONFIG_MINIHUB_JS_WORKER_STACK_SIZE`` （默认 32768 字节，开在
+* 工作线程栈是 ``CONFIG_MINIHUB_JS_WORKER_STACK_SIZE`` （默认 65536 字节，开在
   PSRAM 上），QuickJS 的递归上限按 ``CONFIG_MINIHUB_JS_WORKER_STACK_BUDGET``
-  （默认 24576）设，让递归先撞到引擎限制而不是真实栈。
+  （默认 49152）设，让递归先撞到引擎限制而不是真实栈。
 * JS 需要 ``CONFIG_MINIHUB_JS_PLUGINS``，打开 ``CONFIG_MINIHUB_DYNAMIC_MODULES``
   后它默认就是开的。
 
