@@ -14,14 +14,20 @@ configuration-only; see :doc:`data_model`.
 The scarce resource is the Host SoC 2.4 GHz radio. Wi-Fi and BLE Mesh coexist on
 it. On-chip Zigbee and on-chip Thread use that radio (IEEE 802.15.4). They are
 not started while Wi-Fi or BLE Mesh is enabled, and they are not started
-together. Thread on an **external UART Spinel RCP** (ESP32-C6 / H2, etc.) does not
-use the Host radio, so it can run with Wi-Fi and with Zigbee. See :doc:`thread`.
+together. Zigbee or Thread on an **external UART Spinel RCP** (ESP32-C6 / H2,
+etc.) does not use the Host radio, so it can run with Wi-Fi and BLE Mesh. When
+both Zigbee and Thread use UART RCP, they coexist on different UART ports and do
+not coexist on the same port (Zigbee starts and Thread does not). See
+:doc:`zigbee` and :doc:`thread`.
 
 * Wi-Fi or BLE Mesh together with on-chip Zigbee or on-chip Thread → the on-chip
   stack is not started; Wi-Fi and BLE Mesh stay
-* UART RCP Thread is outside that rule and can start with Wi-Fi
+* UART RCP Zigbee and UART RCP Thread are outside that rule and can start with
+  Wi-Fi and BLE Mesh
 * On-chip Zigbee and on-chip Thread both ``enabled`` (no Wi-Fi, no BLE Mesh) →
   Zigbee starts and Thread does not
+* Both Zigbee and Thread on UART RCP with the same UART port → Zigbee starts and
+  Thread does not; different UART ports can start together
 * An adapter that is not started is not initialized, publishes no points, is never
   polled, and a ``radio mutex`` warning is logged; ``adapters.json`` is not rewritten
 
@@ -40,20 +46,24 @@ Wi-Fi STA is a Host adapter (``adapters.wifi``). Ethernet is started by
      - Result
    * - Wi-Fi + BLE Mesh
      - OK
-   * - Wi-Fi + Zigbee
+   * - Wi-Fi + Zigbee (native)
      - **Zigbee is not started**
+   * - Wi-Fi + Zigbee (UART RCP)
+     - OK (Zigbee is on the external chip)
    * - Wi-Fi + Thread (native)
      - **Thread is not started**
    * - Wi-Fi + Thread (UART RCP)
      - OK (Thread is on the external chip)
-   * - BLE Mesh + Zigbee, or BLE Mesh + Thread (native)
-     - **Zigbee or on-chip Thread is not started**
-   * - BLE Mesh + Thread (UART RCP)
+   * - BLE Mesh + on-chip Zigbee, or BLE Mesh + Thread (native)
+     - **On-chip Zigbee or on-chip Thread is not started**
+   * - BLE Mesh + Zigbee / Thread (UART RCP)
      - OK
-   * - Zigbee + Thread (native)
+   * - Zigbee (native) + Thread (native)
      - **Zigbee starts; on-chip Thread does not**
-   * - Zigbee + Thread (UART RCP)
-     - OK (Zigbee uses the on-chip radio, Thread the external chip)
+   * - On-chip Zigbee + Thread (UART RCP), or Zigbee (UART RCP) + on-chip Thread
+     - OK (separate radios)
+   * - Zigbee (UART RCP) + Thread (UART RCP)
+     - OK on different UART ports; on the same port **Zigbee starts; Thread does not**
    * - Wi-Fi + BLE Mesh + on-chip Zigbee or Thread
      - **On-chip Zigbee / Thread are not started**; Wi-Fi + BLE Mesh stay
 

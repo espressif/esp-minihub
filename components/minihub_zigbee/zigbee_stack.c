@@ -26,6 +26,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "minihub_task.h"
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+#include "driver/uart.h"
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+#include "driver/gpio.h"
+#endif
+#endif
 
 #if CONFIG_ESP_COEX_SW_COEXIST_ENABLE && CONFIG_SOC_IEEE802154_SUPPORTED
 #include "esp_coexist.h"
@@ -221,6 +227,29 @@ static esp_timer_handle_t s_meter_kick_timer;
         },                                                  \
     }
 
+#if CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP || CONFIG_ZB_RADIO_SPINEL_UART
+#define ZB_PLATFORM_CONFIG()                                                    \
+    {                                                                           \
+        .storage_partition_name = ZB_STORAGE_PARTITION,                         \
+        .radio_config = {                                                       \
+            .radio_mode = ESP_ZIGBEE_RADIO_MODE_UART_RCP,                       \
+            .radio_uart_config = {                                              \
+                .port = CONFIG_MINIHUB_ZIGBEE_RCP_UART_PORT,                    \
+                .uart_config = {                                                \
+                    .baud_rate = CONFIG_MINIHUB_ZIGBEE_RCP_UART_BAUD,           \
+                    .data_bits = UART_DATA_8_BITS,                              \
+                    .parity = UART_PARITY_DISABLE,                              \
+                    .stop_bits = UART_STOP_BITS_1,                              \
+                    .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,                      \
+                    .rx_flow_ctrl_thresh = 0,                                   \
+                    .source_clk = UART_SCLK_DEFAULT,                            \
+                },                                                              \
+                .rx_pin = (gpio_num_t)CONFIG_MINIHUB_ZIGBEE_RCP_UART_RX_GPIO,   \
+                .tx_pin = (gpio_num_t)CONFIG_MINIHUB_ZIGBEE_RCP_UART_TX_GPIO,   \
+            },                                                                  \
+        },                                                                      \
+    }
+#else
 #define ZB_PLATFORM_CONFIG()                                \
     {                                                       \
         .storage_partition_name = ZB_STORAGE_PARTITION,     \
@@ -228,6 +257,7 @@ static esp_timer_handle_t s_meter_kick_timer;
             .radio_mode = ESP_ZIGBEE_RADIO_MODE_NATIVE,     \
         },                                                  \
     }
+#endif
 
 #define ZB_DEFAULT_CONFIG()                                 \
     {                                                       \
@@ -237,6 +267,28 @@ static esp_timer_handle_t s_meter_kick_timer;
 
 static bool s_task_started;
 static bool s_stack_ready;
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+#define ZB_RCP_PROBE_TIMEOUT_MS   3000
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL
+#define ZB_RCP_PROBE_RETRY_MS     (CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC * 1000)
+#endif
+#define ZB_RCP_PROBE_IRQ_SETTLE_MS 300
+#define ZB_RCP_PROBE_DRAIN_MS     80
+#define ZB_SPINEL_FLAG            0x7e
+#define ZB_SPINEL_ESC             0x7d
+#define ZB_SPINEL_ESC_XOR         0x20
+#define ZB_SPINEL_HDR_FLAG        0x80
+#define ZB_SPINEL_CMD_VALUE_GET   0x02
+#define ZB_SPINEL_CMD_VALUE_IS    0x06
+#define ZB_SPINEL_PROP_NCP_VER    0x02
+
+static volatile bool s_zb_rcp_poll_active;
+static TaskHandle_t s_zb_rcp_poll_task;
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+static volatile bool s_zb_rcp_irq_fired;
+static bool s_zb_rcp_irq_armed;
+#endif
+#endif
 static int64_t s_permit_until_ms;
 /** True while a permit window is open and close IM not yet sent. */
 static bool s_permit_notify_pending;
@@ -2299,6 +2351,406 @@ static esp_err_t setup_commissioning(void)
     return ESP_OK;
 }
 
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+static uint16_t zb_spinel_hdlc_fcs(const uint8_t *data, size_t len)
+{
+    uint16_t fcs = 0xffff;
+    for (size_t i = 0; i < len; i++) {
+        fcs ^= data[i];
+        for (int b = 0; b < 8; b++) {
+            fcs = (fcs & 1u) ? (uint16_t)((fcs >> 1) ^ 0x8408u) : (uint16_t)(fcs >> 1);
+        }
+    }
+    return (uint16_t)~fcs;
+}
+
+static size_t zb_spinel_hdlc_push(uint8_t *out, size_t out_max, size_t off, uint8_t byte)
+{
+    if (byte == ZB_SPINEL_FLAG || byte == ZB_SPINEL_ESC) {
+        if (off + 2 > out_max) {
+            return out_max + 1;
+        }
+        out[off++] = ZB_SPINEL_ESC;
+        out[off++] = (uint8_t)(byte ^ ZB_SPINEL_ESC_XOR);
+        return off;
+    }
+    if (off + 1 > out_max) {
+        return out_max + 1;
+    }
+    out[off++] = byte;
+    return off;
+}
+
+static esp_err_t zb_spinel_hdlc_write(uart_port_t port, const uint8_t *payload, size_t payload_len)
+{
+    uint8_t frame[32];
+    size_t n = 0;
+    uint16_t fcs = zb_spinel_hdlc_fcs(payload, payload_len);
+    frame[n++] = ZB_SPINEL_FLAG;
+    for (size_t i = 0; i < payload_len; i++) {
+        n = zb_spinel_hdlc_push(frame, sizeof(frame), n, payload[i]);
+        if (n > sizeof(frame)) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    n = zb_spinel_hdlc_push(frame, sizeof(frame), n, (uint8_t)(fcs & 0xff));
+    n = zb_spinel_hdlc_push(frame, sizeof(frame), n, (uint8_t)((fcs >> 8) & 0xff));
+    if (n + 1 > sizeof(frame)) {
+        return ESP_ERR_NO_MEM;
+    }
+    frame[n++] = ZB_SPINEL_FLAG;
+    if (uart_write_bytes(port, (const char *)frame, n) < 0) {
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t zb_spinel_hdlc_read_frame(uart_port_t port, uint8_t *out, size_t out_max,
+                                           size_t *out_len, TickType_t deadline)
+{
+    uint8_t raw[192];
+    size_t raw_n = 0;
+    bool in_frame = false;
+    bool esc = false;
+
+    while (xTaskGetTickCount() <= deadline) {
+        uint8_t b = 0;
+        int r = uart_read_bytes(port, &b, 1, pdMS_TO_TICKS(50));
+        if (r <= 0) {
+            continue;
+        }
+        if (b == ZB_SPINEL_FLAG) {
+            if (in_frame && raw_n >= 3) {
+                uint16_t got_fcs = (uint16_t)raw[raw_n - 2] | ((uint16_t)raw[raw_n - 1] << 8);
+                uint16_t exp_fcs = zb_spinel_hdlc_fcs(raw, raw_n - 2);
+                if (got_fcs != exp_fcs) {
+                    raw_n = 0;
+                    esc = false;
+                    continue;
+                }
+                size_t plen = raw_n - 2;
+                if (plen > out_max) {
+                    return ESP_ERR_INVALID_SIZE;
+                }
+                memcpy(out, raw, plen);
+                *out_len = plen;
+                return ESP_OK;
+            }
+            in_frame = true;
+            raw_n = 0;
+            esc = false;
+            continue;
+        }
+        if (!in_frame) {
+            continue;
+        }
+        if (esc) {
+            b ^= ZB_SPINEL_ESC_XOR;
+            esc = false;
+        } else if (b == ZB_SPINEL_ESC) {
+            esc = true;
+            continue;
+        }
+        if (raw_n >= sizeof(raw)) {
+            in_frame = false;
+            raw_n = 0;
+            esc = false;
+            continue;
+        }
+        raw[raw_n++] = b;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+static void zb_uart_drain_quiet(uart_port_t port, int quiet_ms)
+{
+    uint8_t sink[32];
+    TickType_t quiet_need = pdMS_TO_TICKS(quiet_ms);
+    TickType_t last = xTaskGetTickCount();
+    while ((xTaskGetTickCount() - last) < quiet_need) {
+        int r = uart_read_bytes(port, sink, sizeof(sink), pdMS_TO_TICKS(20));
+        if (r > 0) {
+            last = xTaskGetTickCount();
+        }
+    }
+    (void)uart_flush(port);
+}
+
+static esp_err_t zb_probe_uart_rcp(void)
+{
+    const uart_port_t port = (uart_port_t)CONFIG_MINIHUB_ZIGBEE_RCP_UART_PORT;
+    uart_config_t uart_cfg = {
+        .baud_rate = CONFIG_MINIHUB_ZIGBEE_RCP_UART_BAUD,
+        .data_bits = UART_DATA_8_BITS,
+        .parity = UART_PARITY_DISABLE,
+        .stop_bits = UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+
+    esp_err_t err = uart_driver_install(port, 512, 0, 0, NULL, 0);
+    if (err == ESP_ERR_INVALID_STATE) {
+        err = ESP_OK;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "RCP probe: uart_driver_install failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    err = uart_param_config(port, &uart_cfg);
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+    err = uart_set_pin(port, CONFIG_MINIHUB_ZIGBEE_RCP_UART_TX_GPIO,
+                       CONFIG_MINIHUB_ZIGBEE_RCP_UART_RX_GPIO,
+                       UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+    (void)uart_flush(port);
+
+    const uint8_t payload[] = {
+        (uint8_t)(ZB_SPINEL_HDR_FLAG | 1),
+        ZB_SPINEL_CMD_VALUE_GET,
+        ZB_SPINEL_PROP_NCP_VER,
+    };
+    err = zb_spinel_hdlc_write(port, payload, sizeof(payload));
+    if (err != ESP_OK) {
+        (void)uart_driver_delete(port);
+        return err;
+    }
+
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(ZB_RCP_PROBE_TIMEOUT_MS);
+    uint8_t spinel[160];
+    size_t spinel_len = 0;
+    bool ok = false;
+    while (xTaskGetTickCount() <= deadline) {
+        err = zb_spinel_hdlc_read_frame(port, spinel, sizeof(spinel), &spinel_len, deadline);
+        if (err != ESP_OK) {
+            break;
+        }
+        if (spinel_len >= 3 && (spinel[0] & ZB_SPINEL_HDR_FLAG) &&
+            spinel[1] == ZB_SPINEL_CMD_VALUE_IS && spinel[2] == ZB_SPINEL_PROP_NCP_VER) {
+            ok = true;
+            break;
+        }
+    }
+
+    if (ok) {
+        zb_uart_drain_quiet(port, ZB_RCP_PROBE_DRAIN_MS);
+    }
+    (void)uart_driver_delete(port);
+
+    if (!ok) {
+        ESP_LOGW(TAG, "UART RCP probe: no valid NCP_VERSION on UART%d (TX=%d RX=%d @%d)",
+                 (int)port, CONFIG_MINIHUB_ZIGBEE_RCP_UART_TX_GPIO,
+                 CONFIG_MINIHUB_ZIGBEE_RCP_UART_RX_GPIO, CONFIG_MINIHUB_ZIGBEE_RCP_UART_BAUD);
+        return ESP_ERR_NOT_FOUND;
+    }
+    ESP_LOGI(TAG, "UART RCP probe: NCP_VERSION ok");
+    return ESP_OK;
+}
+
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+static inline bool zb_rcp_irq_pin_configured(void)
+{
+    return CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO >= 0;
+}
+
+static inline gpio_num_t zb_rcp_irq_gpio(void)
+{
+    return (gpio_num_t)CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO;
+}
+
+static gpio_int_type_t zb_rcp_irq_intr_type(void)
+{
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_HIGH_LEVEL
+    return GPIO_INTR_HIGH_LEVEL;
+#else
+    return GPIO_INTR_LOW_LEVEL;
+#endif
+}
+
+static bool zb_rcp_irq_pin_asserted(void)
+{
+    if (!zb_rcp_irq_pin_configured()) {
+        return true;
+    }
+    const gpio_num_t pin = zb_rcp_irq_gpio();
+    const bool active_high = (zb_rcp_irq_intr_type() == GPIO_INTR_HIGH_LEVEL);
+    if (!s_zb_rcp_irq_armed) {
+        gpio_config_t io = {
+            .pin_bit_mask = 1ULL << pin,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = active_high ? GPIO_PULLUP_DISABLE : GPIO_PULLUP_ENABLE,
+            .pull_down_en = active_high ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        if (gpio_config(&io) != ESP_OK) {
+            return true;
+        }
+    }
+    int level = gpio_get_level(pin);
+    return active_high ? (level != 0) : (level == 0);
+}
+
+static void IRAM_ATTR zb_rcp_gpio_isr(void *arg)
+{
+    (void)arg;
+    gpio_intr_disable(zb_rcp_irq_gpio());
+    s_zb_rcp_irq_fired = true;
+    BaseType_t higher_woken = pdFALSE;
+    TaskHandle_t task = s_zb_rcp_poll_task;
+    if (task) {
+        vTaskNotifyGiveFromISR(task, &higher_woken);
+    }
+    if (higher_woken == pdTRUE) {
+        portYIELD_FROM_ISR();
+    }
+}
+
+static void zb_rcp_irq_disarm(void)
+{
+    if (!s_zb_rcp_irq_armed) {
+        return;
+    }
+    const gpio_num_t pin = zb_rcp_irq_gpio();
+    (void)gpio_intr_disable(pin);
+    (void)gpio_isr_handler_remove(pin);
+    s_zb_rcp_irq_armed = false;
+}
+
+static void zb_rcp_irq_arm(void)
+{
+    if (!zb_rcp_irq_pin_configured()) {
+        static bool warned;
+        if (!warned) {
+            warned = true;
+            ESP_LOGW(TAG, "UART RCP probe: IRQ needs a detect GPIO; UART RX is not used");
+        }
+        return;
+    }
+    if (s_zb_rcp_irq_armed) {
+        return;
+    }
+    const gpio_num_t pin = zb_rcp_irq_gpio();
+    const gpio_int_type_t intr = zb_rcp_irq_intr_type();
+    const bool active_high = (intr == GPIO_INTR_HIGH_LEVEL);
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << pin,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = active_high ? GPIO_PULLUP_DISABLE : GPIO_PULLUP_ENABLE,
+        .pull_down_en = active_high ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+        .intr_type = intr,
+    };
+    if (gpio_config(&io) != ESP_OK) {
+        ESP_LOGW(TAG, "UART RCP probe: failed to config GPIO%d IRQ", (int)pin);
+        return;
+    }
+    esp_err_t err = gpio_install_isr_service(0);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "UART RCP probe: gpio_install_isr_service failed: %s", esp_err_to_name(err));
+        return;
+    }
+    s_zb_rcp_irq_fired = false;
+    err = gpio_isr_handler_add(pin, zb_rcp_gpio_isr, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "UART RCP probe: gpio_isr_handler_add failed: %s", esp_err_to_name(err));
+        return;
+    }
+    (void)gpio_intr_enable(pin);
+    s_zb_rcp_irq_armed = true;
+}
+#endif
+
+static void zb_rcp_poll_stop(void)
+{
+    s_zb_rcp_poll_active = false;
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+    zb_rcp_irq_disarm();
+#endif
+    if (s_zb_rcp_poll_task) {
+        xTaskNotifyGive(s_zb_rcp_poll_task);
+    }
+}
+
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL || CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+static void zb_rcp_poll_task(void *arg)
+{
+    (void)arg;
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL && CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+    ESP_LOGI(TAG, "UART RCP probe: waiting (poll every %d s + GPIO%d IRQ)",
+             CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC,
+             (int)zb_rcp_irq_gpio());
+    const TickType_t wait_ticks = pdMS_TO_TICKS(ZB_RCP_PROBE_RETRY_MS);
+#elif CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL
+    ESP_LOGI(TAG, "UART RCP probe: retry every %d s until present",
+             CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC);
+    const TickType_t wait_ticks = pdMS_TO_TICKS(ZB_RCP_PROBE_RETRY_MS);
+#elif CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+    ESP_LOGI(TAG, "UART RCP probe: waiting for GPIO%d IRQ", (int)zb_rcp_irq_gpio());
+    const TickType_t wait_ticks = portMAX_DELAY;
+#else
+    const TickType_t wait_ticks = 0;
+#endif
+    while (s_zb_rcp_poll_active) {
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+        zb_rcp_irq_arm();
+#endif
+        (void)ulTaskNotifyTake(pdTRUE, wait_ticks);
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+        bool by_irq = s_zb_rcp_irq_fired;
+        s_zb_rcp_irq_fired = false;
+        zb_rcp_irq_disarm();
+#endif
+        if (!s_zb_rcp_poll_active || s_task_started) {
+            break;
+        }
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+        if (by_irq) {
+            ESP_LOGI(TAG, "UART RCP probe: woken by GPIO%d IRQ", (int)zb_rcp_irq_gpio());
+            vTaskDelay(pdMS_TO_TICKS(ZB_RCP_PROBE_IRQ_SETTLE_MS));
+        } else {
+            ESP_LOGI(TAG, "UART RCP probe: retry (poll)");
+        }
+#else
+        ESP_LOGI(TAG, "UART RCP probe: retry");
+#endif
+        (void)zigbee_stack_start();
+        if (s_task_started) {
+            break;
+        }
+    }
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+    zb_rcp_irq_disarm();
+#endif
+    s_zb_rcp_poll_task = NULL;
+    s_zb_rcp_poll_active = false;
+    vTaskDelete(NULL);
+}
+#endif
+
+static void zb_rcp_poll_start(void)
+{
+#if !CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL && !CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+    return;
+#else
+    if (s_zb_rcp_poll_task || s_task_started) {
+        return;
+    }
+    s_zb_rcp_poll_active = true;
+    BaseType_t ok = minihub_task_create_psram(zb_rcp_poll_task, "zb_rcp_probe", 6144, NULL, 5,
+                                              &s_zb_rcp_poll_task);
+    if (ok != pdPASS) {
+        s_zb_rcp_poll_active = false;
+        s_zb_rcp_poll_task = NULL;
+    }
+#endif
+}
+#endif
+
 static void esp_zb_task(void *arg)
 {
     (void)arg;
@@ -2419,7 +2871,25 @@ esp_err_t zigbee_stack_start(void)
         }
     }
 
-    BaseType_t ok = minihub_task_create_psram(esp_zb_task, "zb_main", 4096, NULL, 5, NULL);
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ && (CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO >= 0)
+    if (!zb_rcp_irq_pin_asserted()) {
+        ESP_LOGI(TAG, "UART RCP probe: GPIO%d not asserted — waiting for IRQ",
+                 (int)zb_rcp_irq_gpio());
+        zb_rcp_poll_start();
+        return ESP_OK;
+    }
+#endif
+    err = zb_probe_uart_rcp();
+    if (err != ESP_OK) {
+        zb_rcp_poll_start();
+        return ESP_OK;
+    }
+    zb_rcp_poll_stop();
+    vTaskDelay(pdMS_TO_TICKS(50));
+#endif
+
+    BaseType_t ok = minihub_task_create_psram(esp_zb_task, "zb_main", 8192, NULL, 5, NULL);
     if (ok != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
@@ -2431,6 +2901,9 @@ esp_err_t zigbee_stack_start(void)
 esp_err_t zigbee_stack_stop(void)
 {
     /* zb_main is not tear-downable; keep formed network across hub reload. */
+#if CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+    zb_rcp_poll_stop();
+#endif
     s_permit_until_ms = 0;
     return ESP_OK;
 }

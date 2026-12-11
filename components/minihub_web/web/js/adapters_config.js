@@ -17,6 +17,7 @@ let adaptersCfg = null;
 let adaptersCfgLoadedOnce = false;
 let adaptersSupport = {};
 let adaptersExternalRadio = {};
+let adaptersRcpUartPort = {};
 /* Keys cleared from enabled→false on load because firmware lacks them. Draft
  * only until Save; warn reminds the operator to persist. */
 let adaptersCfgClearedUnsupported = [];
@@ -45,6 +46,7 @@ function adaptersCfgLabel(key) {
 async function adaptersCfgLoadSupport() {
     adaptersSupport = {};
     adaptersExternalRadio = {};
+    adaptersRcpUartPort = {};
     try {
         const r = await fetch('/api/adapters');
         if (!r.ok) return false;
@@ -59,6 +61,9 @@ async function adaptersCfgLoadSupport() {
                 if (entry.external_radio === true) {
                     adaptersExternalRadio[key] = true;
                 }
+                if (typeof entry.rcp_uart_port === 'number') {
+                    adaptersRcpUartPort[key] = entry.rcp_uart_port;
+                }
             }
         });
         return true;
@@ -69,6 +74,16 @@ async function adaptersCfgLoadSupport() {
 
 function adaptersCfgIsOnSoc802154(key) {
     return ADAPTER_RADIO_802154.indexOf(key) >= 0 && !adaptersExternalRadio[key];
+}
+
+function adaptersCfgSharesRcpUart(a, b) {
+    return a !== b &&
+        ADAPTER_RADIO_802154.indexOf(a) >= 0 &&
+        ADAPTER_RADIO_802154.indexOf(b) >= 0 &&
+        adaptersExternalRadio[a] === true &&
+        adaptersExternalRadio[b] === true &&
+        typeof adaptersRcpUartPort[a] === 'number' &&
+        adaptersRcpUartPort[a] === adaptersRcpUartPort[b];
 }
 
 function adaptersCfgEnabledKeys(cfg) {
@@ -91,7 +106,8 @@ function adaptersCfgToggleConflict(key, cfg) {
     const isWifiGroup = ADAPTER_RADIO_WIFI_GROUP.indexOf(key) >= 0;
     const other154 = others.some(function (k) { return adaptersCfgIsOnSoc802154(k); });
     const otherGroup = others.some(function (k) { return ADAPTER_RADIO_WIFI_GROUP.indexOf(k) >= 0; });
-    if (is154 && other154) return t('sys.adapters.conflict_with_154');
+    const sharedRcp = others.some(function (k) { return adaptersCfgSharesRcpUart(key, k); });
+    if ((is154 && other154) || sharedRcp) return t('sys.adapters.conflict_with_154');
     if ((is154 && otherGroup) || (isWifiGroup && other154)) return t('sys.adapters.conflict_with_group');
     return null;
 }
@@ -102,8 +118,11 @@ function adaptersCfgValidate(cfg) {
     const enabled = adaptersCfgEnabledKeys(cfg);
     const has154 = enabled.filter(function (k) { return adaptersCfgIsOnSoc802154(k); });
     const hasGroup = enabled.filter(function (k) { return ADAPTER_RADIO_WIFI_GROUP.indexOf(k) >= 0; });
+    const sharedRcp = enabled.indexOf('zigbee') >= 0 &&
+        enabled.indexOf('thread') >= 0 &&
+        adaptersCfgSharesRcpUart('zigbee', 'thread');
     const problems = [];
-    if (has154.length > 1) problems.push(t('sys.adapters_conflict_802154'));
+    if (has154.length > 1 || sharedRcp) problems.push(t('sys.adapters_conflict_802154'));
     if (has154.length && hasGroup.length) problems.push(t('sys.adapters_conflict_group'));
     const unsupported = enabled.filter(function (k) { return adaptersSupport[k] === false; });
     if (unsupported.length) {

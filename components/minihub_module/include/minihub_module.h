@@ -117,6 +117,13 @@ typedef enum {
 bool minihub_module_adapter_supported(const char *name);
 
 /**
+ * @brief After a missing adapters.json (factory reset), add disabled slots for
+ *        all built-in adapters so the config page lists them (unsupported ones
+ *        show the "firmware unsupported" badge). Wi-Fi is created separately.
+ */
+void minihub_module_seed_builtin_adapter_slots(void);
+
+/**
  * @brief True when this Hub currently has the named capability.
  *        Tokens: WiFi, WiFi_SoftAP, Zigbee, BLE, BLE_mesh, Thread_Matter,
  *        Matter, MQTT_Broker, Modbus. WiFi follows the wifi STA adapter.

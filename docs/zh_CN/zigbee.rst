@@ -6,12 +6,42 @@ Zigbee
 MiniHub 以 **Host 适配器** （协调器）运行 Zigbee，而不是独立终端示例。设备条目在
 ``adapters.zigbee`` 下。JSON 字段见 :doc:`data_model` （ :ref:`adapters-JSON` ）。
 
-Zigbee 不与 Wi-Fi、BLE Mesh、片上 Thread 共存。外挂 UART RCP 的 Thread 可以和
-Zigbee 同时启动。两个栈可以一起编译，两个 Kconfig 选项彼此没有依赖。
+片上 Zigbee 不与 Wi-Fi、BLE Mesh、片上 Thread 共存。外挂 UART RCP 的 Zigbee 或
+Thread 不占 Host 射频，可以和 Wi-Fi、BLE Mesh 同时启动。Zigbee 与 Thread 都走
+外挂 UART RCP 时，使用不同 UART 端口可以共存，使用同一个 UART 端口不能共存（启动
+Zigbee，不启动 Thread）。两个栈可以一起编译，两个 Kconfig 选项彼此没有依赖。
 
-JSON 让 Zigbee 与 Wi-Fi 或 BLE Mesh 并列时，不启动 Zigbee。所以 Zigbee 的
+JSON 让片上 Zigbee 与 Wi-Fi 或 BLE Mesh 并列时，不启动 Zigbee。所以片上 Zigbee 的
 Hub 走以太网接入局域网。Hub 启动见 :doc:`getting_started` 与 :doc:`networking`，
 完整矩阵见 :doc:`radios`。
+
+射频路径
+--------
+
+在 *MiniHub → Zigbee* 下选择：
+
+* **Native** （``CONFIG_MINIHUB_ZIGBEE_RADIO_NATIVE``）— 使用 Host SoC 片上
+  IEEE 802.15.4。
+* **UART Spinel RCP** （``CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP``）— Host 经 UART
+  Spinel 连接外挂射频（ESP32-C6 / H2 等），Wi-Fi 与 Zigbee 各用各的射频。
+  默认：UART1、460800、Host RX=GPIO4 / TX=GPIO5（``CONFIG_MINIHUB_ZIGBEE_RCP_*``）。
+  构建：``MINIHUB_ZIGBEE_UART_RCP=1 ./tools/build_firmware.py --app minihub zigbee build``
+  （应用 ``configs/sdkconfig/feature/zigbee_uart_rcp.defaults``）。
+
+外挂 RCP 探测
+-------------
+
+``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND`` （缺省开）在启动 Zigbee 协议栈
+之前先确认外挂 RCP 有应答。没有应答时不启动 Zigbee，Host 继续运行。Zigbee 未使能
+时不做探测。
+
+*UART RCP probe method* 里的两项可以同时打开，也可以都不开：
+
+* ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL`` — 按
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC`` （缺省 60 秒）重试。
+* ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ`` — 缺省关闭。打开后用电平中断唤醒重试。
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO`` 必须是独立检测脚，不能用 UART
+  RX 或 TX。``-1`` 表示不挂中断。触发电平只有低（缺省）和高。
 
 构建
 ----

@@ -1192,6 +1192,16 @@ bool minihub_module_adapter_supported(const char *name)
     return true;
 }
 
+void minihub_module_seed_builtin_adapter_slots(void)
+{
+    static const char *const names[] = {
+        "mqtt_broker", "thread", "matter", "zigbee", "ble_mesh", "modbus",
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        (void)minihub_config_ensure_adapter_slot_off(names[i]);
+    }
+}
+
 static const char *const k_radio_154[] = {"zigbee", "thread"};
 static const char *const k_radio_group[] = {"wifi", "ble_mesh"};
 
@@ -1726,6 +1736,13 @@ cJSON *minihub_module_overview_adapters_json(void)
 #if CONFIG_MINIHUB_THREAD_RADIO_UART_RCP
         if (strcmp(name, "thread") == 0) {
             cJSON_AddBoolToObject(entry, "external_radio", true);
+            cJSON_AddNumberToObject(entry, "rcp_uart_port", CONFIG_MINIHUB_THREAD_RCP_UART_PORT);
+        }
+#endif
+#if CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP
+        if (strcmp(name, "zigbee") == 0) {
+            cJSON_AddBoolToObject(entry, "external_radio", true);
+            cJSON_AddNumberToObject(entry, "rcp_uart_port", CONFIG_MINIHUB_ZIGBEE_RCP_UART_PORT);
         }
 #endif
 

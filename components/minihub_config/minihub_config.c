@@ -514,6 +514,44 @@ esp_err_t minihub_config_ensure_adapter_slot(const char *adapter_name, bool forc
     return err;
 }
 
+esp_err_t minihub_config_ensure_adapter_slot_off(const char *adapter_name)
+{
+    if (!adapter_name || !adapter_name[0]) {
+        return ESP_OK;
+    }
+    if (!s_adapters_cfg) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    cJSON *adapters = cJSON_GetObjectItem(s_adapters_cfg, "adapters");
+    if (!cJSON_IsObject(adapters)) {
+        adapters = cJSON_CreateObject();
+        if (!adapters) {
+            return ESP_ERR_NO_MEM;
+        }
+        cJSON_AddItemToObject(s_adapters_cfg, "adapters", adapters);
+    }
+    if (cJSON_GetObjectItem(adapters, adapter_name)) {
+        return ESP_OK;
+    }
+
+    cJSON *slot = cJSON_CreateObject();
+    if (!slot) {
+        return ESP_ERR_NO_MEM;
+    }
+    cJSON_AddItemToObject(adapters, adapter_name, slot);
+    cJSON_AddFalseToObject(slot, "enabled");
+
+    esp_err_t err = minihub_config_save_adapters(s_adapters_cfg);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "created adapters.json slot '%s' (disabled)", adapter_name);
+    } else {
+        ESP_LOGW(TAG, "adapters.json slot '%s' save failed: %s",
+                 adapter_name, esp_err_to_name(err));
+    }
+    return err;
+}
+
 esp_err_t minihub_config_remove_adapter(const char *adapter_name)
 {
     if (!adapter_name || !adapter_name[0]) {

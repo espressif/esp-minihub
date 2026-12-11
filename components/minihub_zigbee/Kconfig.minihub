@@ -6,4 +6,105 @@ menu "Zigbee"
         select ZB_ENABLED
         select ESP_COEX_SW_COEXIST_ENABLE
 
+    choice MINIHUB_ZIGBEE_RADIO
+        prompt "Zigbee IEEE 802.15.4 radio"
+        depends on MINIHUB_ZIGBEE_SDK
+        default MINIHUB_ZIGBEE_RADIO_NATIVE
+        help
+            Native uses the Host SoC 802.15.4 radio and cannot run beside Wi-Fi or
+            BLE Mesh. UART RCP moves 802.15.4 to an external chip (ESP32-C6/H2)
+            over Spinel so Host Wi-Fi and Zigbee can run together without sharing RF.
+
+        config MINIHUB_ZIGBEE_RADIO_NATIVE
+            bool "Native (on-SoC 802.15.4)"
+            select ZB_RADIO_NATIVE
+            select ESP_COEX_SW_COEXIST_ENABLE
+
+        config MINIHUB_ZIGBEE_RADIO_UART_RCP
+            bool "UART Spinel RCP (external chip)"
+            select ZB_RADIO_SPINEL_UART
+
+    endchoice
+
+    menu "UART Spinel RCP"
+        depends on MINIHUB_ZIGBEE_RADIO_UART_RCP
+
+        config MINIHUB_ZIGBEE_RCP_UART_PORT
+            int "UART port number"
+            range 0 2
+            default 1
+
+        config MINIHUB_ZIGBEE_RCP_UART_BAUD
+            int "UART baud rate"
+            default 460800
+            help
+                Must match the RCP firmware (ESP-IDF ot_rcp example defaults to 460800).
+
+        config MINIHUB_ZIGBEE_RCP_UART_RX_GPIO
+            int "Host UART RX GPIO (from RCP TX)"
+            default 4
+
+        config MINIHUB_ZIGBEE_RCP_UART_TX_GPIO
+            int "Host UART TX GPIO (to RCP RX)"
+            default 5
+
+        config MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+            bool "Probe UART RCP before Zigbee start"
+            default y
+            help
+                Spinel NCP_VERSION probe before esp_zigbee_init. On failure,
+                skip Zigbee coordinator start so a missing RCP does not abort
+                the Host.
+
+        menu "UART RCP probe method"
+            depends on MINIHUB_ZIGBEE_UART_RCP_PROBE_WORKAROUND
+
+            config MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL
+                bool "Retry probe periodically (polling)"
+                default y
+                help
+                    Re-probe the UART RCP on a fixed interval until it responds.
+                    May be combined with GPIO interrupt wakeup.
+
+            config MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC
+                int "Polling retry interval (seconds)"
+                depends on MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL
+                range 5 3600
+                default 60
+
+            config MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+                bool "Wake probe on GPIO interrupt"
+                default n
+                help
+                    Arm a GPIO interrupt while waiting for the RCP, so plugging in
+                    or booting the RCP triggers an immediate re-probe. May be
+                    combined with periodic polling.
+
+            config MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO
+                int "Detect GPIO (-1 = interrupt not armed)"
+                depends on MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+                range -1 63
+                default -1
+                help
+                    Dedicated RCP present pin. Do not use the UART RX or TX pin:
+                    an idle RCP holds RX high, so that pin never signals presence.
+                    -1 leaves the interrupt unarmed.
+
+            choice MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_TRIGGER
+                prompt "Interrupt trigger level"
+                depends on MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ
+                default MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_LOW_LEVEL
+
+                config MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_LOW_LEVEL
+                    bool "Low level"
+
+                config MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_HIGH_LEVEL
+                    bool "High level"
+
+            endchoice
+
+        endmenu
+
+    endmenu
+
 endmenu

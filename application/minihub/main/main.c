@@ -186,6 +186,11 @@ void app_main(void)
         return;
     }
 
+    /* Factory reset deletes adapters.json. The embedded fallback is empty and
+     * only Wi-Fi is created above, so the config page would list nothing else.
+     * Add a disabled slot for each built-in adapter this firmware supports. */
+    minihub_module_seed_builtin_adapter_slots();
+
     cJSON *adapters_cfg = minihub_config_get_adapters();
 
     err = minihub_module_load_all(adapters_cfg);

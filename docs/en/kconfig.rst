@@ -48,7 +48,9 @@ These rules in that chain decide what a change does:
 * Thread and Zigbee may both be linked. Which one runs is the ``enabled`` flag
   of that entry in the product ``adapters.json``. When on-chip Zigbee and
   on-chip Thread are both true, and neither Wi-Fi nor BLE Mesh is enabled,
-  Zigbee starts and Thread does not. UART RCP Thread can start beside Zigbee.
+  Zigbee starts and Thread does not. UART RCP Zigbee or Thread can start beside
+  the other; when both use UART RCP on the same UART port, Zigbee starts and
+  Thread does not.
 
 To see what a configured build actually uses, read the generated files rather than the
 fragments: ``application/<app>/build/config/sdkconfig.h`` (what the C code sees),
@@ -159,7 +161,8 @@ not a tuning knob:
   board. ``MINIHUB_NET_WIFI_SOFTAP`` is for a product that drives Wi-Fi itself while
   ``MINIHUB_NET_WIFI_STA`` is off; an Ethernet-only Host sets it to ``n``.
   Wi-Fi is not started together with on-chip Zigbee or on-chip Thread. UART
-  Spinel RCP Thread can run with Wi-Fi; see :doc:`radios` and :doc:`thread`.
+  Spinel RCP Zigbee or Thread can run with Wi-Fi; see :doc:`radios`,
+  :doc:`zigbee`, and :doc:`thread`.
 * ``MINIHUB_WIFI_SSID`` / ``MINIHUB_WIFI_PASS`` — compiled into the image. Leaving the
   literal ``YOUR_SSID`` means "use NVS or provisioning"; putting a real network here writes
   its credentials into every unit's app binary, readable from flash unless flash encryption
@@ -183,8 +186,8 @@ not a tuning knob:
   changes what ``menuconfig`` can select, so they belong in a product's feature list rather
   than in every build. ``thread`` and ``zigbee`` may both be linked; ``adapters.json``
   ``enabled`` chooses which adapter starts. On-chip Zigbee and on-chip Thread are
-  not started together. ``MINIHUB_THREAD_RADIO_*`` selects native vs UART Spinel
-  RCP (:doc:`thread`).
+  not started together. ``MINIHUB_ZIGBEE_RADIO_*`` and ``MINIHUB_THREAD_RADIO_*``
+  select native vs UART Spinel RCP (:doc:`zigbee`, :doc:`thread`).
 
 Related
 -------

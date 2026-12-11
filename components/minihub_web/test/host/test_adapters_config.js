@@ -216,3 +216,45 @@ test('thread on external UART RCP coexists with wifi and auto-enables matter', a
     assert.equal(b.puts[0].body.adapters.thread.enabled, true);
     assert.equal(b.puts[0].body.adapters.matter.enabled, true);
 });
+
+test('zigbee on external UART RCP coexists with wifi', async () => {
+    const b = boot();
+    const ov = adaptersOverview();
+    ov.zigbee = { enabled: false, supported: true, external_radio: true };
+    b.setOverview(ov);
+    b.setGet(adaptersSeed());
+    await b.run('adaptersCfgLoad()');
+    b.run("adaptersCfgSetEnabled('zigbee', true)");
+    assert.equal(b.run("adaptersCfg.adapters.zigbee.enabled"), true);
+    assert.equal(await b.run('adaptersCfgSave()'), true);
+    assert.equal(b.puts.length, 1);
+    assert.equal(b.puts[0].body.adapters.wifi.enabled, true);
+    assert.equal(b.puts[0].body.adapters.zigbee.enabled, true);
+});
+
+test('zigbee and thread UART RCP conflict on the same UART port but coexist on different ports', async () => {
+    const b = boot();
+    const ov = adaptersOverview();
+    ov.zigbee = { enabled: false, supported: true, external_radio: true, rcp_uart_port: 1 };
+    ov.thread = { enabled: false, supported: true, external_radio: true, rcp_uart_port: 1 };
+    b.setOverview(ov);
+    b.setGet(adaptersSeed());
+    await b.run('adaptersCfgLoad()');
+    b.run("adaptersCfgSetEnabled('zigbee', true)");
+    assert.match(b.run("adaptersCfgToggleConflict('thread', adaptersCfg)"), /conflict_with_154/);
+    b.run("adaptersCfg.adapters.thread.enabled = true");
+    assert.equal(await b.run('adaptersCfgSave()'), false);
+    assert.equal(b.puts.length, 0);
+
+    ov.thread = { enabled: false, supported: true, external_radio: true, rcp_uart_port: 2 };
+    b.setOverview(ov);
+    b.setGet(adaptersSeed());
+    await b.run('adaptersCfgLoad()');
+    b.run("adaptersCfgSetEnabled('zigbee', true)");
+    assert.equal(b.run("adaptersCfgToggleConflict('thread', adaptersCfg)"), null);
+    b.run("adaptersCfgSetEnabled('thread', true)");
+    assert.equal(await b.run('adaptersCfgSave()'), true);
+    assert.equal(b.puts.length, 1);
+    assert.equal(b.puts[0].body.adapters.zigbee.enabled, true);
+    assert.equal(b.puts[0].body.adapters.thread.enabled, true);
+});

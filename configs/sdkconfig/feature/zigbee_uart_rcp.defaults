@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+# Flip Zigbee radio to UART Spinel RCP (MINIHUB_ZIGBEE_UART_RCP=1).
+# UART port/baud/pins use Kconfig defaults.
+
+CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP=y
+# CONFIG_MINIHUB_ZIGBEE_RADIO_NATIVE is not set
+
+CONFIG_ZB_RADIO_SPINEL_UART=y
+# CONFIG_ZB_RADIO_NATIVE is not set

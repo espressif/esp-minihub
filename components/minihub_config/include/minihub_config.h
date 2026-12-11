@@ -45,6 +45,12 @@ esp_err_t minihub_config_save_adapters(cJSON *adapters_root);
  * that never go through the install API (otherwise ENABLED ≠ points).
  */
 esp_err_t minihub_config_ensure_adapter_slot(const char *adapter_name, bool force_enable);
+
+/**
+ * @brief Create a disabled adapters.json slot when @p adapter_name is missing.
+ * Existing slots, including user-disabled ones, are left unchanged.
+ */
+esp_err_t minihub_config_ensure_adapter_slot_off(const char *adapter_name);
 /**
  * @brief Remove one adapter key from adapters.json (no-op if missing).
  */

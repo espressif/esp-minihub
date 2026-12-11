@@ -173,8 +173,9 @@ NVS 保存 Wi-Fi 凭据、商店 URL 覆盖、Web 密码与 API token。OTA 状�
 8. ``minihub_web_start(80)`` — 射频 start 期间 UI 仍可访问
 9. ``minihub_adapter_start_all()`` — STA 连接由 ``wifi`` 适配器完成；射频仲裁在
    Wi-Fi 或 BLE Mesh 打开时不启动片上 Zigbee / 片上 Thread，外挂 UART RCP 的
-   Thread 除外。片上 Zigbee 与片上 Thread 同时开、且没有 Wi-Fi 和 BLE Mesh 时，
-   启动 Zigbee，不启动 Thread（见 :doc:`radios`）
+   Zigbee 与 Thread 除外。片上 Zigbee 与片上 Thread 同时开（没有 Wi-Fi 和 BLE Mesh），
+   或两者都走外挂 UART RCP 且共用同一 UART 端口时，启动 Zigbee，不启动 Thread（见
+   :doc:`radios`）
 10. Matter↔Thread 挂接、 ``minihub_js_reload()`` 与 Hybrid 的延迟加载，接着按构建
     执行 USB MSC / RTSP / RainMaker / LCD，再起适配器轮询任务，最后打印
     ``MiniHub ready``。

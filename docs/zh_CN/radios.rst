@@ -12,14 +12,18 @@ Thread 适配器运行 OpenThread Border Router。MQTT / Modbus 只有配置块�
 
 稀缺的是 Host SoC 上的 2.4 GHz 射频。Wi-Fi 与 BLE Mesh 可在同一颗射频上共存。
 片上 Zigbee、片上 Thread 占用这颗射频（IEEE 802.15.4），不能和 Wi-Fi 或 BLE Mesh
-同时启动，彼此也不能同时启动。Thread 走 **外挂 UART Spinel RCP** （ESP32-C6 / H2 等）
-时，Thread 不占 Host 这颗射频，可以和 Wi-Fi、Zigbee 同时开。见 :doc:`thread`。
+同时启动，彼此也不能同时启动。Zigbee 或 Thread 走 **外挂 UART Spinel RCP**
+（ESP32-C6 / H2 等）时不占 Host 这颗射频，可以和 Wi-Fi、BLE Mesh 同时开；两者都走
+外挂 UART RCP 时，不同 UART 端口可以共存，同一个 UART 端口不能共存（启动 Zigbee，
+不启动 Thread）。见 :doc:`zigbee`、:doc:`thread`。
 
 * Wi-Fi 或 BLE Mesh 与片上 Zigbee / 片上 Thread 同时 ``enabled`` → 不启动片上的
   Zigbee 和 Thread，留下 Wi-Fi 与 BLE Mesh
-* 外挂 UART RCP 的 Thread 不参与上面这条，可以和 Wi-Fi 同时启动
+* 外挂 UART RCP 的 Zigbee 与 Thread 不参与上面这条，可以和 Wi-Fi、BLE Mesh 同时启动
 * 片上 Zigbee 与片上 Thread 同时 ``enabled`` （没有 Wi-Fi、没有 BLE Mesh）→
   启动 Zigbee，不启动 Thread
+* Zigbee 与 Thread 都走外挂 UART RCP 且共用同一个 UART 端口 → 启动 Zigbee，不启动
+  Thread；不同 UART 端口可同时启动
 * 不启动的适配器不会 init / start、不产生点、不被 poll，日志有 ``radio mutex``
   WARN，且不回写 ``adapters.json``
 
@@ -37,20 +41,24 @@ Wi-Fi STA 是 Host 适配器（ ``adapters.wifi`` ）。以太网由 ``minihub_n
      - 结果
    * - Wi-Fi + BLE Mesh
      - 正常
-   * - Wi-Fi + Zigbee
+   * - Wi-Fi + Zigbee（native）
      - **不启动 Zigbee**
+   * - Wi-Fi + Zigbee（UART RCP）
+     - 正常（Zigbee 在外挂芯片上）
    * - Wi-Fi + Thread（native）
      - **不启动 Thread**
    * - Wi-Fi + Thread（UART RCP）
      - 正常（Thread 在外挂芯片上）
-   * - BLE Mesh + Zigbee，或 BLE Mesh + Thread（native）
-     - **不启动 Zigbee 或片上 Thread**
-   * - BLE Mesh + Thread（UART RCP）
+   * - BLE Mesh + 片上 Zigbee，或 BLE Mesh + Thread（native）
+     - **不启动片上 Zigbee 或片上 Thread**
+   * - BLE Mesh + Zigbee / Thread（UART RCP）
      - 正常
-   * - Zigbee + Thread（native）
+   * - Zigbee（native）+ Thread（native）
      - **启动 Zigbee，不启动片上 Thread**
-   * - Zigbee + Thread（UART RCP）
-     - 正常（Zigbee 用片上射频，Thread 用外挂芯片）
+   * - 片上 Zigbee + Thread（UART RCP），或 Zigbee（UART RCP）+ 片上 Thread
+     - 正常（各占一颗射频）
+   * - Zigbee（UART RCP）+ Thread（UART RCP）
+     - 不同 UART 端口正常；同一端口 **启动 Zigbee，不启动 Thread**
    * - Wi-Fi + BLE Mesh + 片上 Zigbee 或片上 Thread
      - **不启动片上 Zigbee / Thread**，Wi-Fi + BLE Mesh 保留
 

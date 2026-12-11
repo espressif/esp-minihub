@@ -281,6 +281,15 @@ static int radio_start_rank(const char *name)
     return 3;
 }
 
+static bool zigbee_radio_is_on_chip(void)
+{
+#if CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP
+    return false;
+#else
+    return true;
+#endif
+}
+
 static bool thread_radio_is_on_chip(void)
 {
 #if CONFIG_MINIHUB_THREAD_RADIO_UART_RCP
@@ -290,13 +299,22 @@ static bool thread_radio_is_on_chip(void)
 #endif
 }
 
+static bool zigbee_thread_share_uart_rcp(void)
+{
+#if CONFIG_MINIHUB_ZIGBEE_RADIO_UART_RCP && CONFIG_MINIHUB_THREAD_RADIO_UART_RCP
+    return CONFIG_MINIHUB_ZIGBEE_RCP_UART_PORT == CONFIG_MINIHUB_THREAD_RCP_UART_PORT;
+#else
+    return false;
+#endif
+}
+
 static bool adapter_is_802154(const char *name)
 {
     if (!name) {
         return false;
     }
     if (strcmp(name, "zigbee") == 0) {
-        return true;
+        return zigbee_radio_is_on_chip();
     }
     return strcmp(name, "thread") == 0 && thread_radio_is_on_chip();
 }
@@ -339,14 +357,16 @@ static bool adapter_enabled_in_config(const cJSON *adapters, const minihub_adapt
     return true;
 }
 
-/* On-chip Zigbee vs Thread when both enabled: later-registered loses. */
-static const char *later_802154_if_both_enabled(const cJSON *adapters)
+/* Zigbee vs Thread when both contend for the same 802.15.4 radio (on-chip or
+ * shared UART RCP port): later-registered loses. */
+static const char *later_zigbee_or_thread_enabled(const cJSON *adapters)
 {
     const char *seen = NULL;
     size_t n = minihub_adapter_count();
     for (size_t i = 0; i < n; i++) {
         const minihub_adapter_t *a = minihub_adapter_get(i);
-        if (!a || !adapter_is_802154(a->name)) {
+        if (!a || !a->name ||
+            (strcmp(a->name, "zigbee") != 0 && strcmp(a->name, "thread") != 0)) {
             continue;
         }
         if (adapters) {
@@ -379,14 +399,17 @@ static void compute_radio_skips(bool has_wifi, bool has_zigbee, bool has_thread,
 {
     *skip_zigbee = false;
     *skip_thread = false;
+    const bool zigbee_on_chip = has_zigbee && zigbee_radio_is_on_chip();
     const bool thread_on_chip = has_thread && thread_radio_is_on_chip();
     if (has_wifi || has_ble_mesh) {
-        *skip_zigbee = has_zigbee;
+        *skip_zigbee = zigbee_on_chip;
         *skip_thread = thread_on_chip;
-        return;
     }
-    if (has_zigbee && thread_on_chip) {
-        const char *later = later_802154_if_both_enabled(adapters);
+    const bool zb_active = has_zigbee && !*skip_zigbee;
+    const bool th_active = has_thread && !*skip_thread;
+    if (zb_active && th_active &&
+        ((zigbee_on_chip && thread_on_chip) || zigbee_thread_share_uart_rcp())) {
+        const char *later = later_zigbee_or_thread_enabled(adapters);
         if (later && strcmp(later, "zigbee") == 0) {
             *skip_zigbee = true;
         } else {
