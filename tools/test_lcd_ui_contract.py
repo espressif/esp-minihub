@@ -707,11 +707,24 @@ class StoreActionsTest(unittest.TestCase):
         for name in ("StoreInstall", "StoreUpgrade", "StoreReinstall"):
             self.assertNotIn(name, ok, f"{name} must run without a second confirmation")
 
-    def test_builtin_items_are_not_offered_for_uninstall(self):
-        """Web: managed === false renders a 'builtin' label and no buttons."""
+    def test_store_skips_host_adapters_before_counting_plugin_rows(self):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
-        for field in ('"managed"', '"config_only"', '"upgrade_available"', '"binary_stale"'):
-            self.assertTrue(field in src, f"C++ never reads the catalog field {field}")
+        predicate = src[src.index("bool store_is_plugin("):src.index("void refresh_store_rows(")]
+        self.assertIn('!cJSON_IsFalse(cJSON_GetObjectItem(item, "managed"))', predicate)
+        rows = src[src.index("void refresh_store_rows("):src.index("cJSON *read_local_store_catalog()")]
+        self.assertIn("!store_is_plugin(item)", rows[:rows.index("match_at[nmatch++]")])
+        self.assertNotIn("adapter: ", rows)
+        for field in ('"config_only"', '"upgrade_available"', '"binary_stale"'):
+            self.assertIn(field, rows)
+        for fn in ("store_merge_disk_installed", "refresh_store_available"):
+            body = src[src.index(f"void {fn}("):]
+            self.assertIn("!store_is_plugin(item)", body[:body.index("\n}")])
+
+    def test_config_displays_runtime_adapters_outside_the_switches(self):
+        c = load_contract()
+        self.assertIn("/sys_card_adapters/", c["views"].get("SYSTEM_ADAPTERS_RUNTIME", ""))
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_VIEW_SYSTEM_ADAPTERS_RUNTIME", src)
 
     def test_uninstall_reloads_the_hub(self):
         src = LCD_APP_CPP.read_text(encoding="utf-8")

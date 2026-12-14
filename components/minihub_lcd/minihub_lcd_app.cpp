@@ -3228,6 +3228,12 @@ static bool store_query_hit(const cJSON *item)
            store_text_has(cJSON_IsString(vendor) ? vendor->valuestring : nullptr, q);
 }
 
+/* Packs and older catalogs omit managed; only an explicit false is Host-only. */
+static bool store_is_plugin(const cJSON *item)
+{
+    return item && !cJSON_IsFalse(cJSON_GetObjectItem(item, "managed"));
+}
+
 void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
 {
     const int max_rows = LCD_COUNT_STORE_ROWS;
@@ -3241,7 +3247,9 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
     int nmatch = 0;
     for (int src = 0; src < n && nmatch < max_rows; src++) {
         const cJSON *item = cJSON_GetArrayItem(arr, src);
-        if (item == nullptr || !store_query_hit(item)) {
+        /* Leave Host RPC slots in the source list so the Available tab still
+         * excludes their IDs, but don't spend a plugin row on them. */
+        if (!store_is_plugin(item) || !store_query_hit(item)) {
             continue;
         }
         match_at[nmatch++] = src;
@@ -3283,10 +3291,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
                      (cJSON_IsString(cat_type) && cat_type->valuestring[0] != '\0')
                          ? cat_type->valuestring : (is_pack ? "pack" : "module"));
             info.config_only = cJSON_IsTrue(cJSON_GetObjectItem(cat, "config_only"));
-            /* Only the module list carries `managed`; a pack has no such field
-             * and the Web console treats absent as managed (it !== false). */
-            const cJSON *managed = cJSON_GetObjectItem(item, "managed");
-            info.managed = !cJSON_IsFalse(managed);
+            info.managed = true;
             info.upgrade = cJSON_IsTrue(cJSON_GetObjectItem(cat, "upgrade_available"))
                            || cJSON_IsTrue(cJSON_GetObjectItem(item, "binary_stale"));
             info.available = false;
@@ -3315,7 +3320,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_NAME,
                  prefix, prefix, i, prefix, i);
-        /* Web row cells: Name | Version | Description | Type | Adapter | State | Actions. The LCD
+        /* Web row cells: Name | Version | Description | Type | State | Actions. The LCD
          * row has three slots, so it mirrors Name+Version | Type·Description | State. */
         {
             const cJSON *version = cJSON_GetObjectItem(item, "version");
@@ -3337,7 +3342,6 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
             const char *kind_label = lcd_tr(LCD_STR_STORE_PLUGIN);
             const cJSON *desc = cJSON_GetObjectItem(item, "description");
             const cJSON *vendor = cJSON_GetObjectItem(item, "vendor");
-            const cJSON *adapter = cJSON_GetObjectItem(item, is_pack ? "inject_adapter" : "adapter");
             char body[96];
             if (cJSON_IsString(desc) && desc->valuestring[0] != '\0') {
                 if (cJSON_IsString(vendor) && vendor->valuestring[0] != '\0') {
@@ -3345,10 +3349,10 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
                 } else {
                     snprintf(body, sizeof(body), "%s", desc->valuestring);
                 }
-            } else if (cJSON_IsString(adapter) && adapter->valuestring[0] != '\0') {
-                snprintf(body, sizeof(body), "adapter: %s", adapter->valuestring);
+            } else if (cJSON_IsString(vendor) && vendor->valuestring[0] != '\0') {
+                snprintf(body, sizeof(body), "%s", vendor->valuestring);
             } else {
-                snprintf(body, sizeof(body), "-");
+                snprintf(body, sizeof(body), "%s", s_store_rows[section][i].id);
             }
             snprintf(text, sizeof(text), "%s · %s", kind_label, body);
         }
@@ -3356,11 +3360,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_STATE,
                  prefix, prefix, i, prefix, i);
-        /* Web status cell: Enabled / Disabled; a factory builtin has no buttons at
-         * all and is labelled Built-in. */
-        if (!s_store_rows[section][i].managed) {
-            set_label_text(path, lcd_tr(LCD_STR_STORE_BUILTIN));
-        } else if (!s_store_rows[section][i].firmware_supported) {
+        if (!s_store_rows[section][i].firmware_supported) {
             set_label_text(path, lcd_tr(LCD_STR_STORE_FIRMWARE_UNSUPPORTED));
         } else {
             set_label_text(path, (!cJSON_IsBool(enabled) || cJSON_IsTrue(enabled)) ? lcd_tr(LCD_STR_STATE_ENABLED) : lcd_tr(LCD_STR_STATE_DISABLED));
@@ -3481,7 +3481,6 @@ void store_add_disk_row(cJSON *dest, const cJSON *item, const char *manifest_pat
     copy_str("version");
     copy_str("vendor");
     copy_str("description");
-    copy_str("adapter");
     bool enabled = true;
     if (manifest_path && manifest_path[0] != '\0') {
         FILE *f = fopen(manifest_path, "rb");
@@ -3516,7 +3515,7 @@ void store_merge_disk_installed(cJSON *packs, cJSON *modules, cJSON *catalog)
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, catalog) {
         const cJSON *id = cJSON_GetObjectItem(item, "id");
-        if (!cJSON_IsString(id) || store_id_installed(id->valuestring, lists, 2)) {
+        if (!store_is_plugin(item) || !cJSON_IsString(id) || store_id_installed(id->valuestring, lists, 2)) {
             continue;
         }
         char manifest[MINIHUB_PATH_MAX];
@@ -3582,7 +3581,7 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
         if (!cJSON_IsString(id) || id->valuestring[0] == '\0') {
             continue;
         }
-        if (!minihub_store_catalog_requires_met(item)) {
+        if (!store_is_plugin(item) || !minihub_store_catalog_requires_met(item)) {
             continue;
         }
         if (store_id_installed(id->valuestring, lists, list_count)) {
@@ -8083,6 +8082,59 @@ bool s_adapter_draft[kAdapterUiCount] = {};
 bool s_adapter_draft_ready = false;
 bool s_adapter_labels_painted = false;
 bool s_adapter_labels_draft[kAdapterUiCount] = {};
+std::string s_adapter_versions[kAdapterUiCount];
+
+/* Read live metadata on screen refresh, not on each draft toggle. Adapters
+ * without a switch (e.g. Host RPC slots) never enter the saved draft. */
+void refresh_adapter_runtime()
+{
+    cJSON *root = minihub_module_overview_adapters_json();
+    if (!root) {
+        return;
+    }
+    const char *versions[kAdapterUiCount] = {};
+    std::string extra;
+    for (const cJSON *item = root->child; item; item = item->next) {
+        const char *key = item->string;
+        if (!key || !key[0]) {
+            continue;
+        }
+        const cJSON *version = cJSON_GetObjectItem(item, "adapter_version");
+        if (!cJSON_IsString(version)) {
+            version = cJSON_GetObjectItem(item, "module_version");
+        }
+        const char *ver = cJSON_IsString(version) ? version->valuestring : "";
+        size_t i = 0;
+        while (i < kAdapterUiCount && strcmp(kAdapterUi[i].key, key) != 0) {
+            ++i;
+        }
+        if (i < kAdapterUiCount) {
+            versions[i] = ver;
+            continue;
+        }
+        if (!extra.empty()) {
+            extra += '\n';
+        }
+        extra += key;
+        if (ver[0]) {
+            extra += " · ";
+            extra += ver;
+        }
+        extra += " · ";
+        extra += lcd_tr(cJSON_IsTrue(cJSON_GetObjectItem(item, "enabled"))
+                            ? LCD_STR_STATE_ENABLED : LCD_STR_STATE_DISABLED);
+    }
+    for (size_t i = 0; i < kAdapterUiCount; ++i) {
+        const char *ver = versions[i] ? versions[i] : "";
+        if (s_adapter_versions[i] != ver) {
+            s_adapter_versions[i] = ver;
+            s_adapter_labels_painted = false;
+        }
+    }
+    cJSON_Delete(root);
+    set_label_text(LCD_VIEW_SYSTEM_ADAPTERS_RUNTIME, extra.c_str());
+    set_view_hidden(LCD_VIEW_SYSTEM_ADAPTERS_RUNTIME, extra.empty());
+}
 
 const char *const kAdapterRadio154[] = {"zigbee", "thread"};
 const char *const kAdapterRadioGroup[] = {"wifi", "ble_mesh"};
@@ -8160,15 +8212,9 @@ void refresh_system_adapters(bool light)
         const bool on = s_adapter_draft[i];
         const char *why = !supported ? lcd_tr(LCD_STR_SYS_ADAPTERS_UNSUPPORTED)
                                      : (on ? nullptr : adapter_draft_conflict(entry.key, i));
-        char label[160];
-        if (why) {
-            snprintf(label, sizeof(label), "[%s] %s · %s", on ? "*" : " ",
-                     lcd_tr(entry.label_key), why);
-        } else {
-            snprintf(label, sizeof(label), "[%s] %s", on ? "*" : " ",
-                     lcd_tr(entry.label_key));
-        }
-        set_label_text(entry.view, label);
+        const auto &version = s_adapter_versions[i];
+        set_label_text_fmt(entry.view, "[%s] %s%s%s%s%s", on ? "*" : " ", lcd_tr(entry.label_key),
+                           version.empty() ? "" : " · ", version.c_str(), why ? " · " : "", why ? why : "");
         char binding[32];
         snprintf(binding, sizeof(binding), "adapters.color_%zu", i);
         auto view = s_lcd.runtime->find_view(s_lcd.document_id, entry.view);
@@ -8191,6 +8237,7 @@ void refresh_config(bool light)
     const int64_t after_link = esp_timer_get_time();
     refresh_system_wifi(light);
     const int64_t after_wifi = esp_timer_get_time();
+    refresh_adapter_runtime();
     refresh_system_adapters(light);
     const int64_t after_adapters = esp_timer_get_time();
     /* Binding refreshes remount props; re-arm so USER_1 survives lazy mounts. */

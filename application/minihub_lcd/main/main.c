@@ -334,15 +334,6 @@ void app_main(void)
     }
 #endif
 
-#if CONFIG_MINIHUB_RAINMAKER
-    /* Cloud MQTT after overview is on screen — login/sync can block. */
-    ESP_LOGI(TAG, "RainMaker start after overview UI");
-    err = minihub_rainmaker_start();
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "RainMaker start failed: %s", esp_err_to_name(err));
-    }
-#endif
-
     err = minihub_adapter_start_poll_task();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "adapter poll task failed");
@@ -404,4 +395,12 @@ void app_main(void)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "heap monitor start failed: %s", esp_err_to_name(err));
     }
+
+#if CONFIG_MINIHUB_RAINMAKER
+    /* Both LCD paths and local services are ready before cloud work begins. */
+    err = minihub_rainmaker_start();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "RainMaker startup task failed: %s", esp_err_to_name(err));
+    }
+#endif
 }

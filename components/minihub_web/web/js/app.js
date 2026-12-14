@@ -580,10 +580,12 @@ function switchView(v) {
         sysOtaPoll();
     }
     if (v === 'config') {
-        /* Network settings read sysSnap; adapter config has its own document.
-         * Load once per page: a second fetch would overwrite unsaved JSON edits. */
+        /* Refresh live adapters after Store changes, preserving unsaved switches. */
         loadSystem();
-        if (typeof adaptersCfgLoad === 'function' && !adaptersCfgLoadedOnce) adaptersCfgLoad();
+        if (typeof adaptersCfgLoad === 'function') {
+            if (adaptersCfgLoadedOnce) adaptersCfgLoadSupport().then(adaptersCfgRender);
+            else adaptersCfgLoad();
+        }
     }
     /* The device list paints from what is already cached — a synchronous render —
      * and only then catches up over the network. Awaiting points here would hold

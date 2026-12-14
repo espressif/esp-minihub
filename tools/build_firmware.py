@@ -637,14 +637,16 @@ def rainmaker_defaults_files() -> list[Path]:
 
 
 def rainmaker_build_enabled() -> bool:
-    """Whether to link full esp-rainmaker (submodule when enabled).
+    """Whether to include RainMaker and sync its claim settings.
 
-    Force with MINIHUB_BUILD_RAINMAKER=1|0. Otherwise follow rainmaker.defaults.
-    A product fragment overrides the shared fragment per CONFIG_* symbol.
+    MINIHUB_BUILD_RAINMAKER takes precedence. Otherwise respect an explicit
+    opt-out in the saved sdkconfig before applying shared and product defaults.
     """
     env = os.environ.get("MINIHUB_BUILD_RAINMAKER")
     if env is not None:
         return env.strip().lower() in {"1", "true", "yes"}
+    if sdkconfig_disabled("CONFIG_MINIHUB_RAINMAKER"):
+        return False
     enabled = False
     for path in rainmaker_defaults_files():
         for sym, line in _rainmaker_default_assignments(path.read_text(encoding="utf-8")):

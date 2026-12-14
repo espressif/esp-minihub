@@ -1289,7 +1289,7 @@ static esp_err_t create_speaker(bridge_entry_t *e, const minihub_point_t *point)
     return esp_rmaker_node_add_device(s_node, e->device);
 }
 
-/* Must run on the RainMaker work queue (or with s_on_rmaker_wq set). */
+/* Only the startup task before publication, then the RainMaker work queue. */
 static esp_err_t add_point_on_wq(const minihub_point_t *point)
 {
     if (!s_node || !point || point->point_id[0] == '\0') {
@@ -1484,19 +1484,16 @@ void rainmaker_bridge_on_point_updated(uint16_t point_index)
     }
 }
 
-static void sync_all_on_wq(void *priv)
+static esp_err_t reconcile_points(bool report)
 {
-    esp_err_t *out = (esp_err_t *)priv;
     if (!s_node) {
-        *out = ESP_ERR_INVALID_STATE;
-        return;
+        return ESP_ERR_INVALID_STATE;
     }
     minihub_point_t *points = NULL;
     size_t count = 0;
     esp_err_t err = minihub_point_list(&points, &count);
     if (err != ESP_OK) {
-        *out = err;
-        return;
+        return err;
     }
 
     s_suppress_config_report = true;
@@ -1525,6 +1522,10 @@ static void sync_all_on_wq(void *priv)
         }
     }
     free(points);
+    s_suppress_config_report = false;
+    if (!report) {
+        return ESP_OK;
+    }
 
     /* add_point() early-returns for points already mapped, so their RainMaker
      * params keep the create-time defaults until the next point update. Re-report
@@ -1539,9 +1540,14 @@ static void sync_all_on_wq(void *priv)
         }
     }
 
-    s_suppress_config_report = false;
     (void)esp_rmaker_report_node_details();
-    *out = ESP_OK;
+    return ESP_OK;
+}
+
+static void sync_all_on_wq(void *priv)
+{
+    esp_err_t *out = priv;
+    *out = reconcile_points(true);
 }
 
 esp_err_t rainmaker_bridge_sync_all(void)
@@ -1554,10 +1560,12 @@ esp_err_t rainmaker_bridge_sync_all(void)
     return result;
 }
 
+/* The SDK worker waits for IP before draining its queue. While offline the
+ * point registry is authoritative; MQTT connect takes a fresh snapshot. */
 static void on_point_updated(const minihub_event_t *event, void *user_data)
 {
     (void)user_data;
-    if (!event) {
+    if (!event || !minihub_rainmaker_ready()) {
         return;
     }
     rainmaker_bridge_on_point_updated(event->point_index);
@@ -1566,7 +1574,7 @@ static void on_point_updated(const minihub_event_t *event, void *user_data)
 static void on_point_registered(const minihub_event_t *event, void *user_data)
 {
     (void)user_data;
-    if (!event || !event->data) {
+    if (!event || !event->data || !minihub_rainmaker_ready()) {
         return;
     }
     const cJSON *id = cJSON_GetObjectItem(event->data, "point_id");
@@ -1582,7 +1590,7 @@ static void on_point_registered(const minihub_event_t *event, void *user_data)
 static void on_point_unregistered(const minihub_event_t *event, void *user_data)
 {
     (void)user_data;
-    if (!event || !event->data) {
+    if (!event || !event->data || !minihub_rainmaker_ready()) {
         return;
     }
     const cJSON *id = cJSON_GetObjectItem(event->data, "point_id");
@@ -1732,7 +1740,15 @@ esp_err_t rainmaker_bridge_init(esp_rmaker_node_t *node)
     s_entry_count = 0;
     memset(s_entries, 0, sizeof(s_entries));
 
-    esp_err_t err = minihub_event_bus_subscribe("point.updated", on_point_updated, NULL);
+    /* node_init creates the SDK queue, but esp_rmaker_start only starts its
+     * worker AFTER this returns. Seed devices while we still own the node
+     * exclusively; MQTT connect will reconcile and report the live state. */
+    esp_err_t err = reconcile_points(false);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = minihub_event_bus_subscribe("point.updated", on_point_updated, NULL);
     if (err != ESP_OK) {
         return err;
     }
@@ -1750,5 +1766,5 @@ esp_err_t rainmaker_bridge_init(esp_rmaker_node_t *node)
         esp_timer_start_periodic(s_hub_timer, 60000000); /* refresh hub telemetry every 60s */
     }
 
-    return rainmaker_bridge_sync_all();
+    return ESP_OK;
 }

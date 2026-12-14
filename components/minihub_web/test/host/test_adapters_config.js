@@ -110,6 +110,26 @@ test('load renders one checkbox row per adapter, with no JSON editor', async () 
     assert.doesNotMatch(rows, /textarea/);
 });
 
+test('adapter versions and runtime-only rows are read-only, never saved as settings', async () => {
+    const b = boot();
+    const cfg = adaptersSeed();
+    b.setGet(cfg);
+    b.setOverview({
+        mqtt_broker: { adapter_version: '2.3.4', module_version: '1.0.0' },
+        rtsp_cam: { enabled: true, module_id: 'rtsp_cam', module_version: '3.0.0' },
+        'extra<id>': { enabled: false, adapter_version: '<version>' },
+    });
+    await b.run('adaptersCfgLoad()');
+    const rows = b.els.get('sys-adapters-list').innerHTML;
+    assert.match(rows, /2\.3\.4/);
+    assert.doesNotMatch(rows, /1\.0\.0/);
+    assert.match(rows, /rtsp_cam.*3\.0\.0/);
+    assert.match(rows, /extra&lt;id&gt;.*&lt;version&gt;/);
+    assert.equal((rows.match(/type="checkbox"/g) || []).length, 4);
+    assert.equal(await b.run('adaptersCfgSave()'), true);
+    assert.deepEqual(b.puts[0].body.adapters, cfg.adapters);
+});
+
 test('only an explicit false disables an adapter', async () => {
     const b = boot();
     await b.run('adaptersCfgLoad()');

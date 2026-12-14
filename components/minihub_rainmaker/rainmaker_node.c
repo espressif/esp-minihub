@@ -7,7 +7,9 @@
 #include "minihub_rainmaker.h"
 #include "rainmaker_bridge.h"
 #include "minihub_ota.h"
+#include "minihub_task.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include "esp_event.h"
 #include "esp_log.h"
@@ -46,9 +48,8 @@ char *platform_get_product_UID(void)
     return mac_str;
 }
 
-static esp_rmaker_node_t *s_node;
-static bool s_started;
-static bool s_ready;
+static atomic_flag s_start_requested = ATOMIC_FLAG_INIT;
+static atomic_bool s_ready;
 static bool s_on_network_started;
 static bool s_got_ip;
 static bool s_claimed_ready; /* claim done this boot, or already claimed */
@@ -190,10 +191,7 @@ static void rmaker_event_handler(void *arg, esp_event_base_t event_base, int32_t
             /* Already claimed on a previous boot: no CLAIM_SUCCESSFUL this run. */
             s_claimed_ready = true;
             log_node_id_banner("MQTT connected");
-            /* Push device info to the cloud now that the link is up. Points
-             * registered after minihub_rainmaker_start() (or missed by the initial
-             * rainmaker_bridge_sync_all at init) are reconciled and reported here,
-             * otherwise the node shows up but with no sub-devices. */
+            /* Reconcile changes since the initial snapshot or last disconnect. */
             esp_err_t sync_err = minihub_rainmaker_sync_points();
             if (sync_err != ESP_OK) {
                 ESP_LOGW(TAG, "sync points on MQTT connect failed: %s", esp_err_to_name(sync_err));
@@ -236,12 +234,8 @@ static void rmaker_event_handler(void *arg, esp_event_base_t event_base, int32_t
     }
 }
 
-esp_err_t minihub_rainmaker_start(void)
+static void start_node(void)
 {
-    if (s_started) {
-        return ESP_OK;
-    }
-
     esp_err_t err = esp_event_handler_register(RMAKER_COMMON_EVENT, ESP_EVENT_ANY_ID, &rmaker_event_handler, NULL);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(TAG, "common event register failed: %s", esp_err_to_name(err));
@@ -254,22 +248,22 @@ esp_err_t minihub_rainmaker_start(void)
     esp_rmaker_config_t cfg = {
         .enable_time_sync = false,
     };
-    s_node = esp_rmaker_node_init(&cfg, "MiniHub", "Gateway");
-    if (!s_node) {
+    esp_rmaker_node_t *node = esp_rmaker_node_init(&cfg, "MiniHub", "Gateway");
+    if (!node) {
         ESP_LOGE(TAG, "esp_rmaker_node_init failed");
-        return ESP_FAIL;
+        return;
     }
 
     log_node_id_banner("node_init");
 
-    err = rainmaker_bridge_init(s_node);
+    err = rainmaker_bridge_init(node);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "bridge init failed: %s", esp_err_to_name(err));
-        return err;
+        return;
     }
 
     /* Register MiniHub itself as a RainMaker device (gateway self-device). */
-    if (rainmaker_bridge_add_hub_device(s_node) != ESP_OK) {
+    if (rainmaker_bridge_add_hub_device(node) != ESP_OK) {
         ESP_LOGW(TAG, "add hub self-device failed");
     }
 
@@ -296,21 +290,38 @@ esp_err_t minihub_rainmaker_start(void)
     err = esp_rmaker_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_rmaker_start failed: %s", esp_err_to_name(err));
-        return err;
+        return;
     }
 
-    s_started = true;
     ESP_LOGI(TAG, "RainMaker started (self-claim when IP available)");
+}
+
+static void rainmaker_start_task(void *arg)
+{
+    (void)arg;
+    start_node();
+    vTaskDeleteWithCaps(NULL);
+}
+
+esp_err_t minihub_rainmaker_start(void)
+{
+    /* Node and event registrations are once per boot, even if SDK init
+     * fails partway through. Only a failed task allocation can be retried. */
+    if (atomic_flag_test_and_set(&s_start_requested)) {
+        return ESP_OK;
+    }
+    if (minihub_task_create_psram(rainmaker_start_task, "rmaker_start", 12 * 1024,
+                                  NULL, 2, NULL) != pdPASS) {
+        atomic_flag_clear(&s_start_requested);
+        return ESP_ERR_NO_MEM;
+    }
     return ESP_OK;
 }
 
 void minihub_rainmaker_notify_got_ip(void)
 {
-    if (!s_started) {
-        return;
-    }
+    /* The IP event may precede the startup task. Mapping also requires claim. */
     s_got_ip = true;
-    ESP_LOGI(TAG, "GOT_IP — claim/MQTT proceeds in RainMaker agent");
 #if CONFIG_ESP_RMAKER_ON_NETWORK_CHAL_RESP_ENABLE
     try_start_on_network_mapping("got_ip");
 #endif
@@ -323,7 +334,9 @@ bool minihub_rainmaker_ready(void)
 
 esp_err_t minihub_rainmaker_sync_points(void)
 {
-    if (!s_node) {
+    /* The SDK's first work item can be waiting for IP. A local reload
+     * must not wait behind it; MQTT connect will reconcile the full list. */
+    if (!s_ready) {
         return ESP_ERR_INVALID_STATE;
     }
     esp_err_t err = rainmaker_bridge_sync_all();

@@ -9,17 +9,20 @@ Function CoreBoard only and must not carry an lcd fragment or korvo1 board.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import build_firmware as firmware  # noqa: E402
 from compose_sdkconfig import expand_features, feature_layers  # noqa: E402
 
 APP_ETH = "minihub"
@@ -81,6 +84,77 @@ class LcdRecipeTest(unittest.TestCase):
         self.assertFalse(
             (ETH_VARIANT_DIR / "lcd.yml").exists()
         )
+
+
+class RainMakerRecipeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = Path(tmp.name) / "sdkconfig"
+        # Use the LCD recipe and shared defaults, never the developer's sdkconfig.
+        for p in (patch.multiple(firmware, APP_NAME=APP_LCD, APP_DIR=self.config.parent),
+                  patch.dict(os.environ)):
+            p.start()
+            self.addCleanup(p.stop)
+        os.environ.pop("MINIHUB_BUILD_RAINMAKER", None)
+
+    def test_saved_off_survives_repeated_builds(self):
+        for off in ("CONFIG_MINIHUB_RAINMAKER=n", "# CONFIG_MINIHUB_RAINMAKER is not set"):
+            with self.subTest(off=off):
+                self.config.write_text(off + "\n", encoding="utf-8")
+                for _ in range(2):
+                    firmware.sync_rainmaker_defaults_in_sdkconfig()
+                    self.assertEqual(self.config.read_text(encoding="utf-8"), off + "\n")
+                    self.assertFalse(firmware.rainmaker_build_enabled())
+                    # No generated stacks.gen is needed to inspect fragment selection.
+                    with patch.object(firmware, "_sdkconfig_path_for_app", side_effect=str):
+                        self.assertNotIn("rainmaker.defaults", firmware.sdkconfig_defaults([]))
+
+    def test_first_build_and_enabled_bridge_keep_self_claim_defaults(self):
+        self.assertTrue(firmware.rainmaker_build_enabled())
+        self.config.write_text("CONFIG_MINIHUB_RAINMAKER=y\n", encoding="utf-8")
+        firmware.sync_rainmaker_defaults_in_sdkconfig()
+        self.assertTrue(firmware.sdkconfig_has("CONFIG_ESP_RMAKER_SELF_CLAIM"))
+
+    def test_explicit_environment_override_still_wins(self):
+        self.config.write_text("CONFIG_MINIHUB_RAINMAKER=n\n", encoding="utf-8")
+        os.environ["MINIHUB_BUILD_RAINMAKER"] = "1"
+        firmware.sync_rainmaker_defaults_in_sdkconfig()
+        self.assertTrue(firmware.sdkconfig_has("CONFIG_MINIHUB_RAINMAKER"))
+        os.environ["MINIHUB_BUILD_RAINMAKER"] = "0"
+        self.assertFalse(firmware.rainmaker_build_enabled())
+
+
+class RainMakerBootTest(unittest.TestCase):
+    def test_cloud_start_follows_both_display_paths_and_local_ready(self):
+        for app in (APP_LCD, APP_ETH):
+            with self.subTest(app=app):
+                src = (ROOT / "application" / app / "main/main.c").read_text(encoding="utf-8")
+                start = src.index("minihub_rainmaker_start()")
+                for step in ("minihub_lcd_start_ui()", "minihub_lcd_start()",
+                             'minihub_event_bus_publish("hub.ready"', "minihub_mcp_set_hub_ready(true)"):
+                    self.assertLess(src.index(step), start, step)
+
+    def test_cloud_entry_only_schedules_work(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_node.c").read_text(encoding="utf-8")
+        entry = src.split("esp_err_t minihub_rainmaker_start(void)", 1)[1].split("\n}", 1)[0]
+        self.assertNotIn("esp_rmaker_node_init(", entry)
+        self.assertNotIn("esp_rmaker_start(", entry)
+        self.assertIn("rainmaker_start_task", entry)
+        self.assertIn("ESP_ERR_NO_MEM", entry)
+
+    def test_initial_mapping_does_not_wait_for_unstarted_sdk_queue(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_bridge.c").read_text(encoding="utf-8")
+        init = src.split("esp_err_t rainmaker_bridge_init(", 1)[1].split("\n}", 1)[0]
+        self.assertNotIn("rainmaker_bridge_sync_all()", init)
+        self.assertLess(init.index("reconcile_points(false)"), init.index("minihub_event_bus_subscribe("))
+        self.assertIn("bridge_run_sync_on_wq(sync_all_on_wq", src)
+
+    def test_offline_events_do_not_fill_the_queue_while_sdk_waits_for_ip(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_bridge.c").read_text(encoding="utf-8")
+        for event in ("updated", "registered", "unregistered"):
+            body = src.split(f"static void on_point_{event}(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("!minihub_rainmaker_ready()", body)
 
 
 LCD_MANIFEST = ROOT / "application" / APP_LCD / "manifest.yml"

@@ -109,64 +109,44 @@ function renderStore() {
     });
     const q = storeQ.toLowerCase();
     const filt = x => !q || (x.name && x.name.toLowerCase().includes(q)) || (x.id && x.id.toLowerCase().includes(q)) || (x.description && x.description.toLowerCase().includes(q)) || (x.vendor && x.vendor.toLowerCase().includes(q));
-    const pl = packs.filter(filt),
-        ml = modules.filter(filt);
+    /* Host RPC slots have no Store package. Keep them in the shared modules
+     * cache for Overview, but out of both tabs, including catalog matches. */
+    const hostIds = new Set(modules.filter(m => m.managed === false).map(m => m.id));
+    const catalog = storeCatalog.filter(x => x.managed !== false && !hostIds.has(x.id));
     const catById = {};
-    storeCatalog.forEach(x => {
+    catalog.forEach(x => {
         if (x.id) catById[x.id] = x;
     });
-    /* "已安装" is built from three sources because no single one is complete:
-     *   - storeCatalog items flagged installed: the on-disk truth (the firmware
-     *     answers with module_installed()/pack_installed()),
-     *   - /api/modules: every REGISTERED module, including builtin and factory
-     *     preinstalled ones. Those are not store-installed, so the catalog does
-     *     not flag them -- filtering this list by `installed` alone used to hide
-     *     them from BOTH tabs, which made the page look empty after an uninstall.
-     *   - /api/packs: installed config packs.
-     * actBtns() already degrades to a "builtin" label when managed === false, so
-     * an item with no store package shows up without install/uninstall actions. */
+    /* Merge before searching: the catalog may supply a description while
+     * the local package supplies its enabled state and installed version. */
     const installedById = {};
     const addInstalled = (src, defaults) => {
         (src || []).forEach(it => {
-            if (!it || !it.id) return;
+            if (!it || !it.id || it.managed === false) return;
             installedById[it.id] = Object.assign({ type: 'module' }, installedById[it.id], defaults, it);
         });
     };
-    addInstalled(storeCatalog.filter(x => x.installed && !window.uninstalledIds.has(x.id)), { installed: true });
-    addInstalled(pl, { type: 'pack' });
-    /* /api/modules lists every slot in the loader's RAM table, and
-     * minihub_module_delete() deliberately keeps the slot there until the next
-     * hub reload rebuilds the table. Right after an uninstall it therefore still
-     * reports the module as managed and enabled -- indistinguishable from an
-     * installed one. minihub_module_list_json()'s own `installed` is a native
-     * binary check, so it cannot be the tie-breaker on its own (false for a
-     * JS-only module). The catalog's flag comes from module_installed(), a disk
-     * check, so for anything the catalog lists it wins. Builtins (managed ===
-     * false) have no store package that could go missing and stay listed, which
-     * is what keeps factory-preinstalled modules from vanishing off the page. */
-    const moduleKept = m => m.managed === false ||
-        (catById[m.id] ? catById[m.id].installed !== false : m.installed !== false);
-    addInstalled(ml.filter(moduleKept).filter(m => !window.uninstalledIds.has(m.id)), { type: 'module' });
-    const installed = Object.values(installedById).map(it => {
+    addInstalled(catalog.filter(x => x.installed && !window.uninstalledIds.has(x.id)), { installed: true });
+    addInstalled(packs, { type: 'pack' });
+    /* A deleted slot can linger until reload. Prefer the catalog's on-disk
+     * check when present, including for JS-only packages. */
+    const moduleKept = m => (catById[m.id] || m).installed !== false;
+    addInstalled(modules.filter(moduleKept).filter(m => !window.uninstalledIds.has(m.id)), { type: 'module' });
+    const installed = Object.values(installedById).filter(filt).map(it => {
         const c = catById[it.id];
         const up = !!(c && c.upgrade_available) || !!it.binary_stale;
         return Object.assign({}, it, c ? {
             type: c.type || it.type,
             upgrade_available: up,
             catalog_version: c.version,
-            catalog_adapter_version: c.adapter_version,
             config_only: !!c.config_only
         } : {});
     }).sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || ''));
-    /* Already on the device (builtin, preinstall, or installed) -> not offered.
-     * Keyed on the union, not on the catalog's `installed` flag, which is false
-     * for a builtin. */
-    const avail = storeCatalog.filter(x => x.id && !installedById[x.id] &&
+    const avail = catalog.filter(x => x.id && !installedById[x.id] &&
         (x.type === 'pack' || x.type === 'module')).filter(filt)
         .sort((a, b) => (a.name || a.id || '').localeCompare(b.name || b.id || ''));
     const kindLbl = (k, co) => co ? t('store.kind_config_module') : (k === 'module' ? t('store.kind_module') : t('store.kind_config_module'));
-    const actBtns = (kind, id, enabled, managed, upgradeAvailable, configOnly, firmwareSupported) => {
-        if (managed === false) return '<span style="color:var(--dim);font-size:.72rem">' + t('store.builtin') + '</span>';
+    const actBtns = (kind, id, enabled, upgradeAvailable, configOnly, firmwareSupported) => {
         if (firmwareSupported === false) {
             return '<div class="store-actions"><button class="btn-sm bad" onclick="storeUninstall(\'' + (configOnly ? 'pack' : kind) + '\',\'' + esc(id) + '\')">' + t('store.uninstall') + '</button></div>';
         }
@@ -182,27 +162,32 @@ function renderStore() {
         return html + '</div>';
     };
     const itemDesc = it => {
-        if (it.type === 'pack' || it.config_only || it.inject_adapter) return (it.vendor ? esc(it.vendor) + ' → ' : '') + esc(it.description || (it.vendor ? it.id : '') || '-');
-        return esc(it.description || ('adapter: ' + (it.adapter || '-')));
+        return [it.vendor, it.description].filter(Boolean).map(esc).join(' → ') || '-';
     };
     const verCell = it => {
         let s = esc(it.version || '?');
-        if (it.adapter_version) s += ' · ' + esc(it.adapter_version);
-        else if (it.adapter_version_expected) s += ' · expect ' + esc(it.adapter_version_expected);
         if (it.binary_stale) s += ' · ' + t('store.needs_upgrade');
         if (it.upgrade_available && it.catalog_version) s += ' → ' + esc(it.catalog_version);
         return s;
     };
     const itemRow = (it, extra) => {
-        return '<div class="store-row"><div><div class="store-name">' + esc(it.name || it.id) + '</div>' + '<div class="store-desc">' + esc(it.id || '') + '</div></div>' + '<div class="store-ver">' + verCell(it) + '</div>' + '<div class="store-desc">' + itemDesc(it) + '</div>' + '<div>' + kindLbl(it.type, it.config_only) + '</div>' + '<div>' + esc(it.inject_adapter || it.adapter || '-') + '</div>' + extra + '</div>';
+        return '<div class="store-row"><div><div class="store-name">' + esc(it.name || it.id) +
+            '</div><div class="store-desc">' + esc(it.id || '') + '</div></div>' +
+            '<div class="store-ver">' + verCell(it) + '</div>' +
+            '<div class="store-desc">' + itemDesc(it) + '</div>' +
+            '<div>' + kindLbl(it.type, it.config_only) + '</div>' + extra + '</div>';
     };
+    const header = '<div class="store-list"><div class="store-row store-hdr"><div>' + t('store.name') +
+        '</div><div>' + t('store.version') + '</div><div>' + t('store.description') +
+        '</div><div>' + t('store.type') + '</div><div>' + (storeTab === 'avail' ? '' : t('store.status')) +
+        '</div><div>' + t('store.actions') + '</div></div>';
     let html = '';
     if (storeTab === 'avail') {
         html += '<div class="section"><div class="section-h">' + t('store.available') + ' <span>' + avail.length + '</span></div>';
         if (!avail.length) {
             html += '<div class="empty" style="padding:24px">' + t('store.no_install_items') + '</div>';
         } else {
-            html += '<div class="store-list"><div class="store-row store-hdr"><div>' + t('store.name') + '</div><div>' + t('store.version') + '</div><div>' + t('store.description') + '</div>        <div>' + t('store.type') + '</div><div>' + t('store.adapter') + '</div><div></div><div>' + t('store.actions') + '</div></div>';
+            html += header;
             avail.forEach(it => {
                 html += itemRow(it, '<div></div><div class="store-actions">        <button class="btn-sm on" onclick="storeInstall(\'' + esc(it.type) + '\',\'' + esc(it.id) + '\')">' + t('store.install') + '</button>        </div>');
             });
@@ -211,10 +196,10 @@ function renderStore() {
         html += '</div>';
     } else {
         html += '<div class="section"><div class="section-h">' + t('store.installed') + ' <span>' + installed.length + '</span></div>';
-        html += '<div class="store-list"><div class="store-row store-hdr"><div>' + t('store.name') + '</div><div>' + t('store.version') + '</div><div>' + t('store.description') + '</div>      <div>' + t('store.type') + '</div><div>' + t('store.adapter') + '</div><div>' + t('store.status') + '</div><div>' + t('store.actions') + '</div></div>';
+        html += header;
         installed.forEach(it => {
             const unsupported = it.firmware_supported === false;
-            html += itemRow(it, '<div class="' + (unsupported ? 'tag-off' : (it.enabled ? 'tag-on' : 'tag-off')) + '">' + (unsupported ? t('store.firmware_unsupported') : (it.enabled ? t('store.enabled') : t('store.disabled'))) + '</div>' + actBtns(it.type, it.id, it.enabled, it.managed !== false, it.upgrade_available, it.config_only, it.firmware_supported));
+            html += itemRow(it, '<div class="' + (unsupported ? 'tag-off' : (it.enabled ? 'tag-on' : 'tag-off')) + '">' + (unsupported ? t('store.firmware_unsupported') : (it.enabled ? t('store.enabled') : t('store.disabled'))) + '</div>' + actBtns(it.type, it.id, it.enabled, it.upgrade_available, it.config_only, it.firmware_supported));
         });
         if (!installed.length) html += '<div class="empty" style="padding:24px">' + t('store.no_installed_items') + '</div>';
         html += '</div></div>';
