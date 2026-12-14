@@ -325,13 +325,6 @@ void app_main(void)
     }
 #endif
 
-#if CONFIG_MINIHUB_RAINMAKER
-    err = minihub_rainmaker_start();
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "RainMaker start failed: %s", esp_err_to_name(err));
-    }
-#endif
-
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
     ESP_LOGI(TAG, "LCD: start UI mount (overview tree + first refresh)");
     err = minihub_lcd_start_ui();
@@ -402,4 +395,12 @@ void app_main(void)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "heap monitor start failed: %s", esp_err_to_name(err));
     }
+
+#if CONFIG_MINIHUB_RAINMAKER
+    /* Local services are ready before cloud work begins. */
+    err = minihub_rainmaker_start();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "RainMaker startup task failed: %s", esp_err_to_name(err));
+    }
+#endif
 }

@@ -125,6 +125,38 @@ class RainMakerRecipeTest(unittest.TestCase):
         self.assertFalse(firmware.rainmaker_build_enabled())
 
 
+class RainMakerBootTest(unittest.TestCase):
+    def test_cloud_start_follows_both_display_paths_and_local_ready(self):
+        for app in (APP_LCD, APP_ETH):
+            with self.subTest(app=app):
+                src = (ROOT / "application" / app / "main/main.c").read_text(encoding="utf-8")
+                start = src.index("minihub_rainmaker_start()")
+                for step in ("minihub_lcd_start_ui()", "minihub_lcd_start()",
+                             'minihub_event_bus_publish("hub.ready"', "minihub_mcp_set_hub_ready(true)"):
+                    self.assertLess(src.index(step), start, step)
+
+    def test_cloud_entry_only_schedules_work(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_node.c").read_text(encoding="utf-8")
+        entry = src.split("esp_err_t minihub_rainmaker_start(void)", 1)[1].split("\n}", 1)[0]
+        self.assertNotIn("esp_rmaker_node_init(", entry)
+        self.assertNotIn("esp_rmaker_start(", entry)
+        self.assertIn("rainmaker_start_task", entry)
+        self.assertIn("ESP_ERR_NO_MEM", entry)
+
+    def test_initial_mapping_does_not_wait_for_unstarted_sdk_queue(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_bridge.c").read_text(encoding="utf-8")
+        init = src.split("esp_err_t rainmaker_bridge_init(", 1)[1].split("\n}", 1)[0]
+        self.assertNotIn("rainmaker_bridge_sync_all()", init)
+        self.assertLess(init.index("reconcile_points(false)"), init.index("minihub_event_bus_subscribe("))
+        self.assertIn("bridge_run_sync_on_wq(sync_all_on_wq", src)
+
+    def test_offline_events_do_not_fill_the_queue_while_sdk_waits_for_ip(self):
+        src = (ROOT / "components/minihub_rainmaker/rainmaker_bridge.c").read_text(encoding="utf-8")
+        for event in ("updated", "registered", "unregistered"):
+            body = src.split(f"static void on_point_{event}(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("!minihub_rainmaker_ready()", body)
+
+
 LCD_MANIFEST = ROOT / "application" / APP_LCD / "manifest.yml"
 
 
