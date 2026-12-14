@@ -15,6 +15,7 @@ const ADAPTER_RADIO_WIFI_GROUP = ['wifi', 'ble_mesh'];
 
 let adaptersCfg = null;
 let adaptersCfgLoadedOnce = false;
+let adaptersRuntime = {};
 let adaptersSupport = {};
 let adaptersExternalRadio = {};
 let adaptersRcpUartPort = {};
@@ -44,14 +45,15 @@ function adaptersCfgLabel(key) {
 /* /api/adapters carries a `supported` boolean derived from the firmware's
  * Kconfig guards. Older firmwares lack it: leave those selectable. */
 async function adaptersCfgLoadSupport() {
-    adaptersSupport = {};
-    adaptersExternalRadio = {};
-    adaptersRcpUartPort = {};
     try {
         const r = await fetch('/api/adapters');
         if (!r.ok) return false;
         const j = await r.json();
-        if (!j || typeof j !== 'object') return false;
+        if (!j || typeof j !== 'object' || Array.isArray(j)) return false;
+        adaptersRuntime = j;
+        adaptersSupport = {};
+        adaptersExternalRadio = {};
+        adaptersRcpUartPort = {};
         Object.keys(j).forEach(function (key) {
             const entry = j[key];
             if (entry && typeof entry === 'object') {
@@ -150,7 +152,20 @@ function adaptersCfgSlot(key) {
     return adaptersCfg.adapters[key];
 }
 
-function adaptersCfgRowHtml(key, slot) {
+function adaptersCfgRowHtml(key) {
+    const runtime = adaptersRuntime[key] || {};
+    const version = runtime.adapter_version || runtime.module_version;
+    const name = '<span class="adapter-name">' + adaptersCfgHtml(adaptersCfgLabel(key)) +
+        (version ? '<small>' + adaptersCfgHtml(version) + '</small>' : '') + '</span>';
+    /* Host RPC slots and plugin adapters may have no adapters.json entry.
+     * Display their live state without inventing a switch or a config slot. */
+    if (!Object.prototype.hasOwnProperty.call(adaptersCfg.adapters, key)) {
+        const enabled = runtime === true || runtime.enabled === true;
+        return '<div class="adapter-row readonly">' + name +
+            '<span class="' + (enabled ? 'tag-on' : 'tag-off') + '">' +
+            adaptersCfgHtml(t(enabled ? 'store.enabled' : 'store.disabled')) + '</span></div>';
+    }
+    const slot = adaptersCfg.adapters[key];
     const jsKey = adaptersCfgJs(key);
     const unsupported = adaptersSupport[key] === false;
     /* Firmware-missing adapters are never shown checked — load clears them in
@@ -167,7 +182,7 @@ function adaptersCfgRowHtml(key, slot) {
         (unsupported ? ' unsupported' : '') + '">' +
         '<input type="checkbox" ' + (on ? 'checked' : '') + (blocked ? ' disabled' : '') +
         ' onchange="adaptersCfgSetEnabled(\'' + jsKey + '\',this.checked)" />' +
-        '<span class="adapter-name">' + adaptersCfgHtml(adaptersCfgLabel(key)) + '</span>' +
+        name +
         (why ? '<span class="adapter-badge">' + adaptersCfgHtml(why) + '</span>' : '') +
         '</label>';
 }
@@ -175,7 +190,7 @@ function adaptersCfgRowHtml(key, slot) {
 function adaptersCfgRender() {
     const host = document.getElementById('sys-adapters-list');
     if (!host || !adaptersCfg) return;
-    const keys = Object.keys(adaptersCfg.adapters);
+    const keys = [...new Set([...Object.keys(adaptersCfg.adapters), ...Object.keys(adaptersRuntime)])];
     keys.sort(function (a, b) {
         const ia = ADAPTER_CFG_ORDER.indexOf(a);
         const ib = ADAPTER_CFG_ORDER.indexOf(b);
@@ -187,9 +202,7 @@ function adaptersCfgRender() {
     if (!keys.length) {
         host.innerHTML = '<div class="sys-hint">' + adaptersCfgHtml(t('sys.adapters_empty')) + '</div>';
     } else {
-        host.innerHTML = keys.map(function (k) {
-            return adaptersCfgRowHtml(k, adaptersCfg.adapters[k]);
-        }).join('');
+        host.innerHTML = keys.map(adaptersCfgRowHtml).join('');
     }
     const warn = document.getElementById('sys-adapters-warn');
     if (warn) {

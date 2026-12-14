@@ -1,5 +1,5 @@
 /* MiniHub web — startup */
-window.mhWebBuild = '2026-11-29-22:55:00';
+window.mhWebBuild = '2026-12-14-15:22:00';
 // Replaced by minify_web_assets.py from CONFIG_MINIHUB_WEB_VERSION (never edit by hand):
 window.mhWebVersion = 'dev';
 

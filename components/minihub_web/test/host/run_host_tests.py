@@ -68,6 +68,7 @@ def main() -> int:
         tests = [
             HOST / "test_device_widgets.js",
             HOST / "test_adapters_config.js",
+            HOST / "test_store.js",
             HOST / "test_rule_actions.js",
         ]
         return subprocess.run([node, "--test", *(str(p) for p in tests)],
