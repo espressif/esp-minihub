@@ -18,8 +18,8 @@ Web 控制台读取 :ref:`点位列表 <rest-points>` 和 :ref:`类型目录 <re
 
 1. 只显示实例提供且未设为 ``visible: false`` 的参数。``ui.hidden`` 不生成控件行。
    隐藏参数仍保存在点位中。
-2. 优先使用实例指定的访问权限、范围、步长和单位，缺省时采用目录默认值。
-   ``access: "R"`` 只显示数值；可写控件还受 ``requires`` 限制。
+2. 优先使用实例指定的 ``ui_element``、``options``、访问权限、范围、步长和单位，
+   缺省时采用目录默认值。``access: "R"`` 只显示数值；可写控件还受 ``requires`` 限制。
 3. 即使设备类型未收录或参数不在该类型的列表中，控制台仍会按参数名查找通用样式。
    找不到时使用参数名作为标签，按可用信息选择控件。
 
@@ -30,6 +30,53 @@ Web 控制台读取 :ref:`点位列表 <rest-points>` 和 :ref:`类型目录 <re
 
 .. figure:: ../_static/data_model/widget_styles.svg
    :alt: toggle、slider、dropdown、text、button、hidden 这些参数控件各自的形状
+
+实例级控件覆盖
+~~~~~~~~~~~~~~
+
+未在 ``parameters.csv`` 中收录的参数，只要实例声明了 ``ui_element`` 也能渲染为对应的控件：Web 与 LCD 都先读取在线点位上的
+控件描述，没有时再回退到目录。在 ``props.params.NAME`` 中支持以下字段：
+
+* ``ui_element``：``ui_elements.csv`` 中的六种控件标识之一。Web 按它选择控件；LCD 用它
+  判断 toggle、dropdown、hidden，滑杆则由 ``min`` 和 ``max`` 决定。
+* ``options``：``{"value": ..., "labels": {"zh": ..., "en": ...}}`` 数组，供
+  ``ui.dropdown`` 使用，覆盖目录里的选项列表。
+* ``min``、``max``、``step``、``unit``：``ui.slider`` 的范围，LCD 需要同时提供 ``min`` 和
+  ``max`` 才会绘制滑杆。
+* ``access``、``visible``：``R`` 只显示数值，``visible: false`` 只隐藏这一台设备上的参数。
+
+与插件 ``devices.json`` 在构建期做白名单校验不同，实例条目属于运行期数据：填写封闭集合之外的
+标识不会被拒绝，Web 回退为文本输入，LCD 回退为普通表单行。目录行继续作为类型级默认值，
+无需为单个产品单独新增一行：
+
+.. code-block:: json
+
+   {
+     "point_id": "zigbee.00124b0023456789",
+     "type": "switch",
+     "adapter": "zigbee",
+     "props": {
+       "params": {
+         "state_l1": {
+           "value": true,
+           "access": "RW",
+           "ui_element": "ui.toggle"
+         },
+         "power_on_behavior": {
+           "value": "previous",
+           "access": "RW",
+           "ui_element": "ui.dropdown",
+           "options": [
+             {"value": "off", "labels": {"zh": "关闭", "en": "Off"}},
+             {"value": "on", "labels": {"zh": "开启", "en": "On"}},
+             {"value": "previous", "labels": {"zh": "上次状态", "en": "Previous"}}
+           ]
+         }
+       }
+     }
+   }
+
+同一套覆盖对 BLE Mesh 厂商 model 和 Matter 私有 cluster 同样有效。
 
 控件前置条件
 ~~~~~~~~~~~~

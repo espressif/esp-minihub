@@ -23,8 +23,9 @@ then builds the detail page from device type and parameter name:
 
 1. Show only parameters the instance provides and that are not ``visible: false``.
    ``ui.hidden`` does not create a control row. Hidden parameters remain on the point.
-2. Prefer instance access, range, step, and unit; use catalog defaults when missing.
-   ``access: "R"`` shows the value only; writable controls also honor ``requires``.
+2. Prefer instance ``ui_element``, ``options``, access, range, step, and unit; use
+   catalog defaults when missing. ``access: "R"`` shows the value only; writable
+   controls also honor ``requires``.
 3. When a type is unknown or a parameter is not listed for that type, the console
    still looks up generic styles by parameter name. If none match, the parameter
    name becomes the label and the best available control is used.
@@ -37,6 +38,58 @@ known types follow the catalog; unknown types check whether the summary is ``on`
 
 .. figure:: ../_static/data_model/widget_styles.svg
    :alt: Shapes of parameter widgets: toggle, slider, dropdown, text, button, and hidden
+
+Instance-level overrides
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Even when a parameter is not listed in ``parameters.csv``, declaring ``ui_element``
+on the instance renders the matching control: Web and LCD read the control
+description from the live point first and fall back to the catalog. Under
+``props.params.NAME``:
+
+* ``ui_element``: one of the six widget ids in ``ui_elements.csv``. Web maps it to
+  the widget; LCD uses it for toggle, dropdown, and hidden, and derives a slider
+  from ``min`` and ``max``.
+* ``options``: ``{"value": ..., "labels": {"zh": ..., "en": ...}}`` items for
+  ``ui.dropdown``; overrides the catalog list.
+* ``min``, ``max``, ``step``, ``unit``: bounds for ``ui.slider`` (LCD needs both
+  ``min`` and ``max`` to draw a slider).
+* ``access``, ``visible``: ``R`` shows a read-only value; ``visible: false`` hides
+  this instance only.
+
+Unlike plugin ``devices.json`` (validated at build time), instance entries are live
+data: an id outside the closed set is not rejected. Web falls back to a text input
+and LCD to a plain form row. Keep catalog rows as type-level defaults rather than
+adding one for a single product:
+
+.. code-block:: json
+
+   {
+     "point_id": "zigbee.00124b0023456789",
+     "type": "switch",
+     "adapter": "zigbee",
+     "props": {
+       "params": {
+         "state_l1": {
+           "value": true,
+           "access": "RW",
+           "ui_element": "ui.toggle"
+         },
+         "power_on_behavior": {
+           "value": "previous",
+           "access": "RW",
+           "ui_element": "ui.dropdown",
+           "options": [
+             {"value": "off", "labels": {"zh": "关闭", "en": "Off"}},
+             {"value": "on", "labels": {"zh": "开启", "en": "On"}},
+             {"value": "previous", "labels": {"zh": "上次状态", "en": "Previous"}}
+           ]
+         }
+       }
+     }
+   }
+
+The same override works for BLE Mesh vendor models and Matter private clusters.
 
 Widget prerequisites
 ~~~~~~~~~~~~~~~~~~~~

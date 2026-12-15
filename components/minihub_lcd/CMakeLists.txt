@@ -14,8 +14,8 @@ if(CONFIG_MINIHUB_LCD_UI)
             "  Ordinary application/minihub must leave CONFIG_MINIHUB_LCD_UI unset.")
     endif()
     idf_component_register(
-        SRCS "minihub_lcd.c" "minihub_lcd_app.cpp" "minihub_lcd_module_auth.cpp"
-             "minihub_lcd_i18n.cpp"
+        SRCS "minihub_lcd.c" "minihub_lcd_param_style.c" "minihub_lcd_app.cpp"
+             "minihub_lcd_module_auth.cpp" "minihub_lcd_i18n.cpp"
         INCLUDE_DIRS "include"
         REQUIRES minihub_core minihub_pack minihub_module minihub_web minihub_hub
         PRIV_REQUIRES espressif__esp_lvgl_adapter minihub_net
@@ -111,7 +111,7 @@ if(CONFIG_MINIHUB_LCD_UI)
     endforeach()
 else()
     idf_component_register(
-        SRCS "minihub_lcd.c"
+        SRCS "minihub_lcd.c" "minihub_lcd_param_style.c"
         INCLUDE_DIRS "include"
         REQUIRES minihub_core
     )

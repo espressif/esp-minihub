@@ -227,3 +227,84 @@ test('the console asks the catalog instead of listing controllable types', () =>
     assert.strictEqual(/p\.type === 'switch' \|\| p\.type === 'light'/.test(map), false,
         'map.js still gates the click on a hardcoded type list');
 });
+
+test('a catalog-unknown param uses the instance ui_element for its control', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'state_l1', widget: '', style: '' };
+    const live = { value: 'on', ui_element: 'ui.toggle', point_id: 'zigbee.dev_1' };
+    const html = c.run(`dwParamControl('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.ok(html.includes('type="checkbox"'), html);
+});
+
+test('an instance dropdown carries its own options for a catalog-unknown param', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'power_on_behavior', widget: '', style: '' };
+    const live = {
+        value: 'previous',
+        ui_element: 'ui.dropdown',
+        options: [
+            { value: 'off', labels: { en: 'Off' } },
+            { value: 'previous', labels: { en: 'Previous' } },
+        ],
+        point_id: 'zigbee.dev_1',
+    };
+    const html = c.run(`dwParamControl('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.ok(html.includes('<select'), html);
+    assert.ok(html.includes('>Off<'), html);
+    assert.ok(html.includes('selected'), html);
+});
+
+test('an instance ui.hidden suppresses the control for a catalog-unknown param', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'internal_seq', widget: '', style: '' };
+    const live = { value: '42', ui_element: 'ui.hidden', point_id: 'zigbee.dev_1' };
+    const html = c.run(`dwParamControl('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.strictEqual(html, '');
+    const row = c.run(`dwParamRowHtml('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)})`);
+    assert.strictEqual(row, '');
+});
+
+test('instance ui_element and options override a catalog-known widget', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'brightness', widget: 'slider', style: '{"min":0,"max":100}' };
+    const live = {
+        value: 'low',
+        ui_element: 'ui.dropdown',
+        options: [
+            { value: 'low', labels: { en: 'Low' } },
+            { value: 'high', labels: { en: 'High' } },
+        ],
+        point_id: 'zigbee.dev_1',
+    };
+    const html = c.run(`dwParamControl('light', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.ok(html.includes('<select'), html);
+    assert.ok(html.includes('>Low<'), html);
+    assert.ok(!html.includes('type="range"'), html);
+});
+
+test('an instance ui.slider uses instance bounds for a catalog-unknown param', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'valve_opening', widget: '', style: '' };
+    const live = {
+        value: 50,
+        ui_element: 'ui.slider',
+        min: 10,
+        max: 90,
+        step: 5,
+        unit: '%',
+        point_id: 'zigbee.dev_1',
+    };
+    const html = c.run(`dwParamControl('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.ok(html.includes('type="range"'), html);
+    assert.ok(html.includes('min="10"'), html);
+    assert.ok(html.includes('max="90"'), html);
+    assert.ok(html.includes('step="5"'), html);
+});
+
+test('an unknown instance ui_element falls back to a text input', () => {
+    const c = bootConsole(CATALOG);
+    const p = { parameter: 'custom_mode', widget: '', style: '' };
+    const live = { value: 'eco', ui_element: 'ui.custom_unknown', point_id: 'zigbee.dev_1' };
+    const html = c.run(`dwParamControl('zigbee', ${JSON.stringify(p)}, ${JSON.stringify(live)}, false)`);
+    assert.ok(html.includes('type="text"'), html);
+});
