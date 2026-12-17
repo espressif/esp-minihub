@@ -620,12 +620,13 @@ static void js_event_run(const minihub_event_t *event, void *user_data)
         JS_SetPropertyStr(s_ctx, arg, "event_type", JS_NewString(s_ctx, event->event_type));
         JS_SetPropertyStr(s_ctx, arg, "timestamp_ms", JS_NewInt64(s_ctx, event->timestamp_ms));
         if (strcmp(event->event_type, "point.updated") == 0) {
-            minihub_point_t *pt = minihub_point_get_by_index(event->point_index);
-            if (pt) {
-                JS_SetPropertyStr(s_ctx, arg, "point_id", JS_NewString(s_ctx, pt->point_id));
-                JS_SetPropertyStr(s_ctx, arg, "value", JS_NewString(s_ctx, pt->value));
-                if (pt->props) {
-                    JS_SetPropertyStr(s_ctx, arg, "props", cjson_to_js(s_ctx, pt->props));
+            minihub_point_t snap = {0};
+            if (minihub_point_get_snapshot_by_index(event->point_index, &snap) == ESP_OK) {
+                JS_SetPropertyStr(s_ctx, arg, "point_id", JS_NewString(s_ctx, snap.point_id));
+                JS_SetPropertyStr(s_ctx, arg, "value", JS_NewString(s_ctx, snap.value));
+                if (snap.props) {
+                    JS_SetPropertyStr(s_ctx, arg, "props", cjson_to_js(s_ctx, snap.props));
+                    cJSON_Delete(snap.props);
                 }
             }
             JS_SetPropertyStr(s_ctx, arg, "old_value", JS_NewString(s_ctx, event->old_value));

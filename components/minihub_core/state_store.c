@@ -273,24 +273,8 @@ esp_err_t minihub_point_merge_params(const char *point_id, const char *value, cJ
     return err;
 }
 
-esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out)
+static esp_err_t snapshot_point_locked(const minihub_point_t *point, minihub_point_t *out)
 {
-    if (!point_id || point_id[0] == '\0' || !out) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    minihub_point_registry_lock();
-    int16_t index = minihub_point_index_of_locked(point_id);
-    if (index < 0) {
-        minihub_point_registry_unlock();
-        return ESP_ERR_NOT_FOUND;
-    }
-    minihub_point_t *point = minihub_point_get_by_index_locked((uint16_t)index);
-    if (!point) {
-        minihub_point_registry_unlock();
-        return ESP_ERR_NOT_FOUND;
-    }
-
     memset(out, 0, sizeof(*out));
     strncpy(out->point_id, point->point_id, sizeof(out->point_id) - 1);
     strncpy(out->type, point->type, sizeof(out->type) - 1);
@@ -301,12 +285,37 @@ esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out)
     if (point->props) {
         out->props = cJSON_Duplicate(point->props, true);
         if (!out->props) {
-            minihub_point_registry_unlock();
             return ESP_ERR_NO_MEM;
         }
     }
-    minihub_point_registry_unlock();
     return ESP_OK;
+}
+
+esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out)
+{
+    if (!point_id || point_id[0] == '\0' || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    minihub_point_registry_lock();
+    int16_t index = minihub_point_index_of_locked(point_id);
+    minihub_point_t *point = (index >= 0) ? minihub_point_get_by_index_locked((uint16_t)index) : NULL;
+    esp_err_t err = point ? snapshot_point_locked(point, out) : ESP_ERR_NOT_FOUND;
+    minihub_point_registry_unlock();
+    return err;
+}
+
+esp_err_t minihub_point_get_snapshot_by_index(uint16_t index, minihub_point_t *out)
+{
+    if (!out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    minihub_point_registry_lock();
+    minihub_point_t *point = minihub_point_get_by_index_locked(index);
+    esp_err_t err = point ? snapshot_point_locked(point, out) : ESP_ERR_NOT_FOUND;
+    minihub_point_registry_unlock();
+    return err;
 }
 
 bool minihub_point_value_changed(const char *point_id, const char *old_value, const char *new_value)

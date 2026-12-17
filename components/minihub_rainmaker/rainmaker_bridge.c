@@ -1472,25 +1472,31 @@ void rainmaker_bridge_on_point_updated(uint16_t point_index)
     if (s_updating_from_cloud || !s_node) {
         return;
     }
-    minihub_point_t *point = minihub_point_get_by_index(point_index);
-    if (!point) {
+    minihub_point_t snap = {0};
+    if (minihub_point_get_snapshot_by_index(point_index, &snap) != ESP_OK) {
         return;
     }
-    bridge_entry_t *e = find_entry(point->point_id);
+    bridge_entry_t *e = find_entry(snap.point_id);
     if (!e || !e->device) {
+        if (snap.props) {
+            cJSON_Delete(snap.props);
+        }
         return;
     }
-    rmaker_kind_t kind = rmaker_kind_for_type(point->type);
+    rmaker_kind_t kind = rmaker_kind_for_type(snap.type);
     if (kind == K_SENSOR) {
-        report_sensor(e, point);
+        report_sensor(e, &snap);
     } else if (kind == K_CAMERA) {
-        report_camera(e, point);
+        report_camera(e, &snap);
     } else if (kind == K_SPEAKER) {
-        report_speaker(e, point);
+        report_speaker(e, &snap);
     } else if (kind == K_GENERIC) {
-        report_generic(e, point);
+        report_generic(e, &snap);
     } else {
-        report_switch_or_light(e, point);
+        report_switch_or_light(e, &snap);
+    }
+    if (snap.props) {
+        cJSON_Delete(snap.props);
     }
 }
 
