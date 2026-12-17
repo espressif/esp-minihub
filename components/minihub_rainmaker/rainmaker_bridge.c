@@ -765,8 +765,15 @@ static esp_err_t write_cb(const esp_rmaker_device_t *device, const esp_rmaker_pa
         if (!p || !p->rw) {
             ESP_LOGD(TAG, "ignore write %s on %s", param_name, point_id);
         } else {
-            minihub_point_t *pt = minihub_point_get(point_id);
-            if (rm_entry_readonly(rm_param_entry(pt ? pt->props : NULL, p->key))) {
+            minihub_point_t snap = {0};
+            bool readonly = false;
+            if (minihub_point_get_snapshot(point_id, &snap) == ESP_OK) {
+                readonly = rm_entry_readonly(rm_param_entry(snap.props, p->key));
+                if (snap.props) {
+                    cJSON_Delete(snap.props);
+                }
+            }
+            if (readonly) {
                 err = ESP_ERR_NOT_SUPPORTED;
                 ESP_LOGW(TAG, "%s.%s is read-only on this device", point_id, p->key);
             } else {
@@ -1374,9 +1381,12 @@ static esp_err_t remove_point_on_wq(const char *point_id)
 static void add_point_id_job(void *priv)
 {
     const char *point_id = (const char *)priv;
-    minihub_point_t *p = minihub_point_get(point_id);
-    if (p) {
-        (void)add_point_on_wq(p);
+    minihub_point_t snap = {0};
+    if (minihub_point_get_snapshot(point_id, &snap) == ESP_OK) {
+        (void)add_point_on_wq(&snap);
+        if (snap.props) {
+            cJSON_Delete(snap.props);
+        }
     }
 }
 
@@ -1581,9 +1591,12 @@ static void on_point_registered(const minihub_event_t *event, void *user_data)
     if (!cJSON_IsString(id) || !id->valuestring) {
         return;
     }
-    minihub_point_t *p = minihub_point_get(id->valuestring);
-    if (p) {
-        rainmaker_bridge_add_point(p);
+    minihub_point_t snap = {0};
+    if (minihub_point_get_snapshot(id->valuestring, &snap) == ESP_OK) {
+        rainmaker_bridge_add_point(&snap);
+        if (snap.props) {
+            cJSON_Delete(snap.props);
+        }
     }
 }
 

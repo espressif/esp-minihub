@@ -275,9 +275,20 @@ esp_err_t minihub_point_merge_params(const char *point_id, const char *value, cJ
 
 esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out)
 {
-    minihub_point_t *point = minihub_point_get(point_id);
-    if (!point || !out) {
-        return point ? ESP_ERR_INVALID_ARG : ESP_ERR_NOT_FOUND;
+    if (!point_id || point_id[0] == '\0' || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    minihub_point_registry_lock();
+    int16_t index = minihub_point_index_of_locked(point_id);
+    if (index < 0) {
+        minihub_point_registry_unlock();
+        return ESP_ERR_NOT_FOUND;
+    }
+    minihub_point_t *point = minihub_point_get_by_index_locked((uint16_t)index);
+    if (!point) {
+        minihub_point_registry_unlock();
+        return ESP_ERR_NOT_FOUND;
     }
 
     memset(out, 0, sizeof(*out));
@@ -289,7 +300,12 @@ esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out)
     out->updated_ms = point->updated_ms;
     if (point->props) {
         out->props = cJSON_Duplicate(point->props, true);
+        if (!out->props) {
+            minihub_point_registry_unlock();
+            return ESP_ERR_NO_MEM;
+        }
     }
+    minihub_point_registry_unlock();
     return ESP_OK;
 }
 
