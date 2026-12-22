@@ -9,8 +9,8 @@ Generates under a deploy root (default MINIHUB_PLUGINS_DEPLOY_DIR or
   Web, LCD UI, and asset manifests are served dynamically by store_server.py as
   GET /api/web, GET /api/ui, and GET /api/assets (built from Webs/<version>/,
   LCD_UI/<version>/, and Assets/), so no static index.json is written here.
-  Assets/device_widgets.json -- per device_id: icon + per-parameter icon/style/meta
-  Assets/parameters.json     -- global parameter registry (icon/style/meta)
+  Assets/device_widgets.json -- per device_id: icon + per-parameter style/meta
+  Assets/parameters.json     -- global parameter registry (style/meta)
   Assets/styles/<param>.css  -- one CSS file per parameter (from parameters.csv css column)
 
 Plugin and firmware indexes are NOT generated here: the deploy server aggregates
@@ -189,9 +189,8 @@ def _icon_exists(roots: list[Path], sub: str, name: str) -> bool:
     """True when the artwork is actually shipped in one of ``roots``.
 
     ``roots`` are candidate ``Assets`` dirs (deploy root first, then the
-    component source). Icons are optional: a parameter with no .svg, or a type
-    with no avatar, must not be advertised as a URL -- the device would fetch it
-    and get a 404 on every sync.
+    component source). A device type with no avatar must not be advertised as a
+    URL -- the device would fetch it and get a 404 on every sync.
     """
     return any((r / "images" / sub / name).is_file() for r in roots)
 
@@ -202,14 +201,6 @@ def _device_icon_url(roots: list[Path], row: dict, device_id: str) -> str | None
     if not _icon_exists(roots, "devices", name):
         return None
     return f"/files/Assets/images/devices/{name}"
-
-
-def _param_icon_url(roots: list[Path], row: dict, param: str) -> str | None:
-    img = (row.get("image") or "").strip()
-    name = img or f"{param}.svg"
-    if not _icon_exists(roots, "parameters", name):
-        return None
-    return f"/files/Assets/images/parameters/{name}"
 
 
 def _param_meta(row: dict) -> dict:
@@ -280,10 +271,7 @@ def generate_device_widgets(deploy: Path, source: Path) -> tuple[Path, Path]:
         pname = (pr.get("parameter") or "").strip()
         if not pname:
             continue
-        param_index[pname] = {
-            "icon": _param_icon_url(icon_roots, pr, pname),
-            "meta": _param_meta(pr),
-        }
+        param_index[pname] = {"meta": _param_meta(pr)}
 
     device_widgets: dict[str, dict] = {}
     for dv in devices:

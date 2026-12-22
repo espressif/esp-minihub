@@ -1207,19 +1207,18 @@ static esp_err_t handle_web_asset(httpd_req_t *req)
 
 /* GET /img/<subdir>/<file> → <storage>/images/<subdir>/<file>
  *
- * Device / control icons live in storage (/data/images, see minihub_paths.h and
- * the images/ staging in application/minihub/main/CMakeLists.txt) so they can be
- * added or replaced at runtime next to devices.csv, without a firmware rebuild.
- * The directory is split by what the icon depicts: devices/ holds the
- * device-class avatars, parameters/ the control mockups. The relative path is
- * picked from the device attributes by minihub_device_widget_image_name() when
- * /api/device_widgets is served, so this handler only maps a URI to a file
- * inside the icon directory: the path is confined there (no leading "/", no
- * "..") and the extension is limited to the image types we ship. */
+ * Device-class icons live in storage (/data/images/devices, see minihub_paths.h
+ * and the images/ staging in application/minihub/main/CMakeLists.txt) so they
+ * can be added or replaced at runtime next to devices.csv, without a firmware
+ * rebuild. The relative path is resolved from the device attributes by
+ * minihub_device_widget_image_name() when /api/device_widgets is served, so this
+ * handler only maps a URI to a file inside the icon directory: the path is
+ * confined there (no leading "/", no "..") and the extension is limited to the
+ * image types we ship. */
 static esp_err_t handle_device_image(httpd_req_t *req)
 {
-    /* Device/control icons are static artwork with no credentials or device
-     * data, so they are served without a session gate, just like /web/ assets.
+    /* Device icons are static artwork with no credentials or device data, so
+     * they are served without a session gate, just like /web/ assets.
      * A session that expires while the console is open must not 302 its <img>
      * tags to the login page. Path confinement (no leading "/", no "..",
      * svg/png only) still applies below. */
@@ -3011,7 +3010,7 @@ static esp_err_t handle_api_device_widgets(httpd_req_t *req)
          * time (never baked into the firmware), served by GET /img/ . Empty
          * when this device type has no icon (NULL parameter = device icon). */
         char dicon[MINIHUB_DW_IMAGE_PATH_MAX + 16] = "";
-        if (minihub_device_widget_image_name(d->device, NULL, ibuf, sizeof(ibuf))) {
+        if (minihub_device_widget_image_name(d->device, ibuf, sizeof(ibuf))) {
             snprintf(dicon, sizeof(dicon), "%s%s", MINIHUB_IMAGES_URI_PREFIX, ibuf);
         }
         cJSON_AddStringToObject(dj, "image", dicon);
@@ -3079,9 +3078,8 @@ static esp_err_t handle_api_device_widgets(httpd_req_t *req)
                 cJSON_AddItemToObject(params, e->parameter, pj);
             }
         }
-        /* Fold in the full global parameter catalog (parameters.csv) so params
-         * reported only by unknown device types (absent from devices.csv) are
-         * also localized. Device entries already present win on first occurrence. */
+        /* Fold in parameters.csv so a type absent from devices.csv still
+         * gets a label and widget. Device entries already present win. */
         cJSON *gp = minihub_device_widget_global_params_json(lang);
         if (gp) {
             const cJSON *p = gp->child;
@@ -5842,7 +5840,7 @@ static esp_err_t handle_reload(httpd_req_t *req)
     return send_err;
 }
 
-#define ADAPTERS_JSON_MAX_BYTES (64 * 1024)
+#define ADAPTERS_JSON_MAX_BYTES (512 * 1024)
 
 static esp_err_t read_http_body(httpd_req_t *req, char **out_buf, size_t *out_len, size_t max_bytes)
 {
@@ -6149,8 +6147,8 @@ static esp_err_t handle_api_dev_web_delete(httpd_req_t *req)
     return err;
 }
 
-/* PUT/DELETE /api/dev/assets/<rel> — device icons (images/{devices,parameters}/)
- * and per-parameter styles (styles/). Only those prefixes are reachable, so this
+/* PUT/DELETE /api/dev/assets/<rel> — device icons (images/devices/) and
+ * per-parameter styles (styles/). Only those prefixes are reachable, so this
  * can never write outside the asset tree (the generic /api/dev/fs/ route stays
  * ui/-only). The Web console reads them via GET /img/... and its style loader, so
  * no reload is needed after a write. */
@@ -6162,7 +6160,6 @@ static bool dev_asset_rel_ok(const char *rel)
         return false;
     }
     return strncmp(rel, "images/devices/", 15) == 0 ||
-           strncmp(rel, "images/parameters/", 18) == 0 ||
            strncmp(rel, "styles/", 7) == 0;
 }
 
@@ -6192,7 +6189,7 @@ static esp_err_t handle_api_dev_assets_put(httpd_req_t *req)
     char path[MINIHUB_PATH_MAX];
     if (dev_asset_local_path(req->uri, path, sizeof(path)) != ESP_OK) {
         return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,
-                                   "only images/devices, images/parameters and styles are writable");
+                                   "only images/devices and styles are writable");
     }
 
     char *body = NULL;
@@ -6239,7 +6236,7 @@ static esp_err_t handle_api_dev_assets_delete(httpd_req_t *req)
     char path[MINIHUB_PATH_MAX];
     if (dev_asset_local_path(req->uri, path, sizeof(path)) != ESP_OK) {
         return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN,
-                                   "only images/devices, images/parameters and styles are deletable");
+                                   "only images/devices and styles are deletable");
     }
     if (unlink(path) != 0) {
         return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "not found");
@@ -6265,7 +6262,7 @@ static esp_err_t handle_api_dev_assets_list(httpd_req_t *req)
         return err;
     }
 
-    static const char *const roots[] = {"images/devices", "images/parameters", "styles"};
+    static const char *const roots[] = {"images/devices", "styles"};
     cJSON *items = cJSON_CreateArray();
     if (!items) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
@@ -6296,7 +6293,7 @@ static esp_err_t handle_api_dev_assets_list(httpd_req_t *req)
             if (!it) {
                 continue;
             }
-            /* "images/parameters" + "/" + d_name (up to NAME_MAX). */
+            /* root + "/" + d_name (up to NAME_MAX). */
             char rel[320];
             snprintf(rel, sizeof(rel), "%s/%s", roots[r], e->d_name);
             cJSON_AddStringToObject(it, "path", rel);
@@ -6315,12 +6312,13 @@ static esp_err_t handle_api_dev_assets_list(httpd_req_t *req)
     return err;
 }
 
-/* GET/PUT /api/dev/catalog/{devices.csv|parameters.csv}
- * Model-shaped CSVs → /data/config/model/, flatten to /data/config/devices.csv,
- * minihub_device_widget_reload(). Same api_auth gate as other REST. */
+/* GET/PUT/DELETE /api/dev/catalog/{devices.csv|parameters.csv}
+ * The two source tables are the source of truth: GET returns one, PUT merges
+ * an uploaded source CSV into it (by primary key), DELETE removes it. The
+ * runtime joins them into the flat registry on load/reload. Same auth gate. */
 #define DEV_CATALOG_UPLOAD_MAX_BYTES (128 * 1024)
 
-static bool catalog_name_from_uri(const char *uri, char *name_out, size_t name_len)
+static bool catalog_name_from_uri(const char *uri, bool *parameters, char *name_out, size_t name_len)
 {
     static const char prefix[] = "/api/dev/catalog/";
     if (!uri || strncmp(uri, prefix, sizeof(prefix) - 1) != 0) {
@@ -6330,6 +6328,7 @@ static bool catalog_name_from_uri(const char *uri, char *name_out, size_t name_l
     if (strcmp(rel, "devices.csv") != 0 && strcmp(rel, "parameters.csv") != 0) {
         return false;
     }
+    *parameters = (strcmp(rel, "parameters.csv") == 0);
     if (strlen(rel) + 1 > name_len) {
         return false;
     }
@@ -6344,14 +6343,15 @@ static esp_err_t handle_api_dev_catalog_get(httpd_req_t *req)
         return err;
     }
     char name[32];
-    if (!catalog_name_from_uri(req->uri, name, sizeof(name))) {
+    bool parameters = false;
+    if (!catalog_name_from_uri(req->uri, &parameters, name, sizeof(name))) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "use devices.csv or parameters.csv");
     }
     char *body = NULL;
     size_t body_len = 0;
-    err = minihub_device_widget_get_model(name, &body, &body_len);
+    err = minihub_device_widget_get_source(parameters, &body, &body_len);
     if (err == ESP_ERR_NOT_FOUND) {
-        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "not uploaded yet");
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "source table missing");
     }
     if (err != ESP_OK || !body) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "read failed");
@@ -6370,7 +6370,8 @@ static esp_err_t handle_api_dev_catalog_put(httpd_req_t *req)
         return err;
     }
     char name[32];
-    if (!catalog_name_from_uri(req->uri, name, sizeof(name))) {
+    bool parameters = false;
+    if (!catalog_name_from_uri(req->uri, &parameters, name, sizeof(name))) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "use devices.csv or parameters.csv");
     }
 
@@ -6381,41 +6382,45 @@ static esp_err_t handle_api_dev_catalog_put(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid body");
     }
 
-    bool rebuilt = false;
+    size_t added = 0, updated = 0, skipped = 0;
     char errbuf[192];
     errbuf[0] = '\0';
-    err = minihub_device_widget_put_model(name, body, body_len, &rebuilt, errbuf, sizeof(errbuf));
+    err = minihub_device_widget_merge_source(parameters, body, body_len,
+                                             &added, &updated, &skipped,
+                                             errbuf, sizeof(errbuf));
     free(body);
     if (err == ESP_ERR_INVALID_ARG || err == ESP_ERR_INVALID_SIZE) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                                   errbuf[0] ? errbuf : "invalid catalog csv");
+                                   errbuf[0] ? errbuf : "invalid source csv");
     }
     if (err != ESP_OK) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
-                                   errbuf[0] ? errbuf : "catalog update failed");
+                                   errbuf[0] ? errbuf : "source merge failed");
+    }
+    err = minihub_device_widget_reload(MINIHUB_DW_CSV_PATH);
+    if (err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                   "merged but reload failed");
     }
 
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddStringToObject(resp, "result", "ok");
     cJSON_AddStringToObject(resp, "file", name);
-    cJSON_AddBoolToObject(resp, "rebuilt", rebuilt);
     cJSON_AddNumberToObject(resp, "bytes", (double)body_len);
-    if (!rebuilt && errbuf[0]) {
-        cJSON_AddStringToObject(resp, "hint", errbuf);
-    } else if (rebuilt) {
-        cJSON_AddStringToObject(resp, "runtime", MINIHUB_DW_CSV_PATH);
-        cJSON_AddNumberToObject(resp, "devices",
-                                (double)minihub_device_widget_device_count());
-    }
+    cJSON_AddNumberToObject(resp, "added", (double)added);
+    cJSON_AddNumberToObject(resp, "updated", (double)updated);
+    cJSON_AddNumberToObject(resp, "skipped", (double)skipped);
+    cJSON_AddNumberToObject(resp, "devices",
+                            (double)minihub_device_widget_device_count());
     err = send_json(req, resp);
     cJSON_Delete(resp);
     return err;
 }
 
 /* DELETE /api/dev/catalog/{devices.csv|parameters.csv}
- * Drop one stored model CSV and fall back to the built-in catalog: the derived
- * flat file is removed too, so the reload re-seeds the embedded registry instead
- * of serving a flatten built from a file that no longer exists. */
+ * Remove one source table. With CONFIG_MINIHUB_DW_EMBEDDED_CSV enabled a later
+ * load() recovers from the compiled-in copy; otherwise the registry stays
+ * unchanged until a working pair of source tables is uploaded again. */
 static esp_err_t handle_api_dev_catalog_delete(httpd_req_t *req)
 {
     esp_err_t err = api_auth(req);
@@ -6423,21 +6428,18 @@ static esp_err_t handle_api_dev_catalog_delete(httpd_req_t *req)
         return err;
     }
     char name[32];
-    if (!catalog_name_from_uri(req->uri, name, sizeof(name))) {
+    bool parameters = false;
+    if (!catalog_name_from_uri(req->uri, &parameters, name, sizeof(name))) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "use devices.csv or parameters.csv");
     }
 
-    /* MINIHUB_DW_MODEL_DIR + "/" + the validated file name (at most 31 chars). */
-    char path[96];
-    if (snprintf(path, sizeof(path), "%s/%s", MINIHUB_DW_MODEL_DIR, name) >= (int)sizeof(path)) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "path too long");
+    err = minihub_device_widget_delete_source(parameters);
+    if (err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                   "source delete failed");
     }
-    if (unlink(path) != 0) {
-        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "not found");
-    }
-    (void)unlink(MINIHUB_DW_CSV_PATH);
-    err = minihub_device_widget_reload(NULL);
-    ESP_LOGI(TAG, "dev catalog delete %s (reload %s)", path, esp_err_to_name(err));
+    err = minihub_device_widget_reload(MINIHUB_DW_CSV_PATH);
+    ESP_LOGI(TAG, "dev catalog source deleted (reload %s)", esp_err_to_name(err));
 
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddStringToObject(resp, "result", "ok");

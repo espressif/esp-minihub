@@ -34,10 +34,11 @@ int minihub_update_check(minihub_update_kind_t kind, const char *base_url);
 /**
  * @brief Download and apply whatever minihub_update_check() would report.
  * Firmware hands the bin URL to `minihub_ota_start_url()` and returns
- * without waiting for the reboot. Asset `devices.csv` / `parameters.csv`
- * go through `minihub_device_widget_put_model()`. Other model files land
- * in `/data/config/model`, images in `/data/images`, web files in
- * `/data/web`.
+ * without waiting for the reboot. Assets `devices.csv` / `parameters.csv`
+ * (source tables) are merged into their files via
+ * `minihub_device_widget_merge_source()` and reloaded (the runtime joins them
+ * into the flat registry). Other model files land in
+ * `/data/config/model`, images in `/data/images`, web files in `/data/web`.
  *
  * Returns 0 on success, or a negative value on failure (same encoding as
  * `minihub_update_check`).

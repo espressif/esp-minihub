@@ -11,14 +11,11 @@ menu "Auth"
         default "espressif"
         help
             Scripts and LAN integrators authenticate with
-            "Authorization: Bearer <this>". Empty by default, so a build from this
-            tree accepts session cookies and the NVS key api_token (namespace
-            minihub) and no shared string at all: a value compiled in here wins
-            over NVS and would be the same on every unit, which is what makes it a
-            product secret rather than a device secret.
-
-            Set it only when every integrator of that deployment is meant to share
-            one token; otherwise leave it empty and provision api_token per device.
-            Clearing it does not disable REST auth: login is still required.
+            "Authorization: Bearer <this>". A non-empty value is compiled into
+            the image. The default is the same on every unit that keeps it;
+            production images must override it. An empty value disables Bearer
+            authentication. Protected requests then need a session cookie,
+            which exists only after a Web password has been set. If the token
+            is empty and no password is stored, authentication is off.
 
 endmenu

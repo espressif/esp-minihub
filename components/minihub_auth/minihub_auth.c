@@ -159,15 +159,6 @@ esp_err_t minihub_auth_init(void)
     if (strlen(CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN) > 0) {
         strncpy(s_token, CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN, sizeof(s_token) - 1);
         ESP_LOGI(TAG, "login auth token loaded from Kconfig");
-    } else {
-        nvs_handle_t tok;
-        if (nvs_open("minihub", NVS_READONLY, &tok) == ESP_OK) {
-            size_t len = sizeof(s_token);
-            if (nvs_get_str(tok, "api_token", s_token, &len) == ESP_OK) {
-                ESP_LOGI(TAG, "login auth token loaded from NVS");
-            }
-            nvs_close(tok);
-        }
     }
 #endif
 

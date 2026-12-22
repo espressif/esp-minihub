@@ -16,13 +16,11 @@
  * nothing once a type has been fetched. Repainting artwork on the server
  * therefore does not reach devices that already have the file.
  *
- * Per-parameter icons and styles are NOT fetched, and have no channel:
- *   - a control is a CSS widget. The firmware deliberately reports an empty
- *     image for every parameter (see handle_api_device_widgets) and the console
- *     never requests /img/parameters mockups.
- *   - the `css` column of parameters.csv holds a CLASS NAME, not CSS text; the
- *     rules live in the bundled device_widgets.css and arrive inline in
- *     /api/device_widgets. So there is no per-parameter stylesheet to fetch.
+ * Per-parameter styles are NOT fetched, and have no channel: the `css` column
+ * of parameters.csv holds a CLASS NAME, not CSS text; the rules live in the
+ * bundled device_widgets.css and arrive inline in /api/device_widgets. There
+ * are no per-parameter icon files either - a control is a CSS (Web) / LVGL
+ * (LCD) widget, so the firmware reports an empty `image` per parameter.
  * A stylesheet under /data/styles can still be pushed by hand through the dev
  * panel (PUT /api/dev/assets/styles/...) for experiments.
  */

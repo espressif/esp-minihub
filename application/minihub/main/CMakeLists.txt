@@ -81,6 +81,22 @@ foreach(_cfg adapters.json rules.json scenes.json)
         message(WARNING "fs config: ${_cfg} missing (app + repo configs/)")
     endif()
 endforeach()
+# Stage the two device-catalog source tables into /data/config. The runtime
+# joins them into the flat registry; a stamp keeps a clean build from racing
+# the littlefs target.
+get_property(_minihub_dw_dev GLOBAL PROPERTY MINIHUB_DW_SRC_DEVICES)
+get_property(_minihub_dw_par GLOBAL PROPERTY MINIHUB_DW_SRC_PARAMETERS)
+set(_minihub_catalog_stamp "${MINIHUB_FS_DIR}/config/.device_catalog.stamp")
+add_custom_command(
+    OUTPUT "${_minihub_catalog_stamp}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_minihub_dw_dev}" "${MINIHUB_FS_DIR}/config/devices.csv"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_minihub_dw_par}" "${MINIHUB_FS_DIR}/config/parameters.csv"
+    COMMAND ${CMAKE_COMMAND} -E touch "${_minihub_catalog_stamp}"
+    DEPENDS "${_minihub_dw_dev}" "${_minihub_dw_par}"
+    COMMENT "Staging device catalog source tables into /data/config"
+    VERBATIM
+)
+set(_minihub_catalog_dep "${_minihub_catalog_stamp}")
 minihub_resolve_config_asset(packs _packs_src)
 if(_packs_src)
     file(COPY ${_packs_src} DESTINATION ${MINIHUB_FS_DIR}/config)
@@ -202,7 +218,7 @@ if(CONFIG_MINIHUB_WEB_UI)
 endif()
 
 littlefs_create_partition_image(storage ${MINIHUB_FS_DIR} FLASH_IN_PROJECT
-    DEPENDS ${_minihub_ui_dep} ${_minihub_img_dep} ${_minihub_web_dep})
+    DEPENDS ${_minihub_ui_dep} ${_minihub_img_dep} ${_minihub_web_dep} ${_minihub_catalog_dep})
 
 set(MINIHUB_MODSTORE_DIR ${CMAKE_BINARY_DIR}/modstore_image)
 file(REMOVE_RECURSE ${MINIHUB_MODSTORE_DIR})

@@ -1146,7 +1146,7 @@ def shell_bmgr_codegen() -> list[str]:
     )
     if boards_dir.is_dir():
         py_cmd += f" -c {shlex.quote(str(boards_dir))}"
-    idf_bmgr = "idf.py --preview bmgr"
+    idf_bmgr = "idf.py bmgr"
     if boards_dir.is_dir():
         idf_bmgr += " -c ./boards"
     idf_bmgr += f" -b {shlex.quote(bmgr_name)}"
@@ -1157,7 +1157,7 @@ def shell_bmgr_codegen() -> list[str]:
         '  echo "Generating components/gen_bmgr_codes (missing on fresh checkout)"',
         '  if [ ! -f "$GEN" ]; then',
         '    echo "esp_board_manager not fetched yet; running idf.py reconfigure"',
-        "    idf.py --preview reconfigure",
+        "    idf.py reconfigure",
         "  fi",
         '  if [ -f "$GEN" ]; then',
         f"    {py_cmd}",
@@ -1222,7 +1222,7 @@ def run_build(
     print(f"MINIHUB_RELEASE={1 if use_release else 0}")
     print(f"SDKCONFIG_DEFAULTS={defaults}")
     print(f"ESPBAUD={espbaud}")
-    print(f"idf.py --preview {' '.join(idf_args)}")
+    print(f"idf.py {' '.join(idf_args)}")
     if local_verbs:
         print(f"local={' '.join(local_verbs)}")
     print()
@@ -1257,7 +1257,7 @@ def run_build(
     ensure_gen_bmgr_placeholder()
     ensure_board_manager()
 
-    idf_cmd = "idf.py --preview " + " ".join(shlex.quote(a) for a in idf_args)
+    idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in idf_args)
     patch_cmd = (
         f'export MINIHUB_APP_DIR={shlex.quote(str(APP_DIR))} && '
         f"{shlex.quote(str(ROOT / 'tools/apply_component_patches.sh'))}"
@@ -1283,10 +1283,10 @@ def run_build(
         shell_parts.extend(matter_env_exports())
     else:
         shell_parts.append("export MINIHUB_BUILD_MATTER=0")
-    # Fresh trees (CI) default to esp32; MiniHub boards need preview target esp32s31.
+    # Fresh trees (CI) default to esp32; MiniHub boards need target esp32s31.
     if needs_esp32s31_set_target() and "set-target" not in idf_args:
-        print("idf.py --preview set-target esp32s31 (sdkconfig missing or wrong target)")
-        shell_parts.append("idf.py --preview set-target esp32s31")
+        print("idf.py set-target esp32s31 (sdkconfig missing or wrong target)")
+        shell_parts.append("idf.py set-target esp32s31")
     shell_parts.append("export IDF_TARGET=esp32s31")
     # gen_bmgr_codes is gitignored / symlink-to-ignored — generate after CM fetch
     shell_parts.extend(shell_bmgr_codegen())
