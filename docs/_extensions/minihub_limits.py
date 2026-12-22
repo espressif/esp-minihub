@@ -27,31 +27,33 @@ from docutils.statemachine import StringList
 from sphinx.errors import ExtensionError
 
 from minihub_catalog_tables import _table
+from minihub_doc_inputs import note_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
 
 # group, en label, zh label, displayed value, numeric value, source spec
+# A None label omits the row in that language.
 # source spec: ("define", rel, SYMBOL) | ("kconfig", rel, SYMBOL) | ("line", rel, PATTERN)
 ROWS: list[tuple] = [
-    ("core", "Registered points, all radios together", "所有射频合计的注册点位", "64", 64,
+    ("core", "Registered points, all radios together", "所有适配器共用的点位数", "64", 64,
      ("kconfig", "components/minihub_core/Kconfig.minihub", "MINIHUB_MAX_POINTS")),
-    ("core", "point_id length", "point_id 长度", "64", 64,
+    ("core", "point_id length", "point_id 缓冲区（字节）", "64", 64,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_POINT_ID_MAX")),
-    ("core", "type string length", "type 字符串长度", "32", 32,
+    ("core", "type string length", "type 缓冲区（字节）", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_TYPE_MAX")),
-    ("core", "value string length", "value 字符串长度", "32", 32,
+    ("core", "value string length", "value 缓冲区（字节）", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_VALUE_MAX")),
-    ("core", "adapter name length", "适配器名长度", "16", 16,
+    ("core", "adapter name length", "适配器名缓冲区（字节）", "16", 16,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_ADAPTER_MAX")),
-    ("core", "command name length", "命令名长度", "32", 32,
+    ("core", "command name length", "命令名缓冲区（字节）", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_CMD_MAX")),
-    ("core", "event name length", "事件名长度", "32", 32,
+    ("core", "event name length", "事件名缓冲区（字节）", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_EVENT_MAX")),
     ("core", "Command handlers", "命令处理函数", "16", 16,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_MAX_HANDLERS")),
     ("core", "Event-bus subscriptions", "事件总线订阅数", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_MAX_SUBS")),
-    ("core", "Event queue entries before a drop", "事件队列积压后丢弃前的条数", "32", 32,
+    ("core", "Event queue entries before a drop", "事件队列深度", "32", 32,
      ("define", "components/minihub_core/include/minihub_core.h", "MINIHUB_EVENT_QUEUE_DEPTH")),
     ("core", "Point history ring (all points share it)", "点位历史环形缓冲（全部点位共用）",
      "160", 160,
@@ -69,9 +71,9 @@ ROWS: list[tuple] = [
 
     ("rules", "Rules in one document", "一份文档内的规则数", "16", 16,
      ("define", "components/minihub_rules/minihub_rules.c", "MAX_RULES")),
-    ("rules", "Time buckets", "时间桶", "16", 16,
+    ("rules", "Time buckets", "点位触发索引的桶数", "16", 16,
      ("define", "components/minihub_rules/minihub_rules.c", "RULE_BUCKETS")),
-    ("rules", "Rules per time bucket", "每个时间桶的规则数", "8", 8,
+    ("rules", "Rules per time bucket", "每个点位索引桶的规则数", "8", 8,
      ("define", "components/minihub_rules/minihub_rules.c", "MAX_RULES_PER_BUCKET")),
     ("rules", "if conditions per rule", "单条规则的 if 条件数", "4", 4,
      ("define", "components/minihub_rules/minihub_rules.c", "MAX_IF_CONDITIONS")),
@@ -116,20 +118,20 @@ ROWS: list[tuple] = [
      "64 KiB", 65536,
      ("define", "components/minihub_module/module_loader.c", "MODULE_READ_FILE_MAX")),
 
-    ("web", "Control request body", "控制请求体", "1 KiB", 1024,
+    ("web", "Control request body", "设备控制请求体缓冲区（含结尾空字符）", "1 KiB", 1024,
      ("define", "components/minihub_web/minihub_web.c", "MINIHUB_WEB_CONTROL_BODY_MAX")),
     ("web", "rules.json and scene import payload", "rules.json 与场景导入体积", "128 KiB",
      131072, ("define", "components/minihub_web/minihub_web.c", "RULES_JSON_MAX_BYTES")),
-    ("web", "adapters.json payload", "adapters.json 体积", "64 KiB", 65536,
+    ("web", "adapters.json payload", "adapters.json 体积", "512 KiB", 524288,
      ("define", "components/minihub_web/minihub_web.c", "ADAPTERS_JSON_MAX_BYTES")),
     ("web", "Matter API request body", "Matter API 请求体", "1460 B", 1460,
      ("define", "components/minihub_web/minihub_web.c", "MATTER_API_BODY_MAX")),
     ("web", "WebSocket clients", "WebSocket 并发客户端", "8", 8,
      ("define", "components/minihub_web/minihub_web_ws.c", "WS_MAX_CLIENTS")),
-    ("web", "URL OTA request body", "URL OTA 请求体", "256 B", 256,
+    ("web", "URL OTA request body", "URL OTA 请求体缓冲区", "256 B", 256,
      ("line", "components/minihub_web/minihub_web.c",
       r"(handle_api_ota_start)\(httpd_req_t \*\s*req\)\s*\{.*?char buf\[(\d+)\]")),
-    ("web", "OTA upload chunk body", "OTA 上传分块请求体", "4 KiB", 4096,
+    ("web", "OTA upload chunk body", "OTA 上传接收缓冲区", "4 KiB", 4096,
      ("line", "components/minihub_web/minihub_web.c",
       r"(minihub_ota_upload_begin)\(expected\);.*?char buf\[(\d+)\]")),
 
@@ -142,7 +144,7 @@ ROWS: list[tuple] = [
 
     ("matter", "Matter tables (device / subscription / identity)", "Matter 表容量（设备/订阅/身份）",
      "128", 128, ("kconfig", "components/minihub_matter/Kconfig.minihub", "MINIHUB_MATTER_MAX_NODES")),
-    ("matter", "Commissioned peers the controller keeps", "控制器实际保留的已配网对等节点",
+    ("matter", "Commissioned peers the controller keeps", None,
      "8", 8, ("define", "components/minihub_matter/matter_project_config.h",
               "CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES")),
     ("matter", "Endpoints per node, and per commissioning", "单节点端点数 / 单次配网端点数",
@@ -178,7 +180,7 @@ ROWS: list[tuple] = [
      ("kconfig", "components/minihub_js/Kconfig.minihub", "MINIHUB_JS_WORKER_STACK_SIZE")),
     ("js", "JS worker stack budget", "JS worker 栈预算", "48 KiB", 49152,
      ("kconfig", "components/minihub_js/Kconfig.minihub", "MINIHUB_JS_WORKER_STACK_BUDGET")),
-    ("js", "HTTP body one JS request holds", "单个 JS 请求持有的 HTTP body", "64 KiB", 65536,
+    ("js", "HTTP body one JS request holds", "单个 JS 请求的 HTTP 响应体", "64 KiB", 65536,
      ("define", "components/minihub_js/minihub_js.c", "MINIHUB_JS_HTTP_BODY_MAX")),
 
     ("hub", "Hub reload task stack", "Hub 重载任务栈", "24 KiB", 24576,
@@ -224,6 +226,10 @@ def _num(text: str) -> int | None:
         if pos >= len(toks):
             return None
         tok = toks[pos]
+        if tok == "-":
+            pos += 1
+            value = factor()
+            return -value if value is not None else None
         if tok.isdigit():
             pos += 1
             return int(tok)
@@ -340,13 +346,24 @@ def rows_rst(group: str, lang: str) -> list[str]:
     enforced by verify()."""
     zh = lang.startswith("zh")
     en_head, zh_head = _HEADINGS[group]
-    header = (["上限项", "数值", "定义位置"] if zh else ["Bound", "Value", "Defined at"])
+    header = (["项目", "数值", "定义位置"] if zh else ["Bound", "Value", "Defined at"])
     rows = []
     for row in ROWS:
         if row[0] != group:
             continue
-        _got, cite = actual_value(row[5])
-        rows.append([row[2] if zh else row[1], f"``{row[3]}``", f"``{cite}``"])
+        label = row[2] if zh else row[1]
+        if label is None:
+            continue
+        actual, cite = actual_value(row[5])
+        value = row[3]
+        if zh and row[5][-1] == "TZ_OFF_MAX":
+            # The negative and positive bounds are not symmetric.
+            lower, _ = actual_value(("define", row[5][1], "TZ_OFF_MIN"))
+            if not isinstance(lower, int) or not isinstance(actual, int):
+                raise ExtensionError("minihub-limits: cannot read timezone bounds")
+            value = f"UTC{lower // 60} 至 UTC+{actual // 60}"
+            cite = f"{row[5][1]} (TZ_OFF_MIN, TZ_OFF_MAX)"
+        rows.append([label, f"``{value}``", f"``{cite}``"])
     if not rows:
         raise ExtensionError(f"minihub-limits: no rows in group {group!r}")
     out = _table(header, [40, 14, 46], rows)
@@ -364,6 +381,8 @@ class LimitsTable(Directive):
         group = self.arguments[0].strip().lower()
         if group not in GROUPS:
             raise self.error(f"unknown limits group {group!r} (use one of {', '.join(GROUPS)})")
+        # verify() checks all groups, even when only one is being rendered.
+        note_inputs(env, (ROOT / row[5][1] for row in ROWS))
         problems = verify()
         if problems:
             raise ExtensionError("minihub-limits is out of date:\n  "

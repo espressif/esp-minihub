@@ -24,6 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 from xml.sax.saxutils import escape as _esc
 from minihub_figure_kit import text_width as _tw, wrap_words as _wrap_words, write_text
+from minihub_figure_kit import TOUR_CSS, TOUR_STATUS, tour_controls, tour_script
 
 _DOCS_DIR = Path(__file__).resolve().parents[1]
 _STAGED = _DOCS_DIR / "_static" / "data_flow"
@@ -259,66 +260,43 @@ def _html(hide_l3: bool) -> str:
         stages[-1][3] = "Extend behavior without rebuilding the Host"
     cards = "".join(
         '<article class="step" data-i="%d">'
-        '<h3>%s <span>%s</span></h3><p class="actor">%s</p><p class="note">%s</p></article>'
+        '<h3><span lang="en">%s</span> <span>%s</span></h3>'
+        '<p class="actor" lang="en">%s</p><p class="note" lang="en">%s</p></article>'
         % (i, _esc(en), _esc(zh), _esc(actor), _esc(note))
         for i, (en, zh, actor, note) in enumerate(stages))
-    step_ms = int(STEP_S * 1000)
     # Placeholders, not %-format: the HTML template carries its own CSS with
     # percent signs (``height:100%``), which %-formatting would choke on.
     html = ("""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MiniHub 端到端数据流 · end-to-end data flow</title><style>""" + CSS + """
+<title>MiniHub 端到端数据流 · end-to-end data flow</title><style>""" + CSS + TOUR_CSS + """
 body{margin:0;padding:28px;background:var(--base);color:var(--ink);font:16.5px/1.65 IBM Plex Sans,"Noto Sans CJK SC",sans-serif}
 h1{font-size:25px;margin:0 0 6px}p.lead{color:var(--muted);margin:0 0 14px;font-size:14.5px;max-width:80ch}
-/* tour progress: one bar, one cycle, no layout shift */
-.tour{height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin:0 0 22px}
-.tour>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--amber),var(--cyan));
-animation:fill linear infinite}
-@keyframes fill{from{width:0}to{width:100%}}
 .steps{display:flex;flex-wrap:wrap;gap:12px}
 .step{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:0;flex:1 1 280px;
 transition:box-shadow .25s,transform .25s,border-color .25s}
 .step.on{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset,0 6px 18px rgba(20,32,46,.08);transform:translateY(-3px)}
 .step h3{margin:0 0 8px;font-size:16px}
-.step h3 span{color:var(--muted);font-weight:400;font-size:15px;margin-left:8px}
+.step h3 span:not([lang]){color:var(--muted);font-weight:400;font-size:15px;margin-left:8px}
 .actor{color:var(--amber);font-size:13.5px;font-weight:600;margin:0 0 8px}
 .note{color:var(--muted);font-size:13.5px;margin:0}
 @media (max-width:720px){.step{flex:1 1 100%}}
 </style></head><body>
-<h1>MiniHub 端到端数据流 · end-to-end data flow</h1>
+<h1>MiniHub 端到端数据流 · <span lang="en">end-to-end data flow</span></h1>
 <p class="lead">一次控制走完整条回路：控制 → 设备 → 点位更新 → 事件总线 → 屏幕/规则 → 商店 模块。
-卡片自动逐站导览，悬停暂停；每张卡承担一项约束。<br>One control round trip in six stages. The tour advances on its own and pauses on hover.</p>
-<div class="tour"><i id="bar" style="animation-duration:__CYCLE__ms"></i></div>
-<main class="steps" id="steps">__CARDS__</main>
-<p id="say" style="margin-top:18px;color:var(--muted);font-size:14px">本页不请求外部资源，离线可读。</p>
-<script>
-(function(){
-  var steps=[].slice.call(document.querySelectorAll('.step'));
-  var say=document.getElementById('say'), bar=document.getElementById('bar');
-  var i=0, timer=null;
-  var still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function show(k){
-    steps.forEach(function(s,j){s.classList.toggle('on',j===k)});
-    var st=steps[k]; say.textContent=(k+1)+'. '+st.querySelector('h3').textContent+' — '+st.querySelector('.actor').textContent;
-  }
-  function play(){ if(still) return; timer=setInterval(function(){i=(i+1)%steps.length;show(i)}, __STEP__); }
-  function pause(){ if(timer){clearInterval(timer);timer=null;} }
-  show(0);
-  if(!still){
-    play();
-    document.getElementById('steps').addEventListener('mouseenter',pause);
-    document.getElementById('steps').addEventListener('mouseleave',play);
-    document.getElementById('steps').addEventListener('focusin',pause);
-  }
-})();
-</script></body></html>
-""")
-    return (html.replace("__CARDS__", cards)
-                .replace("__STEP__", str(step_ms))
-                .replace("__CYCLE__", str(step_ms * len(stages))))
+卡片自动逐站导览，悬停暂停；每张卡承担一项约束。<br>
+<span lang="en">One control round trip in six stages. The tour pauses on hover.</span></p>
+__CONTROLS__
+<main class="steps" data-tour-cards>__CARDS__</main>
+__STATUS__
+<p class="lead">规则动作可以再次发出控制命令，开启下一轮。<br>
+<span lang="en">A rule action can issue another command and start the next cycle.</span></p>
+<p class="lead">本页不请求外部资源。<br><span lang="en">This page loads no external resources.</span></p>
+""" + tour_script() + "</body></html>\n")
+    return (html.replace("__CARDS__", cards).replace("__CONTROLS__", tour_controls("zh"))
+            .replace("__STATUS__", TOUR_STATUS))
 
 
-def stage_data_flow_diagram(hide_l3: bool = False) -> Path:
+def stage_data_flow_diagram(hide_l3: bool = False, *, staged: Path = _STAGED) -> Path:
     """Write the figure pair for this documentation variant.
 
     The file names do not follow the flag: a build that publishes no native tier
@@ -326,13 +304,13 @@ def stage_data_flow_diagram(hide_l3: bool = False) -> Path:
     other variant rides into the published tree through html_static_path, where
     its native band stays reachable.
     """
-    _STAGED.mkdir(parents=True, exist_ok=True)
-    svg = _STAGED / "data_flow.svg"
-    html = _STAGED / "index.html"
+    staged.mkdir(parents=True, exist_ok=True)
+    svg = staged / "data_flow.svg"
+    html = staged / "index.html"
     write_text(svg, _svg(hide_l3))
     write_text(html, _html(hide_l3))
     # Sphinx keys _images/ by basename, so a shared flow.svg became flow1.svg.
-    for stale in (_STAGED / "flow.svg", _STAGED / "flow_no_l3.svg",
-                  _STAGED / "index_no_l3.html"):
+    for stale in (staged / "flow.svg", staged / "flow_no_l3.svg",
+                  staged / "index_no_l3.html"):
         stale.unlink(missing_ok=True)
-    return _STAGED
+    return staged

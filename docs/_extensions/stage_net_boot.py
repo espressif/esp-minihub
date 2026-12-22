@@ -60,10 +60,9 @@ BOOT_STAGES = [
      "建 netif 与事件循环，以太网直接 start；Wi-Fi 只注册处理（日志 wifi STA deferred）",
      "Creates the netif and the event loop; Ethernet starts at once while Wi-Fi only "
      "registers its handler (the log reads wifi STA deferred)"),
-    ("minihub_net_start_wifi", "轮到 Wi-Fi", "adapter order",
-     "射频互斥后按 Wi-Fi → Zigbee 或 Thread → BLE Mesh 的顺序启动适配器",
-     "Once the radio mutex allows it, adapters start in the order Wi-Fi → Zigbee or "
-     "Thread → BLE Mesh"),
+    ("minihub_net_start_wifi", "启动 Wi-Fi", "adapter order",
+     "注册表按 Wi-Fi → 已通过仲裁的 Zigbee / Thread → BLE Mesh 的顺序启动适配器",
+     "The registry starts Wi-Fi, then eligible Zigbee and Thread adapters, then BLE Mesh"),
     ("esp_wifi_connect", "连 STA", "NVS creds",
      "照着保存过的凭据连，连上由 netif 上报 IPv4 与网关",
      "Connects using the stored credentials; on association the netif reports the "
@@ -78,21 +77,21 @@ BOOT_STAGES = [
 ]
 
 
-def stage_net_boot_diagram() -> Path:
+def stage_net_boot_diagram(*, staged: Path = _STAGED) -> Path:
     """Write both languages of the bring-up figure and its tour page."""
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
         key = "en" if lang == "en" else "zh"
         txt = TXT[key]
-        write_text(_STAGED / f"{SVG_BASE}.{lang}.svg",
+        write_text(staged / f"{SVG_BASE}.{lang}.svg",
                    svg_figure(txt["title"], "", txt["lead"], BOOT_STAGES,
                               txt["legend"], return_from=2, return_to=1,
                               return_caption=txt["return"], lang=key))
-        write_text(_STAGED / lang / "index.html",
+        write_text(staged / lang / "index.html",
                    interactive_page(
                        txt["title"], txt["lead"] + txt["page_lead_end"],
                        BOOT_STAGES, txt["offline"], lang=key))
-    (_STAGED / "boot_flow.svg").unlink(missing_ok=True)
-    (_STAGED / "flow.svg").unlink(missing_ok=True)
-    (_STAGED / "index.html").unlink(missing_ok=True)
-    return _STAGED
+    (staged / "boot_flow.svg").unlink(missing_ok=True)
+    (staged / "flow.svg").unlink(missing_ok=True)
+    (staged / "index.html").unlink(missing_ok=True)
+    return staged

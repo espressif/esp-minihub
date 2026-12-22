@@ -55,31 +55,31 @@ STAGES = [
     ("if", "附加条件", ("最多 4 条，全部成立", "max 4, all must hold"),
      "与在线点位比较；if 自己不触发", "Compared to live points; if never triggers"),
     ("then", "步骤", ("有序步骤", "ordered steps"),
-     "步骤按顺序跑，每步先等 delay_after",
+     "步骤按顺序跑，每步执行完成后等待 delay_after 秒",
      "Steps run in order, each after delay_after"),
     ("actions", "动作", "command / notify",
-     "command 走同一条命令路由", "command goes through the same command router"),
+     "执行动作", "execute actions"),
 ]
 
 RET_FROM = 4
 
 
-def stage_rules_diagram() -> Path:
+def stage_rules_diagram(*, staged: Path = _STAGED) -> Path:
     """Write both languages of the rules figure and its tour page."""
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
         key = "en" if lang == "en" else "zh"
         txt = TXT[key]
-        write_text(_STAGED / f"{SVG_BASE}.{lang}.svg",
+        write_text(staged / f"{SVG_BASE}.{lang}.svg",
                    svg_figure(txt["title"], "", txt["lead"], STAGES, txt["legend"],
                               return_from=RET_FROM, lang=key))
-        write_text(_STAGED / lang / "index.html",
+        write_text(staged / lang / "index.html",
                    interactive_page(
                        txt["title"], txt["lead"] + txt["page_lead_end"],
                        STAGES, txt["offline"], lang=key))
-    (_STAGED / "rules_flow.svg").unlink(missing_ok=True)
+    (staged / "rules_flow.svg").unlink(missing_ok=True)
     # Sphinx keys _images/ by basename: two figures called flow.svg come out as
     # flow.svg plus flow1.svg, so a URL no longer says which figure it is.
-    (_STAGED / "flow.svg").unlink(missing_ok=True)
-    (_STAGED / "index.html").unlink(missing_ok=True)
-    return _STAGED
+    (staged / "flow.svg").unlink(missing_ok=True)
+    (staged / "index.html").unlink(missing_ok=True)
+    return staged

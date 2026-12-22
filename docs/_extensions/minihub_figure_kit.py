@@ -35,6 +35,7 @@ CSS = """
 --line:rgba(230,237,243,.18);--panel:#161b22;--base:#0d1117}}
 """
 
+# The reduced-motion rule must override the inline animation shorthand.
 KIN = """@keyframes spot{0%{opacity:0}1.5%{opacity:.85}12%{opacity:.85}
 14.5%{opacity:0}100%{opacity:0}}
 @keyframes breath{0%{transform:scale(1)}1.5%{transform:scale(1.014)}
@@ -57,7 +58,7 @@ transform-origin:center}
 opacity:0}
 .dot{opacity:0}
 @media (prefers-reduced-motion: reduce){.ring,.halo,.bar,.wash,.fl,.dot
-{animation:none}.fl{opacity:.4}.dot{display:none}.bar{opacity:.75}
+{animation-name:none !important}.fl{opacity:.4}.dot{display:none}.bar{opacity:.75}
 .ring,.halo,.wash{opacity:0}}
 """
 
@@ -68,16 +69,31 @@ def text_width(s: str, size: float) -> float:
                for c in s)
 
 
-def write_text(path: Path, text: str) -> Path:
-    """Write a staged artifact, always ending it with a newline.
+def write_asset(path: Path, data: bytes) -> Path:
+    """Keep unchanged mtimes, and never expose a partially written asset."""
+    from tempfile import NamedTemporaryFile
 
-    Generators assemble their output by joining lines, which drops the final
-    newline. When the result is a tracked file, that makes every docs build
-    rewrite it and ``git status`` can no longer tell a real change from a build.
-    """
+    try:
+        if path.read_bytes() == data:
+            return path
+    except FileNotFoundError:
+        pass
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    temporary = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix=".minihub-stage-", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(data)
+        temporary.chmod(0o644)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return path
+
+
+def write_text(path: Path, text: str) -> Path:
+    return write_asset(path, (text if text.endswith("\n") else text + "\n").encode())
 
 
 def wrap_words(s: str, size: float, maxw: float, limit: int = 4) -> list[str]:
@@ -406,6 +422,96 @@ def grid_figure(title: str, subtitle: str, lead: str, lanes, legend=(),
     return "\n".join(t)
 
 
+TOUR_CSS = """
+.tour-controls{margin:0 0 16px}
+.tour-controls button{font:inherit;margin-inline-end:8px}
+.tour-controls progress{display:block;width:100%;height:8px;margin:10px 0}
+.tour-controls button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.tour-announcement{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){
+  [data-tour-cards] *{transition:none!important}
+  [data-tour-cards] .on,[data-tour-cards] .focus{transform:none}
+}
+"""
+
+
+def tour_controls(lang: str) -> str:
+    labels = ("Previous step", "Pause tour", "Play tour", "Next step") if lang == "en" else (
+        "上一步", "暂停导览", "播放导览", "下一步")
+    prev, pause, play, next_ = labels
+    return (f'<div class="tour-controls" hidden><button type="button" id="prev">{prev}</button>'
+            f'<button type="button" id="toggle" data-play="{play}" data-pause="{pause}">{pause}</button>'
+            f'<button type="button" id="next">{next_}</button>'
+            '<progress id="progress" aria-hidden="true"></progress></div>')
+
+
+TOUR_STATUS = ('<p id="say"></p><div id="tour-announcement" class="tour-announcement"'
+               ' role="status" aria-atomic="true"></div>')
+
+
+def tour_script(active_class: str = "on") -> str:
+    """Keep the progress indicator, keyboard controls, and visible card in sync."""
+    script = """
+<script>
+(function(){
+  const cards=document.querySelector('[data-tour-cards]');
+  const steps=Array.from(cards.children);
+  if(!steps.length) return;
+  const controls=document.querySelector('.tour-controls');
+  const toggle=document.getElementById('toggle');
+  const progress=document.getElementById('progress');
+  const status=document.getElementById('say');
+  const announcement=document.getElementById('tour-announcement');
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let playing=!motion.matches, hovered=false, focused=false, index=0, timer=null;
+  function show(k, announce=false, detail=''){
+    index=(k+steps.length)%steps.length;
+    steps.forEach((card,j)=>{
+      card.classList.toggle('__ACTIVE__',j===index);
+      if(j===index) card.setAttribute('aria-current','step');
+      else card.removeAttribute('aria-current');
+    });
+    progress.value=index+1;
+    status.textContent=detail || `${index+1}/${steps.length} — ${steps[index].querySelector('h3').textContent}`;
+    if(announce) announcement.textContent=status.textContent;
+  }
+  function sync(){
+    if(timer!==null){ clearInterval(timer); timer=null; }
+    toggle.textContent=playing ? toggle.dataset.pause : toggle.dataset.play;
+    if(playing && !hovered && !focused) timer=setInterval(()=>show(index+1),__STEP__);
+  }
+  function step(delta){ playing=false; sync(); show(index+delta,true); }
+  document.getElementById('prev').addEventListener('click',()=>step(-1));
+  document.getElementById('next').addEventListener('click',()=>step(1));
+  toggle.addEventListener('click',()=>{ playing=!playing; sync(); });
+  cards.addEventListener('mouseenter',()=>{ hovered=true; sync(); });
+  cards.addEventListener('mouseleave',()=>{ hovered=false; sync(); });
+  cards.addEventListener('focusin',()=>{ focused=true; sync(); });
+  cards.addEventListener('focusout',event=>{ focused=cards.contains(event.relatedTarget); sync(); });
+  cards.addEventListener('click',event=>{
+    const node=event.target.closest('button[data-note]');
+    if(!node) return;
+    const card=steps.findIndex(step=>step.contains(node));
+    if(card<0) return;
+    playing=false;
+    sync();
+    show(card,true,node.dataset.note+(node.dataset.dir ? ' — '+node.dataset.dir : ''));
+  });
+  cards.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){ playing=false; sync(); show(index,true); }
+  });
+  motion.addEventListener('change',event=>{ if(event.matches){ playing=false; sync(); } });
+  progress.max=steps.length;
+  controls.hidden=false;
+  show(0);
+  sync();
+})();
+</script>
+"""
+    return script.replace("__ACTIVE__", active_class).replace("__STEP__", str(int(STEP_S * 1000)))
+
+
 def interactive_page(title: str, lead: str, stages, note: str,
                      lang: str = "zh") -> str:
     """The standalone tour page behind the "Interactive version" link.
@@ -427,20 +533,14 @@ def interactive_page(title: str, lead: str, stages, note: str,
                 % (i, _esc(st[0]), label, _esc(actor), _esc(note_i)))
 
     cards = "".join(_card(i, st) for i, st in enumerate(stages))
-    step_ms = int(STEP_S * 1000)
     html_lang = "en" if lang == "en" else "zh-CN"
     head = ('<!doctype html><html lang="' + html_lang + '"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{_esc(title)}</title><style>' + CSS + KIN + """
+            f'<title>{_esc(title)}</title><style>' + CSS + TOUR_CSS + """
 body{margin:0;padding:28px;background:var(--base);color:var(--ink);
 font:16.5px/1.65 IBM Plex Sans,"Noto Sans CJK SC",sans-serif}
 h1{font-size:25px;margin:0 0 6px}
 p.lead{color:var(--muted);margin:0 0 14px;font-size:14.5px;max-width:80ch}
-.tour{height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin:0 0 22px}
-.tour>i{display:block;height:100%;width:0;
-background:linear-gradient(90deg,var(--red),var(--amber),var(--cyan));
-animation:fill linear infinite}
-@keyframes fill{from{width:0}to{width:100%}}
 .steps{display:flex;flex-wrap:wrap;gap:12px}
 .step{border:1px solid var(--line);border-radius:12px;background:var(--panel);
 padding:14px 16px;margin:0;flex:1 1 280px;
@@ -453,38 +553,10 @@ transform:translateY(-3px)}
 .actor{color:var(--amber);font-size:13.5px;font-weight:600;margin:0 0 8px}
 .note{color:var(--muted);font-size:13.5px;margin:0}
 @media (max-width:720px){.step{flex:1 1 100%}}
-@media (prefers-reduced-motion: reduce){.tour>i{animation:none;width:100%;opacity:.3}
-.step{transition:none}}
 """)
     body = ('</style></head><body>'
             f'\n<h1>{_esc(title)}</h1>\n<p class="lead">{_esc(lead)}</p>\n'
-            f'<div class="tour"><i id="bar" style="animation-duration:{step_ms * len(stages)}ms"></i></div>\n'
-            f'<main class="steps" id="steps">{cards}</main>\n'
-            '<p id="say" style="margin-top:18px;color:var(--ink);font-size:14px"></p>\n'
+            + tour_controls(lang) +
+            f'<main class="steps" data-tour-cards>{cards}</main>\n' + TOUR_STATUS +
             f'<p style="margin-top:6px;color:var(--muted);font-size:14px">{_esc(note)}</p>\n')
-    js = """
-<script>
-(function(){
-  var steps=[].slice.call(document.querySelectorAll(".step"));
-  var say=document.getElementById("say");
-  var i=0,timer=null;
-  var still=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function show(k){
-    steps.forEach(function(s,j){s.classList.toggle("on",j===k)});
-    say.textContent=(k+1)+". "+steps[k].querySelector("h3").textContent;
-  }
-  function play(){ if(still) return;
-    timer=setInterval(function(){i=(i+1)%steps.length;show(i)},__STEP__); }
-  function pause(){ if(timer){clearInterval(timer);timer=null;} }
-  show(0);
-  if(!still){
-    play();
-    var m=document.getElementById("steps");
-    m.addEventListener("mouseenter",pause);
-    m.addEventListener("mouseleave",play);
-    m.addEventListener("focusin",pause);
-  }
-})();
-</script></body></html>
-"""
-    return (head + body + js).replace("__STEP__", str(step_ms))
+    return head + body + tour_script() + "</body></html>\n"

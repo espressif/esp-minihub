@@ -82,21 +82,21 @@ UPDATE_STAGES = [
 ]
 
 
-def stage_ota_update_diagram() -> Path:
+def stage_ota_update_diagram(*, staged: Path = _STAGED) -> Path:
     """Write both languages of the OTA figure and its tour page."""
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
         key = "en" if lang == "en" else "zh"
         txt = TXT[key]
-        write_text(_STAGED / f"{SVG_BASE}.{lang}.svg",
+        write_text(staged / f"{SVG_BASE}.{lang}.svg",
                    svg_figure(txt["title"], "", txt["lead"], UPDATE_STAGES,
                               txt["legend"], return_from=5,
                               return_caption=txt["return"], lang=key))
-        write_text(_STAGED / lang / "index.html",
+        write_text(staged / lang / "index.html",
                    interactive_page(
                        txt["title"], txt["lead"] + txt["page_lead_end"],
                        UPDATE_STAGES, txt["offline"], lang=key))
-    (_STAGED / "update_flow.svg").unlink(missing_ok=True)
-    (_STAGED / "flow.svg").unlink(missing_ok=True)
-    (_STAGED / "index.html").unlink(missing_ok=True)
-    return _STAGED
+    (staged / "update_flow.svg").unlink(missing_ok=True)
+    (staged / "flow.svg").unlink(missing_ok=True)
+    (staged / "index.html").unlink(missing_ok=True)
+    return staged

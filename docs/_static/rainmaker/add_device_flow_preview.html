@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-i18n="docTitle">MiniHub 手机 App · 添加设备流程预览</title>
+<style>
+:root{
+  --brand:#6d3fd6; --brand2:#7f53f0; --brand-deep:#4f2bb0; --brand-soft:#efe9fd;
+  --ink:#111318; --ink2:#6a7079; --ink3:#9aa1a9;
+  --page-bg:#f4f4f8; --line:#e5e6eb;
+  --sb1:#7c3ff2; --sb2:#6a2adf; --sb3:#48119f;
+  --doc-bg:#e9ebf0; --doc-ink:#1b2430;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--doc-bg);color:var(--doc-ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.45}
+.doc{max-width:1280px;margin:0 auto;padding:14px 16px 10px}
+h1{font-size:19px;margin:0 0 3px;letter-spacing:-.3px}
+.lead{margin:0;color:#586676;font-size:12px;max-width:960px}
+.stage{display:grid;grid-template-columns:236px 1fr;gap:16px;align-items:start;margin-top:10px}
+@media (max-width:980px){.stage{grid-template-columns:1fr}}
+.nav{background:#fff;border:1px solid #dde1e8;border-radius:12px;padding:10px;position:sticky;top:12px}
+.nav h3{margin:4px 8px 10px;font-size:12px;color:#6b7a8d;font-weight:600;letter-spacing:.4px}
+.nav button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:9px;padding:8px 10px;font-size:13px;color:#2a384a;cursor:pointer;text-align:left}
+.nav button:hover{background:#eef2f7}
+.nav button.on{background:#1f2937;color:#fff}
+.nav button i{display:block;font-style:normal;font-size:11px;color:#8a97a8;margin-top:1px}
+.nav button.on i{color:#c3cede}
+.nav .hint{margin:10px 8px 4px;font-size:11px;color:#7a8899;line-height:1.55}
+.nav .hint b{color:#41506a}
+.shotcap{font-size:12.5px;font-weight:600;color:#314257;margin:0 0 6px}
+.shotcap span{font-weight:400;color:#7a8899;margin-left:8px;font-size:12px}
+.phonewrap{overflow:auto;padding:2px 2px 8px}
+.phframe{--s:.72;width:calc(432px * var(--s));height:calc(936px * var(--s));margin:0 auto;position:relative}
+.phone{width:432px;height:936px;border-radius:30px;background:#fff;position:relative;overflow:hidden;box-shadow:0 0 0 5px #14161c,0 18px 46px rgba(12,18,30,.32);transform:scale(var(--s));transform-origin:top left}
+
+/* ---------- 状态栏 ---------- */
+.statusbar{height:30px;background:linear-gradient(100deg,var(--sb1) 0%,var(--sb2) 46%,var(--sb3) 100%);display:flex;align-items:center;justify-content:space-between;padding:0 9px 0 11px;color:#fff;position:relative;z-index:6}
+.sb-l,.sb-r{display:flex;align-items:center;gap:7px}
+.sb-net{display:flex;flex-direction:column;align-items:center;line-height:1}
+.sb-net b{font-size:6.5px;font-weight:700;letter-spacing:.2px}
+.sb-net .bars{display:flex;align-items:flex-end;gap:1px;height:8px;margin-top:1px}
+.sb-net .bars span{width:2px;background:#fff;border-radius:.5px}
+.sb-time{font-size:13px;font-weight:700;letter-spacing:.2px}
+.sb-ic{display:block;line-height:0}
+.sb-ic svg{width:13px;height:13px;display:block}
+.sb-ic.green svg{width:14px;height:14px}
+.sb-bat svg{width:25px;height:13px;display:block}
+
+/* ---------- 页面容器 ---------- */
+.pages{position:absolute;left:0;right:0;top:30px;bottom:0}
+.page{position:absolute;left:0;right:0;top:0;bottom:0;display:none}
+.page.on{display:block}
+
+/* ---------- 通用 AppBar ---------- */
+.appbar{position:absolute;left:0;right:0;top:0;height:58px;background:#fff;display:flex;align-items:center;gap:10px;padding:0 14px;z-index:3}
+.appbar::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:#eceef2}
+.back{width:34px;height:34px;border:0;background:transparent;color:#8b7fd0;cursor:pointer;display:grid;place-items:center;padding:0}
+.back svg{width:22px;height:22px}
+.appbar h2{margin:0;font-size:19px;font-weight:700;color:#111318}
+.appbar .title-plain{margin-left:8px}
+
+/* ---------- 设备页（背景 + 顶部） ---------- */
+.room{position:absolute;inset:0;background:linear-gradient(118deg,#cdc9c1 0%,#e6e3dd 26%,#c4c0b8 58%,#dedad3 82%,#cdc9c2 100%);overflow:hidden}
+.room i{position:absolute;display:block}
+.room .r1{left:-12%;top:4%;width:52%;height:66%;background:#b5b0a7;filter:blur(30px);opacity:.92}
+.room .r2{right:-10%;top:-6%;width:58%;height:66%;background:#f4f2ed;filter:blur(34px);opacity:.95}
+.room .r3{right:12%;top:8%;width:26%;height:44%;background:#fbfaf6;filter:blur(24px);opacity:.8}
+.room .r4{left:-6%;bottom:-6%;width:44%;height:34%;background:#3c3a38;filter:blur(26px);opacity:.9}
+.room .r5{right:4%;bottom:-10%;width:52%;height:30%;background:#6d6a66;filter:blur(30px);opacity:.75}
+.room .r6{left:26%;bottom:-4%;width:22%;height:20%;background:#2c2a28;filter:blur(20px);opacity:.85}
+
+.dev-title{position:absolute;left:20px;top:58px;margin:0;font-size:34px;font-weight:700;color:#fff;letter-spacing:.5px;text-shadow:0 1px 6px rgba(0,0,0,.18)}
+.tabs{position:absolute;left:20px;top:158px;display:flex;align-items:center;gap:16px}
+.tabs .pill{display:inline-block;padding:5px 15px;border-radius:999px;background:rgba(255,255,255,.30);color:#fff;font-size:15px}
+.tabs .plain{color:#fff;font-size:15px}
+.kebab{position:absolute;right:22px;top:152px;width:26px;height:30px;border:0;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+.kebab svg{width:8px;height:26px}
+.addplus{position:absolute;right:20px;top:44px;width:40px;height:40px;border:0;background:transparent;color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+.addplus svg{width:30px;height:30px}
+
+.empty-art{position:absolute;left:50%;top:355px;transform:translateX(-50%);width:232px;height:182px}
+.empty-art svg{width:100%;height:100%;display:block}
+.empty-txt{position:absolute;left:0;right:0;top:552px;margin:0;text-align:center;color:#fff;font-size:18px;font-weight:500;text-shadow:0 1px 6px rgba(0,0,0,.22)}
+
+.btn{position:absolute;left:38px;right:38px;top:675px;height:62px;border:0;border-radius:12px;background:linear-gradient(100deg,#7f4ff0,#6d3fd6 55%,#5f2fc4);color:#fff;font-size:18px;font-weight:500;cursor:pointer;box-shadow:0 6px 18px rgba(93,44,205,.32)}
+.btn::before{content:'';position:absolute;left:0;top:0;bottom:0;width:40px;background:rgba(255,255,255,.16);border-radius:12px 0 0 12px}
+.btn span{position:relative}
+.btn.small{height:58px;font-size:17px}
+  .btn.done{top:482px}
+
+/* ---------- 底部导航 ---------- */
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:82px;background:#fff;border-top:1px solid #e9eaee;display:flex;align-items:center;z-index:4}
+.tabbar .ti{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:#7d838c;position:relative}
+.tabbar .ti svg{width:23px;height:23px}
+.tabbar .ti span{font-size:11.5px}
+.tabbar .ti.on{color:var(--brand)}
+.tabbar .ti.on svg{color:var(--brand)}
+.cal-badge{position:absolute;right:2px;top:-2px;font-size:7px;background:#8d8d95;color:#fff;border-radius:3px;padding:1px 2px;line-height:1;transform:scale(.9)}
+
+/* ---------- 扫码页 ---------- */
+.cam{position:absolute;left:0;right:0;top:58px;bottom:0;overflow:hidden;background:#241014}
+.cam .croom{position:absolute;inset:0;background:linear-gradient(180deg,#140809 0%,#261013 24%,#4d1f1d 54%,#84392e 82%,#a04c39 100%)}
+.cam .ctable{position:absolute;left:-24%;right:-24%;top:46%;height:56%;background:linear-gradient(158deg,#efe0d3,#bfa092 58%,#7d5b52);transform:rotate(-7deg)}
+.cam .cstrip{position:absolute;left:16%;right:16%;top:41%;height:16%;background:linear-gradient(180deg,#e9d8cc,#c2a396);transform:rotate(-7deg);border-radius:6px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.cam .bulb{position:absolute;width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 48% 42%,#f9e7e4 0%,#e7c2bd 46%,rgba(206,136,131,.18) 70%,transparent 76%);filter:blur(3px)}
+.cam .bulb::after{content:'';position:absolute;left:50%;top:88%;width:44px;height:36px;transform:translateX(-50%);background:linear-gradient(180deg,#e7dbd3,#b9a79d);border-radius:4px}
+.cam .b1{left:26%;top:26%}
+.cam .b2{left:50%;top:30%}
+.cam .cdev{position:absolute;right:1%;top:38%;width:104px;height:150px;border-radius:10px;background:linear-gradient(160deg,#f1ece7,#b3a6a0);transform:rotate(-5deg);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.cam .cdev::after{content:'';position:absolute;left:50%;bottom:14px;width:10px;height:10px;border-radius:50%;background:#5fa8ff;box-shadow:0 0 12px 3px rgba(95,168,255,.7)}
+.cam .haze{position:absolute;inset:0;background:radial-gradient(70% 46% at 46% 34%,rgba(255,150,120,.22),transparent 72%)}
+.cam-scrim{position:absolute;left:0;right:0;bottom:0;height:44%;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.30) 42%,rgba(0,0,0,.62) 100%)}
+.qr{position:absolute;left:66px;top:355px;width:300px;height:310px}
+.qr .c{position:absolute;width:44px;height:44px;border:4px solid #fff;box-sizing:border-box}
+.qr .tl{left:0;top:0;border-right:0;border-bottom:0}
+.qr .tr{right:0;top:0;border-left:0;border-bottom:0}
+.qr .bl{left:0;bottom:0;border-right:0;border-top:0}
+.qr .br{right:0;bottom:0;border-left:0;border-top:0}
+.scan-hint{position:absolute;left:36px;bottom:95px;color:#fff}
+.scan-hint b{display:block;font-size:19px;font-weight:600}
+.scan-hint span{display:block;font-size:15px;color:rgba(255,255,255,.72);margin-top:4px}
+.ghost-btn{position:absolute;left:36px;right:36px;bottom:14px;height:58px;border:1.5px solid rgba(160,120,255,.85);border-radius:10px;background:rgba(255,255,255,.04);color:#b99cff;font-size:16px;cursor:pointer}
+.ghost-btn:hover{background:rgba(160,120,255,.12)}
+
+/* ---------- 传输方式弹窗 ---------- */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.58);z-index:5;display:none}
+.page.dlg .dim{display:block}
+.dialog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:320px;background:#fff;border-radius:5px;z-index:6;display:none;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.page.dlg .dialog{display:block}
+.dialog h3{margin:0;padding:19px 20px 10px;font-size:17px;font-weight:600;color:#111318}
+.dialog ul{margin:0;padding:0 0 8px;list-style:none}
+.dialog li{border-bottom:1px solid #eceef1}
+.dialog li:last-child{border-bottom:0}
+.dialog .row{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;font-size:16px;color:#111318;cursor:pointer;position:relative}
+.dialog li.sel{background:#e9e9e9;border-radius:8px;margin:0 8px;padding:14px 12px}
+.dialog li.sel .row{color:#a3a3a3}
+.dialog .switch{width:34px;height:18px;border-radius:999px;background:#cfcfcf;position:relative;flex:0 0 34px;display:none}
+  .dialog li.sel .switch{display:block}
+.dialog .switch::after{content:'';position:absolute;right:1px;top:1px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+
+/* ---------- 发现设备 ---------- */
+.dev-list{position:absolute;left:0;right:0;top:58px;bottom:0;background:#fff}
+.dev-item{position:absolute;left:40px;right:26px;top:72px}
+.dev-item b{display:block;font-size:19px;font-weight:500;color:#111318}
+.dev-item span{display:block;font-size:13px;color:var(--ink3);margin-top:2px}
+.dev-item .chev{position:absolute;right:8px;top:2px;color:#8c929b}
+.dev-item .chev svg{width:13px;height:22px;display:block}
+.dev-item .wifiic{position:absolute;right:40px;top:6px;color:#d9dbe0}
+.dev-item .wifiic svg{width:18px;height:18px;display:block}
+.dev-rule{position:absolute;left:175px;right:10px;top:134px;height:1px;background:#eceef2}
+
+/* ---------- 正在配置 ---------- */
+.cfg-head{position:absolute;left:0;right:0;top:0;height:76px;background:#fff;display:flex;align-items:center;padding:0 20px;z-index:2}
+.cfg-head h2{margin:0;font-size:21px;font-weight:700;color:#111318}
+.cfg-head::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:#eceef2}
+.cfg-body{position:absolute;left:0;right:0;top:76px;bottom:0;background:var(--page-bg)}
+.globe-wrap{position:absolute;left:0;right:0;top:48px;height:220px}
+.globe-wrap .gsvg{position:absolute;left:50%;top:0;transform:translateX(-50%);width:224px;height:224px}
+.gbadge{position:absolute;left:calc(50% + 33px);top:100px;margin:0;width:52px;height:52px;border-radius:50%;background:var(--brand);display:grid;place-items:center;box-shadow:0 6px 16px rgba(109,63,214,.3)}
+.gbadge svg{width:26px;height:26px;color:#fff}
+.ckrow{position:absolute;left:132px;display:flex;align-items:center;gap:16px}
+.ckrow.r1{top:319px}
+.ckrow.r2{top:377px}
+.ck{width:27px;height:27px;border-radius:50%;background:var(--brand);display:grid;place-items:center;flex:0 0 27px}
+.ck svg{width:15px;height:15px}
+.ckrow b{font-size:17px;font-weight:500;color:#111318}
+.ckrow .t{font-size:15px;color:var(--ink2)}
+.cfg-ok{position:absolute;left:0;right:0;top:444px;margin:0;text-align:center;font-size:16px;color:#6b6b7a}
+.page.on .ckrow{animation:fade .45s ease both}
+.page.on .ckrow.r2{animation-delay:.25s}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.page.on .cfg-ok{animation:fade .45s ease .3s both}
+
+/* ---------- 已添加设备 ---------- */
+.room-label{position:absolute;left:20px;top:252px;color:#fff;font-size:15px}
+.info-ic{position:absolute;right:22px;top:246px;width:26px;height:26px;border-radius:50%;border:1.6px solid rgba(150,110,255,.9);color:rgba(150,110,255,.95);display:grid;place-items:center;font-size:14px;background:rgba(255,255,255,.12)}
+.devgrid{position:absolute;left:22px;right:22px;top:318px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.dcard{background:#fff;border-radius:16px;height:140px;padding:14px 14px 10px;display:flex;flex-direction:column;box-shadow:0 6px 16px rgba(20,20,30,.10)}
+.dcard .top{display:flex;align-items:flex-start;justify-content:space-between}
+.dcard .glyph{width:40px;height:40px;color:#15181d}
+.dcard .glyph svg{width:40px;height:40px;display:block}
+.dcard .pw{width:31px;height:31px;border-radius:50%;background:var(--brand);border:0;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 9px rgba(109,63,214,.35)}
+.dcard .pw svg{width:17px;height:17px;color:#fff}
+.dcard .nm{margin-top:auto;font-size:13px;color:#15181d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- 说明 ---------- */
+.note{margin:8px 0 0;font-size:12px;color:#4d5a6c;background:#fff;border:1px solid #dde1e8;border-radius:10px;padding:8px 12px;max-width:760px}
+.note b{color:#1f2937}
+.flowlist{margin:9px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:5px}
+.flowlist li{background:#fff;border:1px solid #dde1e8;border-radius:999px;padding:3px 10px;font-size:11px;color:#536274}
+.flowlist li b{color:var(--brand)}
+/* 手指点击提示 */
+.finger{position:absolute;width:0;height:0;z-index:30;pointer-events:none;opacity:0;animation:fingerIn .4s ease forwards}
+.finger .hand{position:absolute;left:-20px;top:-8px;font-size:40px;line-height:1;filter:drop-shadow(0 4px 9px rgba(0,0,0,.5));transform-origin:50% 12%;animation:fingerTap 1.5s ease-in-out infinite}
+.finger .ring{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 0 2px rgba(109,63,214,.6);animation:ring 1.5s ease-out infinite}
+@keyframes fingerIn{from{opacity:0}to{opacity:1}}
+@keyframes fingerTap{0%,100%{transform:translateY(5px) rotate(-10deg)}50%{transform:translateY(-5px) rotate(-10deg)}}
+@keyframes ring{0%{transform:scale(.45);opacity:.95}70%{transform:scale(2.2);opacity:0}100%{transform:scale(2.2);opacity:0}}
+/* 发现设备：进入 1 秒后设备才出现 */
+.dev-item,.dev-rule{opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .4s ease,transform .4s ease}
+.page.on.ready .dev-item,.page.on.ready .dev-rule{opacity:1;transform:none;pointer-events:auto}
+.hot{position:relative}
+.hot::after{content:'';position:absolute;inset:-6px;border-radius:12px;border:2px dashed rgba(109,63,214,.5);opacity:0;transition:opacity .2s;pointer-events:none}
+.hot:hover::after{opacity:1}
+</style>
+<style>
+/* Docs embed: keep the original interactive flow; hide only the surrounding prose. */
+.doc>h1,.lead,.flowlist,.nav,.shotcap,.note{display:none!important}
+.doc{max-width:none!important;margin:0!important;padding:8px 0!important}
+.stage{display:block!important;margin:0!important}
+.phonewrap{padding:0!important;overflow:hidden!important}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1 data-i18n="h1">MiniHub 手机 App · 添加设备流程（可点击走完）</h1>
+  <p class="lead" data-i18n="lead">按截图还原的 6 个界面：设备（空）→ 添加设备（扫码）→ 选择传输方式 → 发现设备 → 正在配置 → 设备（已添加）。界面内元素可直接点击跳转到下一屏，需要点击的位置都会有一只手指提示；跳到「发现设备」后等 1 秒设备才出现。左侧列表也可直接跳到任意一屏。</p>
+  <ul class="flowlist">
+    <li><b>0</b> <span data-i18n="flow0">添加设备</span></li><li><b>1</b> <span data-i18n="flow1">我没有二维码</span></li><li><b>2</b> On Network</li><li><b>4</b> 30EDA0F40818</li><li><b>5</b> <span data-i18n="flow5">完成</span></li><li><b>6</b> <span data-i18n="flow6">设备（已添加）</span></li>
+  </ul>
+
+  <div class="stage">
+    <aside class="nav">
+      <h3 data-i18n="navTitle">界面流程</h3>
+      <button type="button" data-go="devices-empty" class="on"><span data-i18n="nav0">0 · 设备（空态）</span><i data-i18n="nav0h">点击「添加设备」进入扫码</i></button>
+      <button type="button" data-go="scan"><span data-i18n="nav1">1 · 添加设备（扫码）</span><i data-i18n="nav1h">点击「我没有二维码」</i></button>
+      <button type="button" data-go="dialog"><span data-i18n="nav2">2 · 选择传输方式</span><i data-i18n="nav2h">点击「On Network」</i></button>
+      <button type="button" data-go="found"><span data-i18n="nav4">4 · 发现设备</span><i data-i18n="nav4h">点击 30EDA0F40818</i></button>
+      <button type="button" data-go="configuring"><span data-i18n="nav5">5 · 正在配置</span><i data-i18n="nav5h">点击「完成」</i></button>
+      <button type="button" data-go="devices-full"><span data-i18n="nav6">6 · 设备（已添加）</span><i data-i18n="nav6h">右上「+」可再次添加</i></button>
+      <p class="hint" data-i18n-html="hint"><b>操作：</b>在右侧手机预览里直接点按控件即可走完整个流程；左上角 ← 可返回上一屏。</p>
+    </aside>
+
+    <div>
+      <p class="shotcap" id="cap">0 · 设备（空态）<span>MiniHub App</span></p>
+      <div class="phonewrap">
+        <div class="phframe">
+        <div class="phone" id="phone">
+
+          <!-- 状态栏 -->
+          <div class="statusbar">
+            <div class="sb-l">
+              <div class="sb-net"><b>4G+HD</b><i class="bars"><span style="height:3px"></span><span style="height:5px"></span><span style="height:8px"></span></i></div>
+              <div class="sb-time">19:36</div>
+              <span class="sb-ic green"><svg viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="11" rx="2" fill="#2fd06a"/><path d="M4 11.5 6.5 8l2 2.2L10.5 8 12 10" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="sb-ic"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="#fff" stroke-width="1.5"/><circle cx="8" cy="8" r="2.2" fill="#fff"/></svg></span>
+            </div>
+            <div class="sb-r">
+              <span class="sb-ic"><svg viewBox="0 0 16 16"><path d="M7 1.5v13l4-4-8-6M7 1.5l4 4-8 6" fill="none" stroke="#fff" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+              <span class="sb-ic"><svg viewBox="0 0 16 16"><g fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"><path d="M1.8 6.1a9.6 9.6 0 0 1 12.4 0"/><path d="M4.1 8.7a6 6 0 0 1 7.8 0"/><path d="M6.4 11.2a2.6 2.6 0 0 1 3.2 0"/></g><circle cx="8" cy="13.4" r="1" fill="#fff"/></svg></span>
+              <span class="sb-bat"><svg viewBox="0 0 27 14"><rect x="1" y="2.4" width="21.5" height="9.2" rx="2.6" fill="none" stroke="#fff" stroke-width="1.2"/><rect x="23.4" y="5.2" width="2.2" height="3.6" rx="1" fill="#fff"/><text x="11.7" y="10.8" font-size="8" fill="#fff" text-anchor="middle" font-family="Arial,Helvetica,sans-serif">88</text></svg></span>
+            </div>
+          </div>
+
+          <div class="pages">
+
+            <!-- 0 设备（空态） -->
+            <section class="page on" data-page="devices-empty">
+              <div class="room"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><i class="r6"></i></div>
+              <h1 class="dev-title" data-i18n="devices">设备</h1>
+              <div class="tabs"><span class="pill" data-i18n="allDevices">所有设备</span><span class="plain">Home</span></div>
+              <button class="kebab" type="button" aria-label="更多" data-i18n-aria="more"><svg viewBox="0 0 8 26" fill="currentColor"><circle cx="4" cy="5" r="3"/><circle cx="4" cy="13" r="3"/><circle cx="4" cy="21" r="3"/></svg></button>
+              <div class="empty-art">
+                <svg viewBox="0 0 270 210">
+                  <path d="M135 26 205 60 135 95 65 60Z" fill="#e4dcf6"/>
+                  <g stroke="#b9aee6" stroke-width="1.3" fill="none" opacity=".85">
+                    <path d="M87 42 157 76"/><path d="M110 32 180 66"/><path d="M100 51 170 85"/><path d="M122 41 192 75"/><path d="M78 51 148 85"/>
+                  </g>
+                  <path d="M135 95 205 60 205 128 135 164Z" fill="#f5f3fc"/>
+                  <path d="M135 95 65 60 65 128 135 164Z" fill="#cdc1ee"/>
+                  <path d="M135 95 205 60 205 128 135 164Z" fill="none" stroke="#dcd6f1" stroke-width="1"/>
+                  <circle cx="180" cy="92" r="36" fill="rgba(255,255,255,.30)"/>
+                  <circle cx="180" cy="92" r="36" fill="none" stroke="#8a6ae6" stroke-width="5"/>
+                  <path d="M206 118 224 137" stroke="#8a6ae6" stroke-width="10" stroke-linecap="round"/>
+                  <circle cx="68" cy="52" r="18" fill="#6d3fd6"/>
+                  <text x="68" y="60" text-anchor="middle" font-size="23" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif">?</text>
+                </svg>
+              </div>
+              <p class="empty-txt" data-i18n="noDevices">未添加设备</p>
+              <button class="btn" type="button" data-go="scan"><span data-i18n="addDevice">添加设备</span></button>
+              <nav class="tabbar">
+                <div class="ti on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.1 2.7 11a1 1 0 0 0 .65 1.76H5.1v6.7A1.24 1.24 0 0 0 6.34 20.7h3.06v-4.8a2.6 2.6 0 0 1 5.2 0v4.8h3.06A1.24 1.24 0 0 0 18.9 19.4v-6.7h1.65A1 1 0 0 0 21.3 11Z"/></svg><span data-i18n="devices">设备</span></div>
+                <div class="ti"><span style="position:relative"><svg viewBox="0 0 24 24"><rect x="3.2" y="5" width="17.6" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.2 9.8h17.6M8 2.8v3.6M16 2.8v3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 12.6h3M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><i class="cal-badge">25</i></span><span data-i18n="schedules">定时任务</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="currentColor"/><path d="M10 8.2 16 12l-6 3.8Z" fill="#fff"/></svg><span data-i18n="scenes">场景</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M2.6 21.4 22.4 2.4 13.9 21.6l-2.4-7.9Z"/></svg><span data-i18n="automation">自动化</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.1 12.9a7.4 7.4 0 0 0 .1-1.9 7.4 7.4 0 0 0-.1-1.9l2-1.5a.5.5 0 0 0 .1-.6L19.4 4.7a.5.5 0 0 0-.6-.2l-2.4 1a7 7 0 0 0-1.6-.9L14.4 2a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4L9.2 4.5a7 7 0 0 0-1.6.9l-2.4-1a.5.5 0 0 0-.6.2L2.7 8.4a.5.5 0 0 0 .1.6l2 1.5a7.6 7.6 0 0 0 0 3.8l-2 1.5a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1a7 7 0 0 0 1.6.9l.4 2.4c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.4a7 7 0 0 0 1.6-.9l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6ZM12 15.4a3.4 3.4 0 1 1 0-6.8 3.4 3.4 0 0 1 0 6.8Z"/></svg><span data-i18n="settings">设置</span></div>
+              </nav>
+            </section>
+
+            <!-- 1 添加设备（扫码）+ 2/3 弹窗 -->
+            <section class="page" data-page="scan">
+              <header class="appbar"><button class="back" type="button" data-back="1" aria-label="返回" data-i18n-aria="back"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 class="title-plain" data-i18n="addDevice">添加设备</h2></header>
+              <div class="cam">
+                <div class="croom"></div><div class="ctable"></div><div class="cstrip"></div>
+                <div class="bulb b1"></div><div class="bulb b2"></div><div class="cdev"></div><div class="haze"></div>
+              </div>
+              <div class="qr"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i></div>
+              <div class="cam-scrim"></div>
+              <div class="scan-hint"><b data-i18n="findQr">寻找二维码</b><span data-i18n="scanHint">请将摄像头对准二维码。</span></div>
+              <button class="ghost-btn" type="button" data-go="dialog" data-i18n="noQr">我没有二维码</button>
+
+              <div class="dim"></div>
+              <div class="dialog" id="dlg">
+                <h3 data-i18n="pickTransport">选择设备配置传输方式</h3>
+                <ul>
+                  <li data-row="ble"><div class="row">BLE</div></li>
+                  <li data-row="softap"><div class="row">SoftAP</div></li>
+                  <li data-row="matter"><div class="row">Matter</div></li>
+                  <li data-row="on-network" id="rowOn"><div class="row">On Network<span class="switch"></span></div></li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 4 发现设备 -->
+            <section class="page" data-page="found">
+              <header class="appbar"><button class="back" type="button" data-back="1" aria-label="返回" data-i18n-aria="back"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 class="title-plain" data-i18n="discover">发现设备</h2></header>
+              <div class="dev-list">
+                <div class="dev-item" id="devRow">
+                  <b>30EDA0F40818</b>
+                  <span>30EDA0F40818</span>
+                  <span class="wifiic"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8.4a14 14 0 0 1 18 0"/><path d="M6.4 12a9 9 0 0 1 11.2 0"/><path d="M9.8 15.6a4.2 4.2 0 0 1 4.4 0"/></g><circle cx="12" cy="19.4" r="1.5" fill="currentColor"/></svg></span>
+                  <span class="chev"><svg viewBox="0 0 13 22"><path d="M3 3l7 8-7 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </div>
+                <div class="dev-rule"></div>
+              </div>
+            </section>
+
+            <!-- 5 正在配置 -->
+            <section class="page" data-page="configuring">
+              <header class="cfg-head"><h2 data-i18n="configuring">正在配置</h2></header>
+              <div class="cfg-body">
+                <div class="globe-wrap">
+                  <svg class="gsvg" viewBox="0 0 240 240">
+                    <circle cx="120" cy="120" r="76" fill="#fff" stroke="#e7e7ef" stroke-width="2"/>
+                    <g fill="#cec2ee">
+                      <path d="M103 50c14 4 24 10 30 19 6 9 4 15-3 19-7 4-16 2-22-2-6-4-9-2-13 4-4 6-10 8-16 4-6-4-8-13-3-21 4-8 12-14 18-18 4-2 6-6 9-5Z"/>
+                      <path d="M151 99c9 0 17 5 21 11 4 7 2 13-3 17-4 5-10 6-14 11-4 4-4 10-9 14-4 4-11 4-15-1-4-4-4-10-1-16 2-6 6-13 5-19 0-6 2-15 8-17Z"/>
+                      <path d="M69 131c7-2 13 0 17 5 4 4 6 10 4 16-3 7-7 13-13 15-6 2-12-2-14-8-2-6-2-15 0-21 1-4 3-7 6-7Z"/>
+                      <path d="M129 149c6 0 12 4 14 10 2 7 0 15-4 21-4 6-11 10-15 8-4-2-6-9-4-15 2-6 6-12 4-19 0-4 1-5 5-5Z"/>
+                    </g>
+                    <g fill="none" stroke="#f0f0f6" stroke-width="1.6">
+                      <ellipse cx="120" cy="120" rx="48" ry="76"/>
+                      <path d="M44 120h152"/>
+                    </g>
+                    <ellipse cx="120" cy="120" rx="88" ry="72" fill="none" stroke="#d2d2de" stroke-width="2.4" transform="rotate(-16 120 120)"/>
+                    <circle cx="120" cy="43" r="4.2" fill="#b6b6c6"/>
+                    <circle cx="120" cy="197" r="4.2" fill="#b6b6c6"/>
+                  </svg>
+                  <div class="gbadge"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2.4 9.1a15 15 0 0 1 19.2 0"/><path d="M6.2 13a9.6 9.6 0 0 1 11.6 0"/><path d="M9.9 16.8a4.2 4.2 0 0 1 4.2 0"/></g><circle cx="12" cy="20.6" r="1.5" fill="currentColor"/></svg></div>
+                </div>
+                <div class="ckrow r1"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12.4 10 17.4 19 6.8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b data-i18n="confirmAssoc">确认节点关联</b></div>
+                <div class="ckrow r2"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12.4 10 17.4 19 6.8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b data-i18n="setupNode">设置节点</b></div>
+                <p class="cfg-ok" data-i18n="addedOk">设备添加成功！</p>
+                <button class="btn small done" type="button" data-go="devices-full"><span data-i18n="done">完成</span></button>
+              </div>
+            </section>
+
+            <!-- 6 设备（已添加） -->
+            <section class="page" data-page="devices-full">
+              <div class="room"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><i class="r6"></i></div>
+              <h1 class="dev-title" data-i18n="devices">设备</h1>
+              <button class="addplus" type="button" data-go="scan" aria-label="添加设备" data-i18n-aria="addDevice"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+              <div class="tabs"><span class="pill" data-i18n="allDevices">所有设备</span><span class="plain">Home</span></div>
+              <button class="kebab" type="button" aria-label="更多" data-i18n-aria="more"><svg viewBox="0 0 8 26" fill="currentColor"><circle cx="4" cy="5" r="3"/><circle cx="4" cy="13" r="3"/><circle cx="4" cy="21" r="3"/></svg></button>
+              <span class="room-label">MiniHub</span>
+              <span class="info-ic">i</span>
+              <div class="devgrid">
+                <div class="dcard">
+                  <div class="top"><span class="glyph"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h24l-5 12H17Z"/><path d="M24 20v-6"/><path d="M18 14h12"/><path d="M8 36h8M20 38h8M32 36h8"/></svg></span>
+                    <button class="pw" type="button" aria-label="电源" data-i18n-aria="power"><svg viewBox="0 0 24 24"><path d="M12 3.6v8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M7.4 6.6a6.9 6.9 0 1 0 9.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+                  <div class="nm">ble_mesh.bm…</div>
+                </div>
+                <div class="dcard">
+                  <div class="top"><span class="glyph"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="6" width="34" height="36" rx="4"/><path d="M13 18h22M13 28h22"/><circle cx="20" cy="18" r="3.2" fill="#fff"/><circle cx="28" cy="28" r="3.2" fill="#fff"/></svg></span>
+                    <button class="pw" type="button" aria-label="电源" data-i18n-aria="power"><svg viewBox="0 0 24 24"><path d="M12 3.6v8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M7.4 6.6a6.9 6.9 0 1 0 9.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+                  <div class="nm">ble_mesh.bm…</div>
+                </div>
+                <div class="dcard">
+                  <div class="top"><span class="glyph"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 24h28l-6 12H16Z"/><path d="M24 24v-4"/><path d="M18 18h12"/><path d="M24 6v4M13 12l3 3M35 12l-3 3"/></svg></span>
+                    <button class="pw" type="button" aria-label="电源" data-i18n-aria="power"><svg viewBox="0 0 24 24"><path d="M12 3.6v8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M7.4 6.6a6.9 6.9 0 1 0 9.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+                  <div class="nm">ble_mesh.bm…</div>
+                </div>
+                <div class="dcard">
+                  <div class="top"><span class="glyph"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="8" width="36" height="30" rx="3"/><path d="M24 8v30"/><path d="M11 14h8M27 14h10"/></svg></span>
+                    <button class="pw" type="button" aria-label="电源" data-i18n-aria="power"><svg viewBox="0 0 24 24"><path d="M12 3.6v8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M7.4 6.6a6.9 6.9 0 1 0 9.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+                  <div class="nm">MiniHub Gate…</div>
+                </div>
+              </div>
+              <nav class="tabbar">
+                <div class="ti on"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.1 2.7 11a1 1 0 0 0 .65 1.76H5.1v6.7A1.24 1.24 0 0 0 6.34 20.7h3.06v-4.8a2.6 2.6 0 0 1 5.2 0v4.8h3.06A1.24 1.24 0 0 0 18.9 19.4v-6.7h1.65A1 1 0 0 0 21.3 11Z"/></svg><span data-i18n="devices">设备</span></div>
+                <div class="ti"><span style="position:relative"><svg viewBox="0 0 24 24"><rect x="3.2" y="5" width="17.6" height="16" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.2 9.8h17.6M8 2.8v3.6M16 2.8v3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 12.6h3M7 16h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><i class="cal-badge">25</i></span><span data-i18n="schedules">定时任务</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="currentColor"/><path d="M10 8.2 16 12l-6 3.8Z" fill="#fff"/></svg><span data-i18n="scenes">场景</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M2.6 21.4 22.4 2.4 13.9 21.6l-2.4-7.9Z"/></svg><span data-i18n="automation">自动化</span></div>
+                <div class="ti"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.1 12.9a7.4 7.4 0 0 0 .1-1.9 7.4 7.4 0 0 0-.1-1.9l2-1.5a.5.5 0 0 0 .1-.6L19.4 4.7a.5.5 0 0 0-.6-.2l-2.4 1a7 7 0 0 0-1.6-.9L14.4 2a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4L9.2 4.5a7 7 0 0 0-1.6.9l-2.4-1a.5.5 0 0 0-.6.2L2.7 8.4a.5.5 0 0 0 .1.6l2 1.5a7.6 7.6 0 0 0 0 3.8l-2 1.5a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1a7 7 0 0 0 1.6.9l.4 2.4c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.4a7 7 0 0 0 1.6-.9l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6ZM12 15.4a3.4 3.4 0 1 1 0-6.8 3.4 3.4 0 0 1 0 6.8Z"/></svg><span data-i18n="settings">设置</span></div>
+              </nav>
+            </section>
+
+          </div>
+        </div>
+        </div>
+      </div>
+      <p class="note" id="note"><b>0 · 设备（空态）</b> — 点击底部紫色「添加设备」按钮进入扫码页。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const I18N = {
+    zh: {
+      docTitle: 'MiniHub 手机 App · 添加设备流程预览',
+      h1: 'MiniHub 手机 App · 添加设备流程（可点击走完）',
+      lead: '按截图还原的 6 个界面：设备（空）→ 添加设备（扫码）→ 选择传输方式 → 发现设备 → 正在配置 → 设备（已添加）。界面内元素可直接点击跳转到下一屏，需要点击的位置都会有一只手指提示；跳到「发现设备」后等 1 秒设备才出现。左侧列表也可直接跳到任意一屏。',
+      flow0: '添加设备', flow1: '我没有二维码', flow5: '完成', flow6: '设备（已添加）',
+      navTitle: '界面流程',
+      nav0: '0 · 设备（空态）', nav0h: '点击「添加设备」进入扫码',
+      nav1: '1 · 添加设备（扫码）', nav1h: '点击「我没有二维码」',
+      nav2: '2 · 选择传输方式', nav2h: '点击「On Network」',
+      nav4: '4 · 发现设备', nav4h: '点击 30EDA0F40818',
+      nav5: '5 · 正在配置', nav5h: '点击「完成」',
+      nav6: '6 · 设备（已添加）', nav6h: '右上「+」可再次添加',
+      hint: '<b>操作：</b>在右侧手机预览里直接点按控件即可走完整个流程；左上角 ← 可返回上一屏。',
+      devices: '设备', allDevices: '所有设备', noDevices: '未添加设备', addDevice: '添加设备',
+      schedules: '定时任务', scenes: '场景', automation: '自动化', settings: '设置',
+      findQr: '寻找二维码', scanHint: '请将摄像头对准二维码。', noQr: '我没有二维码',
+      pickTransport: '选择设备配置传输方式', discover: '发现设备', configuring: '正在配置',
+      confirmAssoc: '确认节点关联', setupNode: '设置节点', addedOk: '设备添加成功！', done: '完成',
+      more: '更多', back: '返回', power: '电源',
+      noteEnd: '。',
+      caps: {
+        'devices-empty': ['0 · 设备（空态）', '点紫色「添加设备」进入扫码页'],
+        'scan':           ['1 · 添加设备（扫码）', '点描边按钮「我没有二维码」打开传输方式弹窗'],
+        'dialog':         ['2 · 选择设备配置传输方式', '点列表项「On Network」→ 直接跳到「发现设备」'],
+        'found':          ['4 · 发现设备', '搜索 1 秒后设备出现，点 30EDA0F40818 → 进入「正在配置」'],
+        'configuring':    ['5 · 正在配置', '点紫色「完成」→ 回到设备列表（已添加 4 个设备）'],
+        'devices-full':   ['6 · 设备（已添加）', '右上角「+」可再次进入添加流程']
+      }
+    },
+    en: {
+      docTitle: 'MiniHub phone app · Add-device flow preview',
+      h1: 'MiniHub phone app · Add-device flow (tap through)',
+      lead: 'Six screens reconstructed from screenshots: Devices (empty) → Add Device (scan) → Select transport → Discover Device → Configuring → Devices (added). Tap controls in the mockup to go to the next screen. A finger marks each tap. After Discover Device, the device appears after 1 second. The list on the left jumps to any screen.',
+      flow0: 'Add Device', flow1: "I don't have a QR code", flow5: 'Done', flow6: 'Devices (added)',
+      navTitle: 'Screen flow',
+      nav0: '0 · Devices (empty)', nav0h: 'Tap Add Device to open the scanner',
+      nav1: '1 · Add Device (scan)', nav1h: "Tap I don't have a QR code",
+      nav2: '2 · Select transport', nav2h: 'Tap On Network',
+      nav4: '4 · Discover Device', nav4h: 'Tap 30EDA0F40818',
+      nav5: '5 · Configuring', nav5h: 'Tap Done',
+      nav6: '6 · Devices (added)', nav6h: 'The + at the top right starts another add',
+      hint: '<b>Operation:</b> Tap controls in the phone preview to complete the flow. Use ← at the top left to go back.',
+      devices: 'Devices', allDevices: 'All Devices', noDevices: 'No devices added', addDevice: 'Add Device',
+      schedules: 'Schedules', scenes: 'Scenes', automation: 'Automation', settings: 'Settings',
+      findQr: 'Looking for a QR code', scanHint: 'Point the camera at the QR code.', noQr: "I don't have a QR code",
+      pickTransport: 'Select the provisioning transport', discover: 'Discover Device', configuring: 'Configuring',
+      confirmAssoc: 'Confirm node association', setupNode: 'Set up node', addedOk: 'Device added successfully!', done: 'Done',
+      more: 'More', back: 'Back', power: 'Power',
+      noteEnd: '.',
+      caps: {
+        'devices-empty': ['0 · Devices (empty)', 'Tap the purple Add Device button to open the scanner'],
+        'scan':           ['1 · Add Device (scan)', "Tap I don't have a QR code to open the transport dialog"],
+        'dialog':         ['2 · Select the provisioning transport', 'Tap On Network to jump to Discover Device'],
+        'found':          ['4 · Discover Device', 'The device appears after 1 second; tap 30EDA0F40818 to start Configuring'],
+        'configuring':    ['5 · Configuring', 'Tap the purple Done button to return to the device list with 4 devices'],
+        'devices-full':   ['6 · Devices (added)', 'The + at the top right starts the add flow again']
+      }
+    }
+  };
+  const lang = (document.documentElement.lang || 'zh-CN').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  const t = I18N[lang];
+  document.title = t.docTitle;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t[el.dataset.i18n]; });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t[el.dataset.i18nHtml]; });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t[el.dataset.i18nAria]); });
+  const caps = t.caps;
+  /* 每个界面「需要点击的点」，用手指图标提示（ax/ay 为落点在目标框内的比例） */
+  const targets = {
+    'devices-empty': [{ sel: '.page[data-page="devices-empty"] .btn', ax: 0.80, ay: 0.5 }],
+    'scan':           [{ sel: '.page[data-page="scan"] .ghost-btn', ax: 0.84, ay: 0.5 }],
+    'dialog':         [{ sel: '#rowOn', ax: 0.52, ay: 0.5 }],
+    'found':          [{ sel: '#devRow', ax: 0.88, ay: 0.32 }],
+    'configuring':    [{ sel: '.page[data-page="configuring"] .btn.done', ax: 0.80, ay: 0.5 }],
+    'devices-full':   []
+  };
+  const pages = [...document.querySelectorAll('.page')];
+  const navBtns = [...document.querySelectorAll('.nav button')];
+  const capEl = document.getElementById('cap');
+  const noteEl = document.getElementById('note');
+  const phone = document.getElementById('phone');
+  const onRow = document.getElementById('rowOn');
+  const devRow = document.getElementById('devRow');
+  const backMap = { 'dialog': 'scan', 'found': 'dialog', 'configuring': 'found', 'scan': 'devices-empty' };
+  let current = 'devices-empty';
+  let timers = [];
+
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function resetTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function clearFingers() {
+    phone.querySelectorAll('.finger').forEach(f => f.remove());
+  }
+
+  /* 在目标落点放一只会“点”的手指 */
+  function showFingers(id) {
+    clearFingers();
+    const list = targets[id] || [];
+    const pr = phone.getBoundingClientRect();
+    const sc = pr.width / 432;
+    list.forEach((t, i) => {
+      const el = document.querySelector(t.sel);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const f = document.createElement('div');
+      f.className = 'finger';
+      f.style.left = ((r.left - pr.left) / sc + r.width * t.ax / sc) + 'px';
+      f.style.top = ((r.top - pr.top) / sc + r.height * t.ay / sc) + 'px';
+      f.style.animationDelay = (i * 0.25) + 's';
+      f.innerHTML = '<span class="ring"></span><span class="hand">&#128070;</span>';
+      phone.appendChild(f);
+    });
+  }
+
+  function paint(id) {
+    resetTimers();
+    clearFingers();
+    const base = (id === 'dialog') ? 'scan' : id;
+    pages.forEach(p => {
+      p.classList.toggle('on', p.dataset.page === base);
+      p.classList.toggle('dlg', id === 'dialog');
+      p.classList.remove('ready');
+    });
+    onRow.classList.remove('sel');
+    navBtns.forEach(b => b.classList.toggle('on', b.dataset.go === id));
+    const c = caps[id];
+    capEl.innerHTML = c[0] + '<span>MiniHub App</span>';
+    noteEl.innerHTML = '<b>' + c[0] + '</b> — ' + c[1] + t.noteEnd;
+    current = id;
+    if (id === 'found') {
+      /* 跳到发现设备后，等 1 秒设备再出现 */
+      later(() => {
+        const pg = pages.find(x => x.dataset.page === 'found');
+        if (pg) pg.classList.add('ready');
+      }, 1000);
+      later(() => showFingers(id), 1150);
+    } else {
+      showFingers(id);
+    }
+  }
+
+  navBtns.forEach(b => b.addEventListener('click', () => paint(b.dataset.go)));
+
+  document.querySelectorAll('[data-go]').forEach(el => {
+    el.addEventListener('click', () => paint(el.dataset.go));
+  });
+
+  document.querySelectorAll('[data-back]').forEach(el => {
+    el.addEventListener('click', () => {
+      const back = backMap[current] || 'devices-empty';
+      paint(back);
+    });
+  });
+
+  /* 点 On Network：短暂按压反馈后直接进入「发现设备」 */
+  onRow.addEventListener('click', () => {
+    if (current !== 'dialog') return;
+    onRow.classList.add('sel');
+    later(() => paint('found'), 380);
+  });
+
+  devRow.addEventListener('click', () => { if (current === 'found') paint('configuring'); });
+
+  document.querySelectorAll('.dialog li').forEach(li => {
+    if (li.dataset.row === 'on-network') return;
+    li.addEventListener('click', () => {
+      document.querySelectorAll('.dialog li').forEach(x => x.classList.remove('sel'));
+      li.classList.add('sel');
+    });
+  });
+
+  /* 自适应缩放：保证整台手机在一屏内完整显示 */
+  const frame = document.querySelector('.phframe');
+  function fitPhone() {
+    /* 迭代收敛：缩到整台手机正好落在一屏内 */
+    let s = Math.min(0.8, window.innerHeight / 936);
+    for (let i = 0; i < 4; i++) {
+      frame.style.setProperty('--s', s.toFixed(4));
+      const over = document.documentElement.scrollHeight - window.innerHeight;
+      if (over <= 0) break;
+      s = Math.max(0.34, s - (over + 2) / 936);
+    }
+  }
+  window.addEventListener('resize', fitPhone);
+
+  paint('devices-empty');
+  fitPhone();
+})();
+</script>
+</body>
+</html>

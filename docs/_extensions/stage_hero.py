@@ -46,7 +46,7 @@ def _svg(lang: str) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
         f'viewBox="0 0 {w} {h}" '
         f'font-family="IBM Plex Sans, Noto Sans CJK SC, sans-serif" role="img">',
-        "<title>MiniHub — host firmware for a multi-protocol device hub</title>",
+        f"<title>MiniHub — {_esc(tagline)}</title>",
         "<style>"
         ":root{--ink:#f5f7fa;--mut:rgba(245,247,250,.72);--dim:rgba(245,247,250,.5);"
         "--line:rgba(245,247,250,.18)}"
@@ -65,7 +65,8 @@ def _svg(lang: str) -> str:
         ".fl{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:5 7;"
         "opacity:0}"
         ".dot{opacity:0}"
-        "@media (prefers-reduced-motion: reduce){.node,.fl,.dot{animation:none}"
+        "@media (prefers-reduced-motion: reduce){.node,.fl,.dot"
+        "{animation-name:none !important}"
         ".node{opacity:1}.dot{display:none}.fl{opacity:.45}}"
         "</style>",
         "<defs>"
@@ -114,10 +115,10 @@ def _svg(lang: str) -> str:
     return "\n".join(t)
 
 
-def stage_hero_banner() -> Path:
+def stage_hero_banner(*, staged: Path = _STAGED) -> Path:
     """Write the hero banner for each language."""
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
-        write_text(_STAGED / f"hero.{lang}.svg", _svg(lang))
-    (_STAGED / "hero.svg").unlink(missing_ok=True)
-    return _STAGED
+        write_text(staged / f"hero.{lang}.svg", _svg(lang))
+    (staged / "hero.svg").unlink(missing_ok=True)
+    return staged

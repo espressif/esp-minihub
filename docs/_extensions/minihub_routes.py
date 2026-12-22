@@ -1,14 +1,9 @@
 # SPDX-FileCopyrightText: 2026 MiniHub Contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Route map for the Host REST API, read out of ``minihub_web.c`` at build time.
+"""Partial route index extracted from the registration function in minihub_web.c.
 
-Every ``httpd_uri_t`` that ``minihub_web_attach()`` actually registers becomes a
-row: its URI, its method, whether its handler calls ``api_auth(req)``, and the
-Kconfig gate it sits under (if any). Nothing is typed by hand, so a route that is
-added, gated or un-gated shows up in the guide on the next build.
-
-Grouping is the only judgement left in this file — see GROUPS. Keep a group name to
-what the reader is doing, not to the C struct that holds the route.
+The scanner does not evaluate the preprocessor, follow delegated auth checks, or
+model runtime branches. This is not a list of reachable routes or a login policy.
 """
 
 from __future__ import annotations
@@ -22,6 +17,7 @@ from docutils.statemachine import StringList
 from sphinx.errors import ExtensionError
 
 from minihub_catalog_tables import _table
+from minihub_doc_inputs import note_inputs, reset_cache_on_read
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_SRC = ROOT / "components" / "minihub_web" / "minihub_web.c"
@@ -57,50 +53,79 @@ TITLES = {
 }
 
 
-def _attach_body(text: str) -> str:
-    start = text.index("minihub_web_attach")
-    return text[start:]
+_C_LEXEME = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", re.S)
+
+
+def _mask(text: str, *, strings: bool) -> str:
+    return _C_LEXEME.sub(
+        lambda m: re.sub(r"[^\n]", " ", m[0]) if strings or m[0].startswith("/") else m[0],
+        text,
+    )
+
+
+def _function_body(text: str, signature: str, masked: str | None = None) -> str | None:
+    if masked is None:
+        masked = _mask(text, strings=True)
+    m = re.search(signature + r"\s*\{", masked, re.M)
+    if not m:
+        return None
+    depth = 1
+    for delim in re.finditer(r"[{}]", masked[m.end():]):
+        depth += 1 if delim[0] == "{" else -1
+        if depth == 0:
+            return text[m.end():m.end() + delim.start()]
+    return None
 
 
 def _registrations(body: str) -> list[dict]:
     """One record per registered route, in source order, with its #if gate."""
     out: list[dict] = []
-    gated: list[str] = []
-    for line in body.splitlines():
-        s = line.strip()
-        m = re.match(r"#if(?:def)?\s+(\S+)", s)
-        if m:
-            gated.append(m.group(1))
-            continue
-        if re.match(r"#(else|elif)\b", s):
-            gated[-1:] = ["!"]
-            continue
-        if s.startswith("#endif"):
-            if gated:
-                gated.pop()
-            continue
-        m = re.search(r"minihub_web_add_uri\(server,\s*&(\w+)\)", s)
-        if m:
-            rec = _find_struct(body, m.group(1))
-            if rec:
-                rec["gate"] = gated[-1] if gated else ""
-                out.append(rec)
+    gated: list[list[str]] = []
+    body = _mask(re.sub(r"\\\n", "", body), strings=False)
+    tokens = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)"
+                        r"\b([^\n]*)|(?<!\w)minihub_web_add_uri\s*\(\s*server\s*,\s*&(\w+)\s*\)",
+                        re.M)
+    for m in tokens.finditer(_mask(body, strings=True)):
+        directive, expression, var = m.groups()
+        if directive in ("if", "ifdef", "ifndef"):
+            expr = expression.strip()
+            if directive != "if":
+                expr = ("!" if directive == "ifndef" else "") + f"defined({expr})"
+            gated.append([expr])
+        elif directive == "endif" and gated:
+            gated.pop()
+        elif directive in ("elif", "elifdef", "elifndef", "else") and gated:
+            expr = expression.strip()
+            if directive in ("elifdef", "elifndef"):
+                expr = ("!" if directive == "elifndef" else "") + f"defined({expr})"
+            gated[-1].append(expr)
+        elif directive:
+            raise ExtensionError(f"minihub-routes: unmatched #{directive} in attach")
+        else:
+            rec = _find_struct(body, var)
+            if rec is None:
+                raise ExtensionError(f"minihub-routes: unsupported route declaration for {var}")
+            checks = [f"!({expr})" for branches in gated for expr in branches[:-1]]
+            checks += [f"({branches[-1]})" for branches in gated if branches[-1]]
+            rec["gate"] = checks[0][1:-1] if len(checks) == 1 and checks[0][0] == "(" \
+                else " && ".join(checks)
+            out.append(rec)
+    if gated:
+        raise ExtensionError("minihub-routes: unterminated preprocessor branch in attach")
     return out
 
 
 def _find_struct(body: str, var: str) -> dict | None:
-    m = re.search(rf"httpd_uri_t\s+{re.escape(var)}\s*=\s*\{{(.*?)\}};", body, re.S)
-    if not m:
+    declarations = re.findall(rf"\bhttpd_uri_t\s+{re.escape(var)}\s*=\s*\{{(.*?)\}}\s*;", body, re.S)
+    if len(declarations) != 1:
         return None
-    inner = " ".join(m.group(1).split())
+    inner = " ".join(declarations[0].split())
     uri = re.search(r"\.uri\s*=\s*([^,]+)", inner)
     method = re.search(r"\.method\s*=\s*HTTP_(\w+)", inner)
     handler = re.search(r"\.handler\s*=\s*(\w+)", inner)
     if not (uri and method and handler):
         return None
-    raw_uri = uri.group(1).strip().strip('"')
-    if not raw_uri.startswith("/"):
-        raw_uri = _expand_macro(raw_uri)
+    raw_uri = _expand_macro(uri.group(1).strip())
     return {"uri": raw_uri, "method": method.group(1), "handler": handler.group(1),
             "var": var}
 
@@ -150,38 +175,25 @@ def _expand_macro(raw: str) -> str:
     return out
 
 
-def _handler_calls_auth(text: str, handler: str) -> bool | None:
-    """True/False if the handler body was found, None when it could not be located."""
-    m = re.search(rf"static esp_err_t {re.escape(handler)}\(httpd_req_t \*req\)\n\{{", text)
-    if not m:
+def _handler_calls_auth(text: str, handler: str, masked: str | None = None) -> bool | None:
+    """Whether a recognized helper is called directly, not whether auth is required."""
+    body = _function_body(text, rf"^[ \t]*static\s+esp_err_t\s+{re.escape(handler)}"
+                          r"\s*\([^)]*\)", masked)
+    if body is None:
         return None
-    rest = text[m.end():]
-    depth = 1
-    for i, ch in enumerate(rest):
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                body = rest[:i]
-                return "api_auth(" in body or "api_auth_any(" in body
-    return None
+    return bool(re.search(r"\bapi_auth(?:_any)?\s*\(", _mask(body, strings=True)))
 
 
 def routes() -> list[dict]:
     text = WEB_SRC.read_text(encoding="utf-8", errors="replace")
-    recs = _registrations(_attach_body(text))
-    missing = []
+    masked = _mask(text, strings=True)
+    body = _function_body(text, r"^[ \t]*esp_err_t\s+minihub_web_attach\s*\([^)]*\)", masked)
+    if body is None:
+        raise ExtensionError("minihub-routes: minihub_web_attach definition not found")
+    recs = _registrations(body)
     for r in recs:
-        auth = _handler_calls_auth(text, r["handler"])
-        if auth is None:
-            missing.append(r["handler"])
-            auth = False
-        r["auth"] = auth
+        r["auth"] = _handler_calls_auth(text, r["handler"], masked)
         r["group"] = _group_of(r["uri"])
-    if missing:
-        raise ExtensionError("minihub-routes: handler body not found for "
-                             + ", ".join(sorted(set(missing))))
     return recs
 
 
@@ -203,8 +215,8 @@ def _group_of(uri: str) -> str:
 def routes_rst(group: str, lang: str) -> list[str]:
     zh = lang.startswith("zh")
     en_title, zh_title = TITLES[group]
-    header = (["接口", "方法", "需要登录", "Kconfig 开关"] if zh
-              else ["Endpoint", "Method", "Login", "Kconfig gate"])
+    header = (["接口", "方法", "认证线索", "注册时的预处理条件"] if zh
+              else ["Endpoint", "Method", "Auth evidence", "Registration preprocessor condition"])
     rows = []
     for r in routes():
         if r["group"] != group:
@@ -212,13 +224,15 @@ def routes_rst(group: str, lang: str) -> list[str]:
         rows.append([
             f"``{r['uri']}``",
             r["method"],
-            ("是" if zh else "yes") if r["auth"] else ("否" if zh else "no"),
+            ("直接调用" if zh else "direct helper call") if r["auth"]
+            else ("未知" if zh else "unknown"),
             f"``{r['gate']}``" if r["gate"] else "—",
         ])
     if not rows:
         raise ExtensionError(f"minihub-routes: no routes in group {group!r}")
-    out = _table(header, [34, 10, 10, 46], rows)
-    out[0] = f".. list-table:: {zh_title if zh else en_title}"
+    out = _table(header, [34, 10, 17, 39], rows)
+    out[0] = (f".. list-table:: {zh_title}（部分源码索引）" if zh
+              else f".. list-table:: {en_title} (partial source index)")
     return out
 
 
@@ -233,6 +247,7 @@ class RoutesTable(Directive):
         if group not in TITLES:
             raise self.error(f"unknown route group {group!r} (use one of "
                              f"{', '.join(TITLES)})")
+        note_inputs(env, _MACRO_FILES)
         node = nodes.Element()
         self.state.nested_parse(StringList(routes_rst(group, env.config.language)), 0, node)
         return node.children
@@ -240,4 +255,5 @@ class RoutesTable(Directive):
 
 def setup(app):
     app.add_directive("minihub-routes", RoutesTable)
+    reset_cache_on_read(app, _TEXT_CACHE)
     return {"parallel_read_safe": True, "version": "1.0"}

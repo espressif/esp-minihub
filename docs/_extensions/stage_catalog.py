@@ -8,57 +8,61 @@ Sphinx ``html_static_path`` ships ``_static/catalog/`` and
 
 from __future__ import annotations
 
-import shutil
+import io
 import zipfile
 from pathlib import Path
+
+from minihub_figure_kit import write_asset
 
 _DOCS_DIR = Path(__file__).resolve().parents[1]
 _REPO = _DOCS_DIR.parent
 _WIDGET = _REPO / "components" / "minihub_device_widget"
-_STAGED = _DOCS_DIR / "_static" / "catalog"
 
 
-def _copy_file(src: Path, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dest)
+def _zip_entry(zf: zipfile.ZipFile, src: Path, rel: str, data: bytes) -> None:
+    # Keep executable modes, but don't include filesystem timestamps in the zip.
+    entry = zipfile.ZipInfo(rel)
+    entry.external_attr = src.stat().st_mode << 16
+    zf.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
-def stage_catalog_assets() -> Path:
-    """Refresh ``docs/_static/catalog/`` from the widget component."""
-    if _STAGED.exists():
-        shutil.rmtree(_STAGED)
+def stage_catalog_assets(static_root: Path = _DOCS_DIR / "_static") -> Path:
+    """Refresh the staged catalog from the widget component."""
+    staged = static_root / "catalog"
     model_dir = _WIDGET / "model"
     if not model_dir.is_dir():
         raise FileNotFoundError(f"type catalog missing: {model_dir}")
 
-    for csv in sorted(model_dir.glob("*.csv")):
-        _copy_file(csv, _STAGED / "model" / csv.name)
-
+    sources = {f"model/{csv.name}": csv for csv in sorted(model_dir.glob("*.csv"))}
     images = _WIDGET / "images" / "devices"
-    if images.is_dir():
-        for svg in sorted(images.glob("*.svg")):
-            _copy_file(svg, _STAGED / "images" / "devices" / svg.name)
+    sources.update((f"images/devices/{svg.name}", svg) for svg in sorted(images.glob("*.svg")))
 
-    zip_path = _DOCS_DIR / "_static" / "catalog.zip"
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for path in sorted(_STAGED.rglob("*")):
-            if path.is_file():
-                zf.write(path, path.relative_to(_STAGED).as_posix())
-    return _STAGED
+    zip_path = static_root / "catalog.zip"
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel, src in sorted(sources.items()):
+            data = src.read_bytes()
+            write_asset(staged / rel, data)
+            _zip_entry(zf, src, rel, data)
+    for path in staged.rglob("*"):
+        if (not path.name.startswith(".minihub-stage-") and path.is_file()
+                and path.relative_to(staged).as_posix() not in sources):
+            path.unlink(missing_ok=True)
+    write_asset(zip_path, archive.getvalue())
+    return staged
 
 
 _SDK_SRC = _DOCS_DIR / "module_sdk"
-_SDK_ZIP = _DOCS_DIR / "_static" / "module_sdk.zip"
 
 
-def stage_module_sdk_zip() -> Path:
+def stage_module_sdk_zip(static_root: Path = _DOCS_DIR / "_static") -> Path:
     """Pack Plugin SDK headers, cmake, and pack scripts (same layout as docs/module_sdk/)."""
     include = _SDK_SRC / "include"
     if not include.is_dir():
         raise FileNotFoundError(f"module SDK missing: {include}")
 
-    _SDK_ZIP.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(_SDK_ZIP, "w", zipfile.ZIP_DEFLATED) as zf:
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
         extra = (
             _SDK_SRC / "README.md",
             _SDK_SRC / "host_export_allowlist.json",
@@ -73,11 +77,11 @@ def stage_module_sdk_zip() -> Path:
             if not real.is_file():
                 raise FileNotFoundError(f"module SDK zip missing {src}")
             # Git tree may symlink pack_*.py → tools/; zip always stores the file body.
-            zf.write(real, f"module_sdk/{src.name}")
+            _zip_entry(zf, real, f"module_sdk/{src.name}", real.read_bytes())
         for path in sorted(_SDK_SRC.rglob("*")):
             if not path.is_file():
                 continue
             rel = path.relative_to(_SDK_SRC).as_posix()
             if rel.startswith("include/") or rel.startswith("templates/"):
-                zf.write(path.resolve(), f"module_sdk/{rel}")
-    return _SDK_ZIP
+                _zip_entry(zf, path, f"module_sdk/{rel}", path.read_bytes())
+    return write_asset(static_root / "module_sdk.zip", archive.getvalue())

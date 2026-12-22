@@ -32,8 +32,8 @@ _STEPS = {
         ("Firmware starts", "MiniHub starting…"),
         ("Storage mounts", "/data and /store"),
         ("Uplinks prepared", "Ethernet up; Wi-Fi STA deferred"),
-        ("Web server up", "HTTP on port 80, before the radio stacks"),
-        ("Adapters start", "Zigbee / BLE Mesh / … as built"),
+        ("Web server up", "HTTP listening on port 80"),
+        ("Adapters start", "Enabled and allowed by radio policy"),
         ("Network address", "eth got IP / wifi got IP"),
         ("Hub ready", "net · prov · web_ui · lcd_ui · eth · wifi"),
     ],
@@ -41,8 +41,8 @@ _STEPS = {
         ("固件启动", "MiniHub starting…"),
         ("存储挂载", "/data 与 /store"),
         ("上行就绪", "以太网已起；Wi-Fi STA 延后"),
-        ("Web 服务就绪", "80 端口 HTTP，先于射频栈"),
-        ("适配器启动", "Zigbee / BLE Mesh / … 按构建"),
+        ("Web 服务就绪", "HTTP 开始监听 80 端口"),
+        ("适配器启动", "已启用并通过射频仲裁的适配器"),
         ("拿到地址", "eth got IP / wifi got IP"),
         ("Hub 就绪", "net · prov · web_ui · lcd_ui · eth · wifi"),
     ],
@@ -97,8 +97,8 @@ def _svg(lang: str) -> str:
         "stroke-dasharray:5 7;opacity:0}"
         ".dot{opacity:0}"
         "@media (prefers-reduced-motion: reduce){.ring,.fill,.fl,.dot"
-        "{animation:none}.fl{opacity:.5}.dot{display:none}"
-        ".fill{opacity:1}.node{fill:var(--accent)}}"
+        "{animation-name:none !important}.fl{opacity:.5}.dot{display:none}"
+        ".fill{opacity:1}}"
         "</style>",
         '<defs>'
         '<marker id="bd" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" '
@@ -154,11 +154,11 @@ def _svg(lang: str) -> str:
     return "\n".join(t)
 
 
-def stage_boot_diagram() -> Path:
+def stage_boot_diagram(*, staged: Path = _STAGED) -> Path:
     """Write the boot-sequence timeline for each language."""
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
-        write_text(_STAGED / f"boot_timeline.{lang}.svg", _svg(lang))
+        write_text(staged / f"boot_timeline.{lang}.svg", _svg(lang))
     # Drop a bare basename so Sphinx does not have to disambiguate two languages.
-    (_STAGED / "boot_timeline.svg").unlink(missing_ok=True)
-    return _STAGED
+    (staged / "boot_timeline.svg").unlink(missing_ok=True)
+    return staged

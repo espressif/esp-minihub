@@ -18,3 +18,4 @@ project = "MiniHub"
 copyright = f"2026 - {datetime.datetime.now(tz=datetime.timezone.utc).year}, MiniHub Contributors"
 pdf_title = "MiniHub 编程指南"
 language = "zh_CN"
+extensions = [*extensions, "minihub_host_c_zh"]  # noqa: F405

@@ -5,7 +5,7 @@
 --base:#f6f8fa}
 @media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--muted:#9fb0c0;
 --line:rgba(230,237,243,.20);--panel:#161b22;--base:#0d1117}}
-.t{fill:var(--ink);font-size:15px;font-weight:700}.d{fill:var(--muted);font-size:12.5px;font-family:IBM Plex Mono, Menlo, monospace}@keyframes spot{0%{opacity:0}1.5%{opacity:1}12%{opacity:1}14.5%{opacity:0}100%{opacity:0}}@keyframes breath{0%{transform:scale(1)}1.5%{transform:scale(1.12)}12%{transform:scale(1.12)}14.5%{transform:scale(1)}100%{transform:scale(1)}}@keyframes marchV{to{stroke-dashoffset:-22}}@keyframes drop{0%{transform:translateY(0);opacity:0}1.5%{opacity:1}12%{opacity:1}14.5%{transform:translateY(var(--span));opacity:0}100%{transform:translateY(var(--span));opacity:0}}.ring{fill:none;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}.node{fill:var(--panel);stroke:var(--line);stroke-width:2}.fill{opacity:0}.fl{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:5 7;opacity:0}.dot{opacity:0}@media (prefers-reduced-motion: reduce){.ring,.fill,.fl,.dot{animation:none}.fl{opacity:.5}.dot{display:none}.fill{opacity:1}.node{fill:var(--accent)}}</style>
+.t{fill:var(--ink);font-size:15px;font-weight:700}.d{fill:var(--muted);font-size:12.5px;font-family:IBM Plex Mono, Menlo, monospace}@keyframes spot{0%{opacity:0}1.5%{opacity:1}12%{opacity:1}14.5%{opacity:0}100%{opacity:0}}@keyframes breath{0%{transform:scale(1)}1.5%{transform:scale(1.12)}12%{transform:scale(1.12)}14.5%{transform:scale(1)}100%{transform:scale(1)}}@keyframes marchV{to{stroke-dashoffset:-22}}@keyframes drop{0%{transform:translateY(0);opacity:0}1.5%{opacity:1}12%{opacity:1}14.5%{transform:translateY(var(--span));opacity:0}100%{transform:translateY(var(--span));opacity:0}}.ring{fill:none;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}.node{fill:var(--panel);stroke:var(--line);stroke-width:2}.fill{opacity:0}.fl{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:5 7;opacity:0}.dot{opacity:0}@media (prefers-reduced-motion: reduce){.ring,.fill,.fl,.dot{animation-name:none !important}.fl{opacity:.5}.dot{display:none}.fill{opacity:1}}</style>
 <defs><marker id="bd" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#1c8fb8"/></marker><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#14202e" flood-opacity="0.10"/></filter>
 <linearGradient id="bfill0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8362d"/><stop offset="1" stop-color="#e8362d" stop-opacity=".55"/></linearGradient>
 <linearGradient id="bfill1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c8fb8"/><stop offset="1" stop-color="#1c8fb8" stop-opacity=".55"/></linearGradient>
@@ -55,12 +55,12 @@
 <circle class="fill" cx="58" cy="336" r="11" fill="url(#bfill3)" style="animation:spot 7.7s linear infinite;animation-delay:3.3s"/>
 <circle class="ring" cx="58" cy="336" r="21" stroke="#c77f0a" style="animation:spot 7.7s linear infinite,breath 7.7s ease-in-out infinite;animation-delay:3.3s,3.3s"/>
 <text x="92" y="333" class="t">Web 服务就绪</text>
-<text x="92" y="352" class="d">80 端口 HTTP，先于射频栈</text>
+<text x="92" y="352" class="d">HTTP 开始监听 80 端口</text>
 <circle cx="58" cy="416" r="15" class="node"/>
 <circle class="fill" cx="58" cy="416" r="11" fill="url(#bfill4)" style="animation:spot 7.7s linear infinite;animation-delay:4.4s"/>
 <circle class="ring" cx="58" cy="416" r="21" stroke="#7c5cff" style="animation:spot 7.7s linear infinite,breath 7.7s ease-in-out infinite;animation-delay:4.4s,4.4s"/>
 <text x="92" y="413" class="t">适配器启动</text>
-<text x="92" y="432" class="d">Zigbee / BLE Mesh / … 按构建</text>
+<text x="92" y="432" class="d">已启用并通过射频仲裁的适配器</text>
 <circle cx="58" cy="496" r="15" class="node"/>
 <circle class="fill" cx="58" cy="496" r="11" fill="url(#bfill5)" style="animation:spot 7.7s linear infinite;animation-delay:5.5s"/>
 <circle class="ring" cx="58" cy="496" r="21" stroke="#d6336c" style="animation:spot 7.7s linear infinite,breath 7.7s ease-in-out infinite;animation-delay:5.5s,5.5s"/>

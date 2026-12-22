@@ -20,7 +20,7 @@
 var DOCUMENTATION_VERSIONS = {
   DEFAULTS: { has_targets: false },
   VERSIONS: [
-    { name: "latest", has_targets: false }
+    { name: "latest", has_targets: false },
     // { name: "v1.0.0", has_targets: false },
   ]
 };

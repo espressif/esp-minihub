@@ -25,6 +25,7 @@ from xml.sax.saxutils import escape as _esc
 from sphinx.errors import ExtensionError
 
 from minihub_figure_kit import text_width as _tw, wrap_words as _wrap_words, write_text
+from minihub_figure_kit import TOUR_CSS, TOUR_STATUS, tour_controls, tour_script
 
 _DOCS_DIR = Path(__file__).resolve().parents[1]
 _STAGED = _DOCS_DIR / "_static" / "architecture"
@@ -92,7 +93,7 @@ LAYERS: list[dict] = [
                ("Thread", "Thread", "border router; registers no points", ("minihub_thread", "adapter_thread")),
                ("MQTT", "MQTT", "config-only, Topic <-> Point", ("minihub_mqtt_broker",)),
                ("Modbus", "Modbus", "master polling, TCP / RTU", ("adapter_modbus",))],
-        note="A protocol is usually two directories: the stack under components/ and its adapter under components/minihub_protocol_adapters/ (Wi-Fi, MQTT and Modbus have no stack of their own). They are not one layer: MQTT and Modbus call only Core, Zigbee and BLE Mesh also call their stack and the loader. Ethernet is not an adapter; Zigbee and Thread never start together.",
+        note="Protocol stacks live under components/ and their adapters under components/minihub_protocol_adapters/. Ethernet is not an adapter. Zigbee and Thread can use native IEEE 802.15.4 or separate UART Spinel RCPs.",
     ),
     dict(
         id="base", en="Silicon and build", zh="芯片与构建", dir_prefix="",
@@ -103,6 +104,63 @@ LAYERS: list[dict] = [
         note="A product is a configuration of this tree, not a fork of Core.",
     ),
 ]
+
+# Localize the captions without copying the layer order, paths or build flags.
+_ZH_BANDS = {
+    "entry": "控制台、REST 和 MCP 通过同一套点位接口读取状态、下发命令。",
+    "services": "Host 按产品配置启动网络、配网、更新和云接入服务。",
+    "clouds": "厂商云由插件接入，RainMaker 云由编入固件的桥接组件接入。",
+    "core": "Core 通过注册表和事件总线连接适配器与上层服务，不依赖具体设备协议。",
+    "store": "Host 提供运行环境。安装或更新插件不需要重新编译固件。",
+    "store3": "原生模块与 Host 在同一进程内运行，只能使用 Host 导出的符号。",
+    "protocol": "协议适配器位于 components/minihub_protocol_adapters/。以太网和 Wi-Fi 提供 IP 连接。",
+    "base": "产品选择协议栈、服务和出厂配置，共用同一套 Core。",
+}
+_ZH_NODES = {
+    "Web console": "从 /data/web/ 加载页面",
+    "REST :80": "通过 /ws/events 订阅事件",
+    "MCP server": "按构建配置启用，提供设备和规则管理工具",
+    "Hub reload": "重新加载配置、模块和适配器",
+    "IP uplink": "优先使用已联网的以太网",
+    "OTA and packages": "更新固件和资源",
+    "Provisioning": "提供配网热点和恢复出厂功能",
+    "RainMaker bridge": "将设备映射到 RainMaker",
+    "Vendor cloud": "通过插件访问厂商服务",
+    "RainMaker cloud": "与桥接组件同步设备状态",
+    "minihub_point_t": "一个逻辑设备对应一个点位",
+    "Type catalog": "用 CSV 描述设备类型和参数控件",
+    "Config files": "读写 /data/config/ 下的配置",
+    "Adapter registry": "管理适配器的启动、停止和轮询",
+    "Rules & scenes": "按条件触发规则，按需执行场景",
+    "Auth": "校验会话或访问令牌",
+    "Store / loader": "安装、校验和加载插件",
+    "L1 pack": "将配置合入内存中的适配器配置",
+    "L2 QuickJS": "在设备上执行 JavaScript",
+    "L3 native .so": "校验模块描述和 ABI",
+    "Wi-Fi STA": "不注册设备点位",
+    "Zigbee": "协调器管理入网设备",
+    "BLE Mesh": "配网和模型绑定",
+    "Matter": "控制器和桥接",
+    "Thread": "边界路由器",
+    "MQTT": "内置 Broker，JS 通过本机环回地址连接",
+    "Modbus": "轮询寄存器",
+    "ESP32-S31": "RISC-V 目标 esp32s31",
+    "ESP-IDF 6.2": "固定版本见快速开始",
+    "application/<product>": "产品清单和 configs/ 下的配置",
+}
+
+
+def _layers(hide_l3: bool, language: str) -> list[dict]:
+    layers = [layer for layer in LAYERS if not (hide_l3 and layer.get("l3_only"))]
+    if language != "zh_CN":
+        return layers
+    return [
+        dict(layer, note=_ZH_BANDS[layer["id"]],
+             zh="通用核心层" if layer["id"] == "core" else layer["zh"],
+             nodes=[(en, zh, _ZH_NODES[en], dirs) for en, zh, _, dirs in layer["nodes"]])
+        for layer in layers
+    ]
+
 
 # One band of the timed walkthrough, in seconds. The full cycle is
 # ``STEP_S * len(layers)``; every animation below shares that cycle and is
@@ -140,7 +198,7 @@ CSS = """
 ACCENT = ("#e8362d", "#1c8fb8", "#0ca678", "#c77f0a", "#7c5cff", "#e8362d", "#1c8fb8")
 
 
-def _svg(hide_l3: bool) -> str:
+def _svg(hide_l3: bool, language: str = "en") -> str:
     """Layered figure sized by its own text, so nothing is truncated or overlapped.
 
     One LAYERS row per band; band height, card height and the number of wrapped
@@ -148,7 +206,7 @@ def _svg(hide_l3: bool) -> str:
     a longer note can never collide with the card below it. The timed band
     walkthrough (see module docstring) rides on top of that measured layout.
     """
-    layers = [l for l in LAYERS if not (hide_l3 and l.get("l3_only"))]
+    layers = _layers(hide_l3, language)
     w, m = 1180, 40
     inner, pad, gap = w - 2 * m, 18, 12
     top = 112
@@ -338,14 +396,15 @@ def _node_button(lay: dict, node: tuple) -> str:
     en, zh, note, dirs = node
     path = " + ".join(resolve_dir(lay, d) or d for d in dirs)
     code = '<code class="dir">%s</code>' % _esc(path) if path else ""
-    return ('<button class="node" data-note="%s" data-dir="%s"><b>%s</b><i>%s</i>%s</button>'
+    return ('<button type="button" class="node" data-note="%s" data-dir="%s">'
+            '<b lang="en">%s</b><i>%s</i>%s</button>'
             % (_attr(note), _attr(path), _esc(en), _esc(zh), code))
 
 
-def _html(hide_l3: bool) -> str:
-    layers = [l for l in LAYERS if not (hide_l3 and l.get("l3_only"))]
+def _html(hide_l3: bool, language: str = "en") -> str:
+    layers = _layers(hide_l3, language)
     cards = "".join(
-        '<article class="band%s" data-id="%s"><h3>%s <span>%s</span>'
+        '<article class="band%s" data-id="%s"><h3><span lang="en">%s</span> <span>%s</span>'
         '%s</h3><div class="nodes">%s</div>'
         '<p class="note">%s</p></article>'
         % (" external" if lay.get("external") else "", lay["id"], lay["en"], lay["zh"],
@@ -353,25 +412,20 @@ def _html(hide_l3: bool) -> str:
            "".join(_node_button(lay, n) for n in lay["nodes"]),
            lay["note"])
         for lay in layers)
-    step_ms = int(STEP_S * 1000)
     # Placeholders, not %-format: the HTML template carries its own CSS with
     # percent signs (``height:100%``), which %-formatting would choke on.
     html = ("""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MiniHub 分层架构 · layered architecture</title><style>""" + CSS + """
+<title>MiniHub 分层架构 · layered architecture</title><style>""" + CSS + TOUR_CSS + """
 body{margin:0;padding:28px;background:var(--base);color:var(--ink);font:16.5px/1.65 IBM Plex Sans,"Noto Sans CJK SC",sans-serif}
 h1{font-size:25px;margin:0 0 6px}p.lead{color:var(--muted);margin:0 0 14px;font-size:14.5px;max-width:74ch}
-.tour{height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin:0 0 22px}
-.tour>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--cyan),var(--viz),var(--amber));
-animation:fill linear infinite}
-@keyframes fill{from{width:0}to{width:100%}}
 .band{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:0 0 14px;
 transition:box-shadow .25s,transform .25s,border-color .25s;cursor:default}
 .band.focus{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset,0 6px 18px rgba(20,32,46,.08);transform:translateY(-2px)}
 .band.external{border-style:dashed}
 .band .tag{float:right;font-style:normal;color:var(--muted);font-size:12px}
 .band h3{margin:0 0 12px;font-size:16px}
-.band h3 span{color:var(--muted);font-weight:400;font-size:15px;margin-left:10px}
+.band h3 span:not([lang]){color:var(--muted);font-weight:400;font-size:15px;margin-left:10px}
 .nodes{display:flex;flex-wrap:wrap;gap:8px}
 .node{border:1px solid var(--line);background:var(--base);color:var(--ink);border-radius:8px;
 padding:9px 12px;text-align:left;font:inherit;cursor:pointer;transition:border-color .2s,transform .2s}
@@ -381,46 +435,19 @@ padding:9px 12px;text-align:left;font:inherit;cursor:pointer;transition:border-c
 .note{color:var(--muted);font-size:13.5px;margin:12px 0 0}
 #say{position:sticky;bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;
 padding:12px 16px;margin-top:18px;font-size:14.5px;min-height:1.6em}
-@media (max-width:720px){.band h3 span{display:block;margin:2px 0 0}}
+@media (max-width:720px){.band h3 span:not([lang]){display:block;margin:2px 0 0}}
 </style></head><body>
-<h1>MiniHub 分层架构 · layered architecture</h1>
-<p class="lead">各层自上而下自动导览；点任意一块看它承担的约束，Esc 取消高亮。<br>
-The bands tour top to bottom on their own; click a block for the constraint it carries. Escape clears.</p>
-<div class="tour"><i id="bar" style="animation-duration:__CYCLE__ms"></i></div>
-<main id="bands">__CARDS__</main><p id="say">本页不请求外部资源，离线可读。</p>
-<script>
-(function(){
-  var bands=[].slice.call(document.querySelectorAll('.band'));
-  var say=document.getElementById('say'), bar=document.getElementById('bar');
-  var i=0, timer=null;
-  var still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function show(k){
-    bands.forEach(function(b,j){b.classList.toggle('focus',j===k)});
-    say.textContent=bands[k].querySelector('.note').textContent;
-  }
-  function play(){ if(still) return; timer=setInterval(function(){i=(i+1)%bands.length;show(i)}, __STEP__); }
-  function pause(){ if(timer){clearInterval(timer);timer=null;} }
-  show(0);
-  if(!still){
-    play();
-    document.getElementById('bands').addEventListener('mouseenter',pause);
-    document.getElementById('bands').addEventListener('mouseleave',play);
-  }
-  document.querySelectorAll('.node').forEach(function(n){
-    n.addEventListener('click',function(){
-      pause();
-      bands.forEach(function(b){b.classList.toggle('focus',b===n.closest('.band'))});
-      say.textContent=n.dataset.note+(n.dataset.dir?' — '+n.dataset.dir:'');
-    });
-  });
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'){
-    bands.forEach(function(b){b.classList.remove('focus')});say.textContent='\\u2014';play();}});
-})();
-</script></body></html>
-""")
-    return (html.replace("__CARDS__", cards)
-                .replace("__STEP__", str(step_ms))
-                .replace("__CYCLE__", str(step_ms * len(layers))))
+<h1>MiniHub 分层架构 · <span lang="en">layered architecture</span></h1>
+<p class="lead">各层自上而下导览；选择任意一块即可暂停并查看它承担的约束。按 Esc 关闭详情。<br>
+<span lang="en">The tour runs from top to bottom. Select a block to pause and read its constraint.
+Escape closes the detail.</span></p>
+__CONTROLS__
+<main data-tour-cards>__CARDS__</main>
+__STATUS__
+<p class="lead">本页不请求外部资源。<br><span lang="en">This page loads no external resources.</span></p>
+""" + tour_script("focus") + "</body></html>\n")
+    return (html.replace("__CARDS__", cards).replace("__CONTROLS__", tour_controls("zh"))
+            .replace("__STATUS__", TOUR_STATUS))
 
 
 def check() -> list[str]:
@@ -457,7 +484,8 @@ def resolve_dir(lay: dict, name: str) -> str | None:
     return None
 
 
-def stage_architecture_diagram(hide_l3: bool = False) -> Path:
+def stage_architecture_diagram(hide_l3: bool = False, *, staged: Path = _STAGED,
+                               language: str = "en") -> Path:
     """Write the figure pair for this documentation variant.
 
     The file names do not follow the flag: a build that publishes no native tier
@@ -467,13 +495,13 @@ def stage_architecture_diagram(hide_l3: bool = False) -> Path:
     if problems:
         raise ExtensionError("stage_architecture is out of date:\n  "
                              + "\n  ".join(problems))
-    _STAGED.mkdir(parents=True, exist_ok=True)
-    svg = _STAGED / "layered.svg"
-    html = _STAGED / "index.html"
-    write_text(svg, _svg(hide_l3))
-    write_text(html, _html(hide_l3))
+    staged.mkdir(parents=True, exist_ok=True)
+    svg = staged / "layered.svg"
+    html = staged / "index.html"
+    write_text(svg, _svg(hide_l3, language))
+    write_text(html, _html(hide_l3, language))
     # The suffixed names were an earlier scheme; a leftover copy rides into the
     # published tree through html_static_path and stays reachable by URL.
-    for stale in (_STAGED / "layered_no_l3.svg", _STAGED / "index_no_l3.html"):
+    for stale in (staged / "layered_no_l3.svg", staged / "index_no_l3.html"):
         stale.unlink(missing_ok=True)
-    return _STAGED
+    return staged

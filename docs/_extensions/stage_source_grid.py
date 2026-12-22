@@ -74,14 +74,14 @@ def check() -> list[str]:
     return problems
 
 
-def stage_source_grid_diagram() -> Path:
+def stage_source_grid_diagram(*, staged: Path = _STAGED) -> Path:
     """Write the component map, refusing to stage a stale one."""
     problems = check()
     if problems:
         raise ExtensionError("stage_source_grid is out of date:\n  "
                              + "\n  ".join(problems))
-    _STAGED.mkdir(parents=True, exist_ok=True)
+    staged.mkdir(parents=True, exist_ok=True)
     title, subtitle = TITLE.split(" · ")
     svg = grid_figure(title, subtitle, LEAD, LANES, LEGEND)
-    write_text(_STAGED / "component_map.svg", svg)
-    return _STAGED
+    write_text(staged / "component_map.svg", svg)
+    return staged

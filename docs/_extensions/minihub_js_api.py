@@ -23,6 +23,7 @@ from docutils.statemachine import StringList
 from sphinx.errors import ExtensionError
 
 from minihub_catalog_tables import _table
+from minihub_doc_inputs import note_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -154,7 +155,8 @@ def js_api_rst(lang: str, section: str | None = None) -> list[str]:
              ", ".join(rec["methods"]),
              f"``{rec['where']}``"] for rec in recs]
     out = _table(header, [16, 58, 26], rows)
-    out[0] = (".. list-table:: host 对象" if zh else ".. list-table:: The host object")
+    out[0] = (".. list-table:: host 对象（部分源码索引）" if zh
+              else ".. list-table:: The host object (partial source index)")
     return out
 
 
@@ -165,6 +167,7 @@ class JsApiTable(Directive):
 
     def run(self):
         env = self.state.document.settings.env
+        note_inputs(env, (path for path, _ in BUILDERS))
         section = self.arguments[0] if self.arguments else None
         node = nodes.Element()
         self.state.nested_parse(StringList(js_api_rst(env.config.language, section)), 0, node)

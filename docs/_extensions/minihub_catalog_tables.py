@@ -21,6 +21,7 @@ from xml.sax.saxutils import escape as _esc
 from docutils import nodes
 from docutils.parsers.rst import Directive
 from docutils.statemachine import StringList
+from minihub_doc_inputs import note_inputs, note_inventory, watch_inventory
 from minihub_figure_kit import write_text
 
 _DOCS_DIR = Path(__file__).resolve().parents[1]
@@ -91,8 +92,8 @@ def _chunks(items: list[str], limit: int) -> list[str]:
 
 def devices_rst(lang) -> list[str]:
     zh = _is_zh(lang)
-    header = (["图标", "类型", "参数（类型全集）", "主参数", "必选"] if zh
-              else ["Icon", "Type", "Parameters (whole type)", "Primary", "Required"])
+    header = (["图标", "类型", "参数（类型全集）", "主参数"] if zh
+              else ["Icon", "Type", "Parameters (whole type)", "Primary"])
     rows = []
     for row in _rows("devices.csv"):
         did = _cell(row, "device_id")
@@ -107,11 +108,8 @@ def devices_rst(lang) -> list[str]:
             f":chip:`{did}`",
             _chunks(_params_of(row), 26),
             f"``{_cell(row, 'primary_param')}``" if _cell(row, "primary_param") else "—",
-            ", ".join(f"``{p}``" for p in
-                      (x.strip() for x in _cell(row, "mandatory_params").split(","))
-                      if p),
         ])
-    return _table(header, [8, 16, 30, 14, 18], rows)
+    return _table(header, [8, 16, 30, 30], rows)
 
 
 def parameters_rst(lang) -> list[str]:
@@ -193,81 +191,94 @@ _MONO = "IBM Plex Mono, Menlo, monospace"
 _LIFECYCLE_TEXT = {
     "zh": {
         "title": "点位模型",
-        "sub": "一台设备一条点位 · 状态向上到用户，命令沿右侧回到设备",
-        "device_t": "物理设备",
-        "device_note": "一台设备只登记一条点位",
-        "device_ex": "Zigbee 灯 · Matter endpoint · MQTT 插座 · L2 插件点",
-        "a1": "① 状态上报：适配器写 props.params",
-        "point_t": "点位",
-        "ui_tag": "UI = 目录 ∩ props.params",
-        "note1": "目录给形状与范围，点位给数值；",
-        "note2": "不在 params 里的参数不画行。",
-        "a2": "② 概览页 · 规则 · 场景读同一份",
+        "sub": "一台设备一条点位 · 命令沿左路向下，状态沿右路逐层向上回到用户",
         "cons_t": "用户",
-        "items": [
-            ("概览页", "GET /api/device_widgets ∩ props.params"),
-            ("规则", "when.parameter → props.params.<name>.value"),
-            ("场景 · REST", "actions[].params → 适配器命令"),
-        ],
-        "lane": ["③ 命令", "经适配器", "到设备"],
-        "legend": "红点向上 = 状态上报 · 琥珀虚线向下 = 命令下发，生效后回到 ①",
-        "aria": "MiniHub 点位模型：适配器把设备状态写进 props.params，用户通过概览页、规则与场景读同一份，命令经适配器回到设备",
+        "cons_note": "概览页 · 规则 · 场景读同一份点位数据，没有谁特殊",
+        "point_t": "点位",
+        "point_meta": "minihub_point_t · Core 里的一条注册记录",
+        "id_line": "point_id = sim.js_kitchen    type = light",
+        "val_line": "value = on    adapter = zigbee    online = true",
+        "props_tag": "props.params = 设备类型表 / 参数表 ∩ 实时参数",
+        "note1": "设备类型表给参数与主控件，参数表给形状与范围；点位给数值。",
+        "note2": "updated_ms 记最后更新时间；值与 props 都没变时不发 point.updated。",
+        "point_cmd": "命令落到这个点：路由器按 point_id 找到属主适配器",
+        "point_up": "适配器把设备状态写回 props.params，变了才发事件",
+        "adap_t": "适配器 · 插件",
+        "adap_line": "minihub_protocol_adapters  ·  minihub_js / minihub_module",
+        "adap_note1": "注册点位；读取设备状态写入点位，收到命令通过自己的传输方式下发",
+        "adap_note2": "L1 JSON 包配置现有适配器，L2 JS 模块可注册自己的点；都不引入新的 Core 依赖",
+        "device_t": "物理设备",
+        "device_note": "一台设备一条点位：Zigbee 灯 · Matter endpoint · MQTT 插座 · L2 插件点",
+        "device_up": "命令经射频 / LAN / 云到达设备；设备上报沿右路回到点位",
+        "a2": ("命令从这里下发", "概览页 / 规则 / 场景读同一份"),
+        "a3": ("按 point_id 交给适配器", "状态写回 props.params"),
+        "a4": ("适配器下发到设备", "设备状态上报"),
+        "legend": "① 状态上报 = 红点向上 · ③ 命令下发 = 琥珀虚线向下 · ② 概览页 / 规则 / 场景读同一份点位",
+        "aria": "MiniHub 点位模型：状态沿左路向上写进点位，命令沿右路逐层向下经适配器回到设备",
     },
     "en": {
         "title": "Point model",
-        "sub": "one device, one point — state rises to the user, commands return on the right",
-        "device_t": "Physical device",
-        "device_note": "one physical device registers one point",
-        "device_ex": "Zigbee bulb · Matter endpoint · MQTT plug · L2 plugin",
-        "a1": "① state up: adapter writes props.params",
-        "point_t": "Point",
-        "ui_tag": "UI = catalog ∩ props.params",
-        "note1": "the catalog supplies shape and range, the point supplies values;",
-        "note2": "a parameter absent from props.params has no row.",
-        "a2": "② devices, rules, scenes read the same data",
+        "sub": "one device, one point - commands descend on the left, state rises layer by layer on the right",
         "cons_t": "User",
-        "items": [
-            ("Overview page", "GET /api/device_widgets ∩ props.params"),
-            ("Rules", "when.parameter → props.params.<name>.value"),
-            ("Scenes · REST", "actions[].params → adapter command"),
-        ],
-        "lane": ["③ command", "via adapter", "to device"],
-        "legend": "red moves up = state reported · amber dashed down = command, then back to ①",
-        "aria": "MiniHub point model: the adapter writes the device state into props.params, the user reads it through the Overview page, rules and scenes, and commands go through the adapter back to the device",
+        "cons_note": "Overview page, rules and scenes read the same point data; none is special",
+        "point_t": "Point",
+        "point_meta": "minihub_point_t - one registration record in Core",
+        "id_line": "point_id = sim.js_kitchen    type = light",
+        "val_line": "value = on    adapter = zigbee    online = true",
+        "props_tag": "props.params = device types / parameters tables intersect live params",
+        "note1": "device types list the params and primary control, parameters give shape and range; the point gives values; a parameter absent from props.params has no row",
+        "note2": "updated_ms holds the last update; no point.updated when neither value nor props changed",
+        "point_cmd": "a command lands here: the router resolves point_id to its owning adapter",
+        "point_up": "the adapter writes device state back to props.params; an event fires only on change",
+        "adap_t": "Adapter - Plugin",
+        "adap_line": "minihub_protocol_adapters  -  minihub_js / minihub_module",
+        "adap_note1": "register points; read device state into the point, send commands over their own transport",
+        "adap_note2": "L1 JSON packs configure existing adapters; L2 JS modules can register their own points",
+        "device_t": "Physical device",
+        "device_note": "one device, one point: Zigbee bulb - Matter endpoint - MQTT plug - L2 plugin point",
+        "device_up": "commands reach the device over radio, LAN or cloud; reports travel back up the right lane",
+        "a2": ("commands start here", "Overview / rules / scenes read the same data"),
+        "a3": ("route by point_id to the adapter", "state written to props.params"),
+        "a4": ("adapter sends to the device", "device state reported up"),
+        "legend": "(1) state = red up - (3) command = amber dashed down - (2) Overview / rules / scenes read the same point",
+        "aria": "MiniHub point model: state rises into the point, commands descend layer by layer through the adapter back to the device",
     },
 }
 
 
 # Spotlight accents for the three lifecycle cards: user, point, device.
-_LIFE_ACCENT = ("#1c8fb8", "#6366f1", "#e8362d")
+_LIFE_ACCENT = ("#1c8fb8", "#6366f1", "#0ca678", "#e8362d")
 _LIFE_STEP_S = 1.3
 
 
 def _lifecycle_svg(lang) -> str:
-    """Top-down: user -> point -> device; state rises, commands return right.
+    """Four layers: user -> point -> adapter/plugin -> device.
 
-    A timed walkthrough in reading order (user, point, device): each card takes
-    the spotlight in turn, and the arrow that belongs to that stage flows while
-    it is lit — the command lane during the user stage, the rising state arrows
-    during the point and device stages. All motion is CSS, so it survives
-    ``<img>`` embedding and stops under ``prefers-reduced-motion``.
+    State rises on the left lane (1); commands descend the right lane (3),
+    crossing one layer gap at a time so the command visibly passes through the
+    point and the adapter. (2) is the shared read by Overview, rules and scenes.
+    All motion is CSS and stops under ``prefers-reduced-motion``.
     """
     T = _LIFECYCLE_TEXT["zh" if _is_zh(lang) else "en"]
-    dy = 8  # gap between the header panel and the first card
-    w, h = 780, 812 + dy
-    cx = 330
+    dy = 8
+    w, h = 780, 1080
+    up_x, dn_x = 500, 170
     card_x, card_w = 40, 580
-    user = (card_x, 92 + dy, card_w, 166)
-    pt = (card_x, 300 + dy, card_w, 316)
-    dev = (card_x, 660 + dy, card_w, 104)
-    lane_x = 670
-    cards = (user, pt, dev)
+    user = (card_x, 92 + dy, card_w, 162)
+    pt = (card_x, 308 + dy, card_w, 374)
+    adap = (card_x, 736 + dy, card_w, 118)
+    dev = (card_x, 908 + dy, card_w, 104)
+    cards = (user, pt, adap, dev)
     cycle = _LIFE_STEP_S * len(cards)
+    # (upper-card bottom, lower-card top): up arrow rises, dn arrow falls.
+    gaps = ((262 + dy, 316 + dy, *T["a2"], 0),
+            (690 + dy, 744 + dy, *T["a3"], 1),
+            (862 + dy, 916 + dy, *T["a4"], 2))
+    span = 54
 
     t = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
-        f'viewBox="0 0 {w} {h}" '
-        f'font-family="{_FONT}" role="img">',
+        f'viewBox="0 0 {w} {h}" font-family="{_FONT}" role="img">',
         f"<title>{_esc(T['aria'])}</title>",
         f"<style>{_PALETTE}"
         ".card{fill:var(--panel);stroke:var(--line)}"
@@ -280,7 +291,6 @@ def _lifecycle_svg(lang) -> str:
         ".up{stroke:var(--red);stroke-width:2;fill:none;marker-end:url(#ma)}"
         ".dn{stroke:var(--amber);stroke-width:2;fill:none;stroke-dasharray:6 4;"
         "marker-end:url(#mb)}"
-        # timed walkthrough: one card lit at a time, its arrow flowing with it
         "@keyframes spot{0%{opacity:0}1.5%{opacity:.85}12%{opacity:.85}"
         "14.5%{opacity:0}100%{opacity:0}}"
         "@keyframes breath{0%{transform:scale(1)}1.5%{transform:scale(1.008)}"
@@ -289,11 +299,11 @@ def _lifecycle_svg(lang) -> str:
         "14.5%{opacity:.4}100%{opacity:.4}}"
         "@keyframes marchV{to{stroke-dashoffset:-24}}"
         "@keyframes travelUp{0%{transform:translateY(0);opacity:0}1.5%{opacity:1}"
-        "12%{opacity:1}14.5%{transform:translateY(-26px);opacity:0}"
-        "100%{transform:translateY(-26px);opacity:0}}"
+        f"12%{{opacity:1}}14.5%{{transform:translateY(-{span}px);opacity:0}}"
+        f"100%{{transform:translateY(-{span}px);opacity:0}}}}"
         "@keyframes travelDown{0%{transform:translateY(0);opacity:0}1.5%{opacity:1}"
-        "12%{opacity:1}14.5%{transform:translateY(490px);opacity:0}"
-        "100%{transform:translateY(490px);opacity:0}}"
+        f"12%{{opacity:1}}14.5%{{transform:translateY({span}px);opacity:0}}"
+        f"100%{{transform:translateY({span}px);opacity:0}}}}"
         ".ring{fill:none;stroke-width:2;opacity:0;transform-box:fill-box;"
         "transform-origin:center}"
         ".halo{fill:none;stroke-width:7;opacity:0}"
@@ -303,7 +313,7 @@ def _lifecycle_svg(lang) -> str:
         "opacity:0}"
         ".dot{opacity:0}"
         "@media (prefers-reduced-motion: reduce){.ring,.halo,.bar,.wash,.fl,.dot"
-        "{animation:none}.fl{opacity:.45}.dot{display:none}.bar{opacity:.75}"
+        "{animation-name:none !important}.fl{opacity:.45}.dot{display:none}.bar{opacity:.75}"
         ".ring,.halo,.wash{opacity:0}}"
         "</style>",
         '<defs>'
@@ -327,43 +337,12 @@ def _lifecycle_svg(lang) -> str:
                  f'<stop offset="1" stop-color="{ac}" stop-opacity=".55"/>'
                  f'</linearGradient>')
     t.append("</defs>")
-
     t.append(f'<rect width="{w}" height="{h}" fill="var(--base)"/>')
     t.append(f'<rect width="{w}" height="84" fill="var(--panel)" opacity=".55"/>')
     t.append(f'<text x="40" y="44" fill="var(--ink)" font-size="23" '
              f'font-weight="700">{_esc(T["title"])}</text>')
     t.append(f'<text x="40" y="70" class="cap">{_esc(T["sub"])}</text>')
 
-    # lanes first, so the cards sit on top of the line ends
-    t += [
-        f'<path class="up" d="M{cx} {292 + dy} V{266 + dy}"/>',
-        f'<path class="up" d="M{cx} {652 + dy} V{624 + dy}"/>',
-        f'<path class="dn" d="M620 {180 + dy} H{lane_x} V{712 + dy} H632"/>',
-        f'<text x="346" y="{284 + dy}" class="tag">{_esc(T["a2"])}</text>',
-        f'<text x="346" y="{646 + dy}" class="tag">{_esc(T["a1"])}</text>',
-    ]
-    for i, line in enumerate(T["lane"]):
-        t.append(f'<text x="678" y="{430 + dy + i * 18}" class="k">{_esc(line)}</text>')
-    # command lane flows while the user card owns the spotlight (stage 0)
-    t.append(f'<path class="fl" d="M{lane_x} {200 + dy} V{700 + dy}" '
-             f'stroke="var(--amber)" style="animation:marchV 1.1s linear infinite,'
-             f'spot {cycle:.2f}s linear infinite;animation-delay:0s,0.00s"/>')
-    t.append(f'<circle class="dot" cx="{lane_x}" cy="{200 + dy}" r="4" '
-             f'fill="var(--amber)" style="--span:490px;animation:travelDown '
-             f'{cycle:.2f}s ease-in-out infinite;animation-delay:0.00s"/>')
-    # state rises: the point stage (1) lights the upper arrow, the device
-    # stage (2) the lower one
-    for idx, (y_from, y_to) in enumerate(((292, 266), (652, 624))):
-        d = (idx + 1) * _LIFE_STEP_S
-        t.append(f'<path class="fl" d="M{cx} {y_from + dy} V{y_to + dy}" '
-                 f'stroke="var(--red)" style="animation:marchV 1.1s linear '
-                 f'infinite,spot {cycle:.2f}s linear infinite;'
-                 f'animation-delay:0s,{d:.2f}s"/>')
-        t.append(f'<circle class="dot" cx="{cx}" cy="{y_from + dy}" r="4" '
-                 f'fill="var(--red)" style="--span:26px;animation:travelUp '
-                 f'{cycle:.2f}s ease-in-out infinite;animation-delay:{d:.2f}s"/>')
-
-    # the three cards, each with its own spotlight slot
     for i, (x, y, cw, ch) in enumerate(cards):
         ac = _LIFE_ACCENT[i]
         d = i * _LIFE_STEP_S
@@ -384,44 +363,80 @@ def _lifecycle_svg(lang) -> str:
                  f'{cycle:.2f}s linear infinite,breath {cycle:.2f}s ease-in-out '
                  f'infinite;animation-delay:{d:.2f}s,{d:.2f}s"/>')
 
+    # lanes last so arrowheads stay visible above the card edges
+    for top, bot, dn_label, up_label, stage in gaps:
+        d = stage * _LIFE_STEP_S
+        t += [
+            f'<path class="up" d="M{up_x} {bot} V{top}"/>',
+            f'<path class="dn" d="M{dn_x} {top} V{bot}"/>',
+            f'<text x="{dn_x + 16}" y="{top + 34}" class="tag" '
+            f'style="fill:var(--amber)">{_esc(dn_label)}</text>',
+            f'<text x="{up_x + 16}" y="{top + 34}" class="tag" '
+            f'style="fill:var(--red)">{_esc(up_label)}</text>',
+            f'<path class="fl" d="M{up_x} {bot} V{top}" stroke="var(--red)" '
+            f'style="animation:marchV 1.1s linear infinite,spot {cycle:.2f}s '
+            f'linear infinite;animation-delay:0s,{d:.2f}s"/>',
+            f'<circle class="dot" cx="{up_x}" cy="{bot}" r="4" fill="var(--red)" '
+            f'style="--span:{span}px;animation:travelUp {cycle:.2f}s ease-in-out '
+            f'infinite;animation-delay:{d:.2f}s"/>',
+            f'<path class="fl" d="M{dn_x} {top} V{bot}" stroke="var(--amber)" '
+            f'style="animation:marchV 1.1s linear infinite,spot {cycle:.2f}s '
+            f'linear infinite;animation-delay:0s,{d:.2f}s"/>',
+            f'<circle class="dot" cx="{dn_x}" cy="{top}" r="4" fill="var(--amber)" '
+            f'style="--span:{span}px;animation:travelDown {cycle:.2f}s ease-in-out '
+            f'infinite;animation-delay:{d:.2f}s"/>',
+        ]
+
     # the user
     x, y, cw, ch = user
     t.append(f'<text x="{x + 18}" y="{y + 28}" class="t">{_esc(T["cons_t"])}</text>')
-    for i, (name, detail) in enumerate(T["items"]):
-        yy = y + 58 + i * 36
-        t += [
-            f'<text x="{x + 18}" y="{yy}" class="m">{_esc(name)}</text>',
-            f'<text x="{x + 18}" y="{yy + 16}" class="k">{_esc(detail)}</text>',
-        ]
-        if i < len(T["items"]) - 1:
-            t.append(f'<line x1="{x + 18}" y1="{yy + 24}" x2="{x + cw - 18}" '
-                     f'y2="{yy + 24}" stroke="var(--line)"/>')
+    t.append(f'<text x="{x + 18}" y="{y + 54}" class="s">{_esc(T["cons_note"])}</text>')
+    items = ((("概览页", "GET /api/device_widgets ∩ props.params"),
+              ("规则", "when.parameter → props.params.<name>.value"),
+              ("场景 · REST", "actions[].params → 适配器命令")) if _is_zh(lang) else
+             (("Overview", "GET /api/device_widgets ∩ props.params"),
+              ("Rules", "when.parameter → props.params.<name>.value"),
+              ("Scenes · REST", "actions[].params → adapter command")))
+    for i, (name, detail) in enumerate(items):
+        yy = y + 82 + i * 24
+        t += [f'<text x="{x + 18}" y="{yy}" class="m">{_esc(name)}</text>',
+              f'<text x="{x + 130}" y="{yy}" class="k">{_esc(detail)}</text>']
 
     # the point
     x, y, cw, ch = pt
     t += [
         f'<text x="{x + 18}" y="{y + 30}" class="t">{_esc(T["point_t"])}</text>',
-        f'<text x="{x + 18}" y="{y + 56}" class="m">minihub_point_t</text>',
-        f'<text x="{x + 18}" y="{y + 76}" class="m">point_id = sim.js_kitchen</text>',
-        f'<text x="{x + 18}" y="{y + 96}" class="m">type = light   value = on</text>',
-        f'<text x="{x + 18}" y="{y + 122}" class="tag">{_esc(T["ui_tag"])}</text>',
+        f'<text x="{x + 96}" y="{y + 30}" class="k">{_esc(T["point_meta"])}</text>',
+        f'<text x="{x + 18}" y="{y + 58}" class="m">{_esc(T["id_line"])}</text>',
+        f'<text x="{x + 18}" y="{y + 78}" class="m">{_esc(T["val_line"])}</text>',
+        f'<line x1="{x + 18}" y1="{y + 92}" x2="{x + cw - 18}" y2="{y + 92}" '
+        'stroke="var(--line)"/>',
+        f'<text x="{x + 18}" y="{y + 118}" class="tag">{_esc(T["props_tag"])}</text>',
     ]
     rows = [("power", "true", "RW"), ("brightness", "80 %", "RW"),
             ("hue", "120 °", "RW"), ("saturation", "60 %", "RW"),
             ("cct", "4000 K", "visible:false")]
     for i, (name, val, acc) in enumerate(rows):
-        yy = y + 146 + i * 20
-        t += [
-            f'<text x="{x + 18}" y="{yy}" class="m">{_esc(name)}</text>',
-            f'<text x="{x + 200}" y="{yy}" class="m">{_esc(val)}</text>',
-            f'<text x="{x + 330}" y="{yy}" class="k">{_esc(acc)}</text>',
-        ]
+        yy = y + 142 + i * 20
+        t += [f'<text x="{x + 18}" y="{yy}" class="m">{_esc(name)}</text>',
+              f'<text x="{x + 200}" y="{yy}" class="m">{_esc(val)}</text>',
+              f'<text x="{x + 330}" y="{yy}" class="k">{_esc(acc)}</text>']
     t += [
-        f'<line x1="{x + 18}" y1="{y + 246}" x2="{x + cw - 18}" y2="{y + 246}" '
+        f'<line x1="{x + 18}" y1="{y + 250}" x2="{x + cw - 18}" y2="{y + 250}" '
         'stroke="var(--line)"/>',
-        f'<text x="{x + 18}" y="{y + 270}" class="tag">{_esc(T["ui_tag"])}</text>',
-        f'<text x="{x + 18}" y="{y + 290}" class="k">{_esc(T["note1"])}</text>',
-        f'<text x="{x + 18}" y="{y + 308}" class="k">{_esc(T["note2"])}</text>',
+        f'<text x="{x + 18}" y="{y + 276}" class="k">{_esc(T["note1"])}</text>',
+        f'<text x="{x + 18}" y="{y + 298}" class="k">{_esc(T["note2"])}</text>',
+        f'<text x="{x + 18}" y="{y + 328}" class="s">{_esc(T["point_cmd"])}</text>',
+        f'<text x="{x + 18}" y="{y + 352}" class="s">{_esc(T["point_up"])}</text>',
+    ]
+
+    # adapter / plugin
+    x, y, cw, ch = adap
+    t += [
+        f'<text x="{x + 18}" y="{y + 28}" class="t">{_esc(T["adap_t"])}</text>',
+        f'<text x="{x + 18}" y="{y + 56}" class="m">{_esc(T["adap_line"])}</text>',
+        f'<text x="{x + 18}" y="{y + 80}" class="k">{_esc(T["adap_note1"])}</text>',
+        f'<text x="{x + 18}" y="{y + 104}" class="k">{_esc(T["adap_note2"])}</text>',
     ]
 
     # physical device
@@ -429,13 +444,10 @@ def _lifecycle_svg(lang) -> str:
     t += [
         f'<text x="{x + 18}" y="{y + 30}" class="t">{_esc(T["device_t"])}</text>',
         f'<text x="{x + 18}" y="{y + 56}" class="k">{_esc(T["device_note"])}</text>',
-        f'<text x="{x + 18}" y="{y + 84}" class="m">{_esc(T["device_ex"])}</text>',
+        f'<text x="{x + 18}" y="{y + 84}" class="m">{_esc(T["device_up"])}</text>',
     ]
 
-    t += [
-        f'<text x="40" y="{796 + dy}" class="cap">{_esc(T["legend"])}</text>',
-        "</svg>",
-    ]
+    t += [f'<text x="40" y="{1056 + dy}" class="cap">{_esc(T["legend"])}</text>', "</svg>"]
     return "\n".join(t)
 
 
@@ -577,9 +589,8 @@ def _widgets_svg() -> str:
         # every mockup performs inside its own slot; the stops above are
         # authored slot-relative and scaled to the shared cycle
         + " ".join(kf) +
-        "@media (prefers-reduced-motion: reduce){.ring,.halo,.wash,.tgl-knob,"
-        ".tgl-fill,.sld-thumb,.sld-fill,.dd-menu,.hl,.press,.ghost{animation:none}"
-        ".ring,.halo,.wash{opacity:0}}"
+        "@media (prefers-reduced-motion: reduce){[style]{animation-name:none !important}"
+        ".sample-alt{opacity:0}}"
         "</style>",
         '<defs><filter id="soft" x="-20%" y="-20%" width="140%" height="140%">'
         '<feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#14202e" '
@@ -590,7 +601,7 @@ def _widgets_svg() -> str:
         '参数控件样式'
         '<tspan class="s" font-weight="500" dx="14">widget styles</tspan></text>',
         '<text x="40" y="76" class="cap">'
-        '参数行由 device_widgets.css 按目录的 ui_element 画；参数行没有图标。</text>',
+        'device_widgets.css 按目录的 ui_element 构建；图标取实例 icon 字段。</text>',
     ]
 
     for i, ((name, zh, ex), y0, hh) in enumerate(zip(rows, ys, heights)):
@@ -646,9 +657,9 @@ def _widgets_svg() -> str:
                 f'animation-name:sweep"/>',
                 f'<text class="mono" x="748" y="{my + 5}" style="{anim}'
                 f'animation-name:vA">10 %</text>',
-                f'<text class="mono" x="748" y="{my + 5}" style="{anim}'
+                f'<text class="mono sample-alt" x="748" y="{my + 5}" style="{anim}'
                 f'animation-name:vB">50 %</text>',
-                f'<text class="mono" x="748" y="{my + 5}" style="{anim}'
+                f'<text class="mono sample-alt" x="748" y="{my + 5}" style="{anim}'
                 f'animation-name:vC">90 %</text>',
                 f'<text x="352" y="{my + 24}" class="z">'
                 f'min 1 · max 100 · step 1 · 依赖 power</text>',
@@ -677,9 +688,9 @@ def _widgets_svg() -> str:
                 f'class="box"/>',
                 f'<text x="366" y="{my + 5}" class="mono" style="{anim}'
                 f'animation-name:rA">23.4 °C</text>',
-                f'<text x="366" y="{my + 5}" class="mono" style="{anim}'
+                f'<text x="366" y="{my + 5}" class="mono sample-alt" style="{anim}'
                 f'animation-name:rB">23.5 °C</text>',
-                f'<text x="366" y="{my + 5}" class="mono" style="{anim}'
+                f'<text x="366" y="{my + 5}" class="mono sample-alt" style="{anim}'
                 f'animation-name:rC">23.6 °C</text>',
                 f'<text x="600" y="{my + 5}" class="z">'
                 f'只读参数只显示数值（access: R）</text>',
@@ -715,13 +726,13 @@ def _widgets_svg() -> str:
     return "\n".join(t)
 
 
-def stage_data_model_figures() -> Path:
-    _STAGED.mkdir(parents=True, exist_ok=True)
+def stage_data_model_figures(*, staged: Path = _STAGED) -> Path:
+    staged.mkdir(parents=True, exist_ok=True)
     for lang in ("en", "zh_CN"):
-        write_text(_STAGED / f"point_lifecycle.{lang}.svg", _lifecycle_svg(lang))
-    (_STAGED / "point_lifecycle.svg").unlink(missing_ok=True)
-    write_text(_STAGED / "widget_styles.svg", _widgets_svg())
-    return _STAGED
+        write_text(staged / f"point_lifecycle.{lang}.svg", _lifecycle_svg(lang))
+    (staged / "point_lifecycle.svg").unlink(missing_ok=True)
+    write_text(staged / "widget_styles.svg", _widgets_svg())
+    return staged
 
 
 def chip_role(name, rawtext, text, lineno, inliner, options=None, content=None):
@@ -747,12 +758,17 @@ class CatalogTable(Directive):
 
     def run(self):
         what = self.arguments[0].strip().lower()
-        lang = self.state.document.settings.env.config.language
+        env = self.state.document.settings.env
+        lang = env.config.language
         if what == "devices":
+            note_inputs(env, [_MODEL / "devices.csv"])
+            note_inventory(env, "catalog-icons", _ICONS.glob("*.svg"))
             lines = devices_rst(lang)
         elif what in ("parameters", "params"):
+            note_inputs(env, [_MODEL / "devices.csv", _MODEL / "parameters.csv"])
             lines = parameters_rst(lang)
         elif what in ("ui_elements", "ui"):
+            note_inputs(env, [_MODEL / "ui_elements.csv"])
             lines = ui_elements_rst(lang)
         else:
             raise self.error(
@@ -765,3 +781,6 @@ class CatalogTable(Directive):
 def setup(app):
     app.add_directive("minihub-catalog", CatalogTable)
     app.add_role("chip", chip_role)
+    watch_inventory(app, "catalog-icons", lambda app: _ICONS.glob("*.svg"))
+    # Discard environments created before the generators registered inputs.
+    return {"env_version": 1, "parallel_read_safe": True, "parallel_write_safe": True}
