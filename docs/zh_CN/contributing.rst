@@ -3,13 +3,8 @@
 
 :link_to_translation:`en:[English]`
 
-感谢改进 MiniHub。本项目以 **开放、文档驱动** 为目标：二次开发者应依赖编程指南与
-公开头文件，而不是阅读 Core 内部实现。
-
-许可
-----
-
-贡献采用与仓库相同的 Apache License 2.0（根目录 LICENSE 文件）。
+贡献采用与仓库相同的 Apache License 2.0，见仓库根目录的 ``LICENSE``。
+提交前请检查变更范围，按变更类型完成验证，并在评审说明中列出验证结果。
 
 变更应放在哪里
 --------------
@@ -19,89 +14,82 @@
    :widths: 35 65
 
    * - 变更类型
-     - 位置 / 原则
+     - 修改位置
    * - OEM Host 产品（板级、分区、出厂配置）
-     - ``application/APP/`` — 见 :doc:`application/index` 再 :doc:`host_customization`
+     - ``application/APP/``，见 :doc:`application/index` 和 :doc:`host_customization`。
    * - 厂商云 / 生态逻辑
-     - ``examples/plugins/ID/`` 或 ``MINIHUB_PLUGIN_DIRS`` 的商店
-       ``.mhub`` — 请勿写进 Host Core
+     - 将商店插件源码放在 ``MINIHUB_PLUGIN_DIRS`` 指定的目录中。仓库内的演示插件放在
+       ``examples/plugins/ID/``，见 :doc:`plugins/overview`。
    * - 共享 Host Core 修复
-     - ``components/`` 下 ``minihub_`` 前缀组件、``adapters/`` — 保持生态中立
+     - 共享组件位于 ``components/minihub_*``，内置协议适配器位于
+       ``components/minihub_protocol_adapters/``。
    * - 设备类型目录（文案 / 控件）
-     - ``components/minihub_device_widget/model/*.csv`` — 一台设备一条点；
-       不要按类型加 C 结构。见 :doc:`type_catalog`
+     - ``components/minihub_device_widget/model/*.csv``。每台设备对应一个点位，
+       不按类型新增 C 结构。见 :doc:`device_widgets`。
    * - 面向用户的文档
-     - docs 下 en 与 zh_CN 目录须一致
+     - ``docs/en/`` 和 ``docs/zh_CN/`` 下相同相对路径的 ``.rst`` 文件。
 
 .. only:: not hide_l3
 
-   .. list-table::
-      :header-rows: 0
-      :widths: 34 66
+   模块 ABI 和导出符号的定义见 ``docs/module_sdk/`` 和 :doc:`api/module_abi`。
 
-      * - 模块 ABI / 导出符号
-        - ``docs/module_sdk/``、:doc:`api/module_abi`
-
-请勿在通用 Host 的 ``configs/`` 出厂配置中写入厂商云 token、OEM 密钥或厂商专用默认规则。
+请勿提交 Wi-Fi 密码、令牌或 OEM 密钥。不要将厂商专用规则写入通用 Host 的出厂配置。
 
 Git 工作流
 ----------
 
-* **提交信息：** 约定式提交（``feat:``、``fix:``、``docs:`` 等）
-* **分支名：** 使用下划线，不用连字符 — 例如 ``feature/modbus_tcp_client``
-  （见仓库 ``AGENTS.md`` 与 :doc:`vibe_coding` ）
-* **作者：** 使用人类 ``user.name`` / ``user.email``；提交信息中不要加 AI 共著 trailer
+* **提交信息**：使用约定式提交，例如 ``feat:``、``fix:``、``docs:``。
+* **分支名**：用下划线分隔单词，不使用连字符，例如 ``feature/modbus_tcp_client``。
+* **作者**：使用贡献者的 Git ``user.name`` 和 ``user.email``。提交信息中不添加 AI 工具署名。
 
-文档贡献
+验证文档
 --------
 
-本仓库为改指南准备了一个项目 skill： ``.agent/skills/minihub-docs/SKILL.md``。用 AI
-助手改这些页面时，先让它读这个 skill；完整列表见 :doc:`vibe_coding`。
-
-1. 同时修改 ``docs/en/`` 与 ``docs/zh_CN/`` （CI 会对比两棵 ``.rst`` 树）
-2. 本地构建（输出 ``docs/_build/``）：
+1. 同步更新中英文页面。使用 AI 助手时，按 :doc:`vibe_coding` 选择文档开发任务。
+2. 检查 RST 标记。中文标题的下划线应至少与标题的显示宽度相同。
+   行内代码中的占位符使用 ``APP`` 或 ``ID``，不要加尖括号。
+3. 按 ``docs/README.md`` 准备构建环境，在仓库根目录运行：
 
    .. code-block:: bash
 
       ./tools/build_docs.sh
 
-   或 ``cd docs`` 后执行 ``build-docs -bs html -t esp32s31 -l en`` （及 ``zh_CN``）。
-   勿在仓库根目录使用 ``build-docs --source-dir docs``。
-   GitLab 任务 ``docs:html`` （``pre_check``）会编英/中文，Sphinx warning 即失败。
+   仅预览中文时可运行 ``./tools/build_docs.sh zh_CN``。单语言构建也会检查
+   两个语言目录中的 ``.rst`` 文件路径是否一致。
+4. 在 ``docs/_build/en/html/`` 和 ``docs/_build/zh_CN/html/`` 下检查生成的页面。
 
-3. Sphinx warning 会导致构建失败 — 反引号字面量中避免尖括号占位符；请用 ``APP`` 或 ``ID`` 代替
-4. 中文标题下划线宽度须不少于标题显示宽度（按东亚字符宽度计）
+GitLab 的 ``docs:html`` 任务使用同一脚本构建两种语言。Sphinx 警告会导致构建失败。
 
-目录说明见 ``docs/README.md``。内部设计笔记在 ``docs/superpowers/``，不属于公开 toctree。
+验证代码与固件
+--------------
 
-代码与固件
-----------
-
-* 构建参考 Host：``./tools/build_firmware.py -app minihub build``
-* 修改 ``manifest.yml`` 后直接编译（``build_firmware.py`` 会自动合并）
-* CI：根目录 ``.gitlab-ci.yml``
+* 构建参考 Host：``./tools/build_firmware.py -app minihub build``。脚本会自动同步产品清单。
+* 验证插件：按 :doc:`plugins/pack_and_catalog` 打包，再按 :doc:`plugins/first_plugin` 安装并检查运行结果。
+* 持续集成（CI）入口为 ``.gitlab-ci.yml``，文档构建任务定义在 ``.gitlab/ci/build_docs.yml``。
 
 .. only:: not hide_l3
 
-   * ELF 模块：``./tools/build_firmware.py -app minihub modules`` （编译全部原生 ``.so``；打包用 ``pack``）
-   * ELF 演示单独编译（不编 IDF 工程）：``python3 tools/test_build_plugin_standalone.py -v``
-     （GitLab 任务 ``build:plugin_standalone``；需要 ``riscv32-esp-elf-gcc`` 与 ``cmake``）
+   * 编译原生模块：先通过 ``MINIHUB_PLUGIN_DIRS`` 指定含原生模块的插件目录，
+     再运行 ``./tools/build_firmware.py -app minihub modules``。原生模块不作为商店包发布。
+   * GitLab 的 ``build:plugin_standalone`` 任务使用
+     ``python3 tools/build_plugin_standalone.py --all --no-demos --pack``，不编译 Host 工程。
    * 若变更 ELF 模块可见的 Host 符号，需更新
-     ``docs/module_sdk/host_export_allowlist.json`` 并运行
-     ``python3 tools/gen_host_export_symbols.py`` （见 :doc:`plugins/develop_elf` ）。
+     ``docs/module_sdk/host_export_allowlist.json``，并按
+     :doc:`api/module_abi` 中的步骤重新生成导出列表。
 
 评审要点
 --------
 
-* Host Core 变更不得引入厂商专用默认项
-* 插件变更若新增 ``module.json`` 字段或 REST RPC，应在编程指南或 :doc:`api/plugin_rest` 中说明
+* 修改公开接口时，同步更新头文件和编程指南。
+* 新增 ``module.json`` 字段或模块 RPC 时，更新对应的插件开发说明或 :ref:`rest-store`。
+* 说明已验证的产品、板型和操作步骤，区分编译通过与设备实测。
 
 .. only:: not hide_l3
 
-   * ABI 升级须同步 ``abi_version``、``core_api_min`` 与 ``core_api_max`` 文档及 :doc:`production` 中的打包说明
+   * ABI 升级时，同步更新 ``abi_version``、``core_api_min`` 与 ``core_api_max`` 的说明，
+     并核对 :doc:`api/module_abi` 中的兼容性要求。
 
 问题反馈
 --------
 
-Bug 与功能请求请使用项目 Issue 跟踪。架构类问题请先读 :doc:`introduction` 与
-:doc:`architecture` — 若指南不清晰，补文档往往是合适的贡献方式。
+在项目中提交 Issue 时，请按 :ref:`故障反馈清单 <zh-trouble-report>` 提供复现信息和脱敏日志。

@@ -3,118 +3,67 @@ minihub
 
 :link_to_translation:`zh_CN:[中文]`
 
-Generic product: ``application/minihub/``. Select with ``-app minihub`` or
-``MINIHUB_APP=minihub``. Shared product vs Core rules: :doc:`index`.
+``application/minihub/`` is the default Host product for ESP32-S31-Function-Coreboard-1
+(``esp32_s31_function_coreboard_1``), without an LCD. For the display product, see
+:doc:`minihub_lcd`.
 
-Role
-----
+.. _minihub-default-features:
 
-Default options are Ethernet-oriented (Wi-Fi STA fallback, USB MSC, RTSP, Modbus,
-and related features). Reference board ``esp32_s31_function_coreboard_1``.
+Enabled by default
+------------------
 
-::
+* **Networking:** Ethernet and Wi-Fi STA can run together; the default IPv4 route
+  prefers Ethernet. With no Wi-Fi credentials configured, the Hub starts the
+  :doc:`provisioning SoftAP <../networking>`.
+* **Devices and automation:** On the :doc:`Web console <../web_console>`, view device
+  state, control devices, and configure local :doc:`rules <../rules>` and
+  :doc:`scenes <../scenes>`.
+* **Messaging:** Built-in :doc:`MQTT Broker <../mqtt>` listens on TCP port 1883 by
+  default and allows anonymous clients. A plugin must parse MQTT traffic and
+  register points before MQTT devices appear in the console.
+* **Plugins:** Install JSON config packs and JavaScript plugins from the
+  :doc:`Store <../plugins/overview>`. No plugins are preinstalled at the factory.
+* **Open interfaces:** :doc:`REST API <../api/rest_api>`, WebSocket events, and the
+  :doc:`on-device MCP server <../api/mcp>`.
+* **Remote control:** Link :doc:`ESP RainMaker <../rainmaker>` and control devices
+  remotely after account binding.
+* **Storage and upgrade:** USB mass storage can be mounted. For :doc:`firmware upgrades <../ota>`,
+  the Hub stages the image on external media by default; after reboot, Vibe Mode writes
+  the application slot. For internal dual-slot OTA, switch the partition table and OTA
+  settings together.
+* **Factory reset:** From **System** on the Web console, or long-press BOOT (GPIO61)
+  for 5 s. What is cleared is in :ref:`minihub-factory-reset`.
+
+Compiled in but disabled at the factory
+---------------------------------------
+
+Enable the adapter on the Web console under **Config** → **Adapters**, then save:
+
+* :doc:`BLE Mesh <../ble_mesh>`: the Hub acts as a provisioner and can run with Wi-Fi STA.
+* :doc:`Zigbee <../zigbee>`: the Hub acts as a coordinator with on-chip radio by default.
+  Reach the console over Ethernet first, turn off Wi-Fi and BLE Mesh, enable Zigbee, and
+  reload the Hub. To run with Wi-Fi or BLE Mesh, switch to an
+  :ref:`external UART RCP <radios-rcp>` and rebuild.
+
+Optional features that need a rebuild
+-------------------------------------
+
+Enable the options in ``menuconfig``, rebuild, and flash. Entry points are in
+:doc:`../kconfig`.
+
+* **Device connectivity:** :doc:`Thread border router <../thread>`,
+  :doc:`Matter controller or bridge <../matter>`, :ref:`Modbus <modbus-config>`.
+  Enable the matching adapter after flashing.
+* **Recording:** With ``CONFIG_MINIHUB_RTSP_CAM``, RTSP streams can be recorded to a USB drive.
+* **Remote access:** Join a :doc:`Tailscale <../tailscale>` tailnet.
+
+Build
+-----
+
+From the repository root:
+
+.. code-block:: bash
 
    ./tools/build_firmware.py -app minihub build
 
-LCD (separate product)
-----------------------
-
-On-device LCD UI is **not** part of this product. Use
-``application/minihub_lcd`` (``esp32_s31_korvo1``)::
-
-   ./tools/build_firmware.py -app minihub_lcd build
-
-Directory layout
-----------------
-
-.. code-block:: text
-
-   application/minihub/
-     manifest.yml
-     partitions.csv
-     CMakeLists.txt
-     README.md
-     configs/
-       adapters.json
-       sdkconfig/
-         app.yml
-         feature/*.defaults
-         variants/
-         local.overrides.example
-     main/
-       main.c
-       CMakeLists.txt
-       Kconfig.projbuild
-       adapters_setup.h
-       adapters_setup.generated.c
-       idf_component.yml
-
-.. list-table::
-   :header-rows: 1
-   :widths: 38 62
-
-   * - Path
-     - Role
-   * - ``manifest.yml``
-     - Product profile: board, partition table, ``sdkconfig_features``,
-       ``store_preinstall``, ``variants``. Merged with ``_host_base`` in repo
-       ``configs/minihub_manifest.yml`` at compile time, which then writes
-       ``main/idf_component.yml`` and other generated files (see :doc:`index`).
-       Paths in this table are under ``application/minihub/``. They are not the
-       repo-root ``configs/`` tree. A missing product JSON file falls back to
-       repo ``configs/*.json`` (:doc:`../host_customization`).
-   * - ``partitions.csv``
-     - Flash map (``nvs`` / ``ota`` / ``storage`` / ``modstore``, …). A starting
-       point, not every SKU; see :doc:`../production`.
-   * - ``CMakeLists.txt``
-     - IDF project: adds repo ``components/`` and
-       ``adapters/`` to ``EXTRA_COMPONENT_DIRS``; Store plugins use
-       ``MINIHUB_PLUGIN_DIRS`` (``examples/plugins``), not a Host builtin tree;
-       optional Matter / RainMaker from the environment.
-   * - ``README.md``
-     - Lab build notes for this product (``-app minihub``).
-   * - ``configs/adapters.json``
-     - Factory adapters JSON copied into LittleFS ``/data/config/``. If missing,
-       the build falls back to repo ``configs/adapters.json``.
-   * - ``configs/rules.json`` / ``scenes.json``
-     - Not present on the generic product; the build uses repo ``configs/``. An
-       OEM tree may override them under the product ``configs/``.
-   * - ``configs/sdkconfig/app.yml``
-     - Compose options (board + ``features``). Must match manifest
-       ``sdkconfig_features``.
-   * - ``configs/sdkconfig/feature/*.defaults``
-     - Product-local Kconfig fragments (USB MSC, RTSP, Modbus, …). Shared
-       fragments live in repo ``configs/sdkconfig/``.
-   * - ``configs/sdkconfig/variants/``
-     - ``default.yml`` is a copy of this recipe for
-       ``apply_sdkconfig_variant.sh --restore``. The LCD product is
-       ``application/minihub_lcd``, built with
-       ``./tools/build_firmware.py -app minihub_lcd``.
-   * - ``configs/sdkconfig/local.overrides.example``
-     - Copy to ``local.overrides`` (gitignored) for lab Wi-Fi; do not commit.
-   * - ``main/main.c``
-     - ``app_main``: NVS, networking, Hub, Web. You usually leave it; stacks come
-       from Kconfig and generated ``adapters_setup.generated.c``.
-   * - ``main/CMakeLists.txt``
-     - Product sources, LittleFS factory image, Web preinstall copy.
-   * - ``main/Kconfig.projbuild``
-     - Product Kconfig: Wi-Fi, provisioning, Web login, adapter switches.
-   * - ``main/adapters_setup.h``
-     - Declares ``minihub_protocol_adapters_register_all()``.
-   * - ``main/adapters_setup.generated.c``
-     - Auto-generated; do not hand-edit.
-   * - ``main/idf_component.yml``
-     - Auto-generated; do not hand-edit.
-
-The build also writes ``sdkconfig`` and ``build/`` here; do not treat them as
-sources. RainMaker sources live in the optional submodule
-``components/esp-rainmaker/``.
-
-After editing ``manifest.yml``, just build (``build_firmware.py`` merges the
-manifest). ``store_preinstall`` lists module ids under
-``examples/plugins/`` (plus ``MINIHUB_PLUGIN_DIRS``) packed into the
-factory ``modstore`` image. Public Host keeps the list empty unless you
-intentionally factory-bundle modules.
-
-Copy this product to a new folder: :doc:`../host_customization`. Factory flash
-and partitions: :doc:`../production`.
+Product files are in :doc:`index`; creating a new product is in :doc:`../host_customization`.

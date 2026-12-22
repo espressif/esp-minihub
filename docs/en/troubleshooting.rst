@@ -3,141 +3,166 @@ Troubleshooting
 
 :link_to_translation:`zh_CN:[中文]`
 
-Work top-down: the network first, then the Hub, then the feature. Each section is a
-symptom, the check that separates the causes, and the fix. Log strings are quoted as
-the firmware prints them, so you can grep the serial output for them.
+Confirm the Hub's network address and Web service first, then narrow down to the feature in question. In the examples below, ``HUB`` is the device's IPv4 address.
 
-The console and the REST API have no log-level switch. Verbosity is a build-time
-ESP-IDF setting, and a few subsystems raise their own tags at start-up
-(:file:`components/minihub_zigbee/zigbee_stack.c:2296`); the serial console is the
-only live log channel, so rebuild with a lower threshold if a message you need is
-compiled out.
+If the serial log lacks the startup messages below, check the firmware log level. With a ``--release`` build,
+the default and maximum log levels are both Warning. To see Info logs, adjust the build configuration, then rebuild and flash.
 
-The console page never loads
-----------------------------
+.. _trouble-web:
 
-Work the ladder in order; each rung has its own evidence.
+Cannot open the Web console
+---------------------------
 
 .. list-table::
    :header-rows: 1
-   :widths: 26 40 34
+   :widths: 16 40 44
 
    * - Check
-     - Evidence
-     - If it fails
-   * - Link is up
-     - ``eth got IP`` or ``wifi got IP`` on the serial log
-     - No cable power/no PoE, or Wi-Fi never associated — see below
-   * - Address is the one you are typing
-     - The same log line prints it; the Hub registers **no hostname**
-     - Use the printed address; a DHCP lease can move after a reboot
-   * - The right uplink won
-     - ``minihub_net_refresh_default_netif()``: Ethernet wins while it has IPv4
-     - Both up links live and you are on the wrong subnet — the Ethernet address is
-       the reachable one
-   * - Console files exist
-     - ``GET /web/index.html`` returns HTML; files live on the ``storage`` partition
-     - ``storage-flash`` the console, or ``PUT /api/dev/web/`` on a running Hub
-   * - Port 80 is the Hub
-     - ``curl -s http://HUB/api/auth/status`` answers JSON
-     - Another HTTP server owns the address, or the device is in provisioning SoftAP
-   * - Session is alive
-     - ``GET /api/auth/status``; a page redirects to ``/login`` when it is off
-     - Idle sessions expire in 300 s and never outlive 8 h — log in again
+     - Method
+     - Action
+   * - Interface address
+     - In the serial log, look for ``eth ip=``, ``wifi ip=``, or ``wifi_ap ip=``.
+     - Open ``http://HUB/`` using an address reachable from the client. A DHCP-assigned address may change after reboot.
+   * - HTTP service
+     - Open ``http://HUB/api/auth/status`` and check for JSON that includes ``login_auth``.
+     - If the connection times out, check the cable, Wi-Fi link, client routing, and AP isolation.
+   * - Home page
+     - If the API works but ``GET /`` returns 404, read the response body.
+     - ``Web UI disabled`` means the firmware does not have ``CONFIG_MINIHUB_WEB_UI`` enabled. Replacing web files cannot turn this on.
+   * - Web files
+     - Check the home file with ``curl --compressed -i http://HUB/web/index.html``; when login is enabled, also check ``/login``.
+     - 404 means the file is missing. If the status is 406 and the body is ``gzip required``, use a client that supports gzip.
+   * - Login state
+     - In the same browser, check ``logged_in`` from ``GET /api/auth/status``. Curl alone does not send the browser's cookies.
+     - When login is enabled, sign in again if the session expired or was replaced by another login. See :doc:`security`.
 
-Device is up but no Wi-Fi network appears
------------------------------------------
+If web files are missing but you can still sign in, upload the missing files as in :doc:`web_console`.
+Use ``storage-flash`` only when you can overwrite the entire ``/data`` tree.
 
-* The serial log shows the provisioning path (an open access point named
-  ``PROV_MiniHub``, channel 1) instead of ``wifi got IP`` → the stored credentials are
-  empty. Join that AP and post the credentials to ``POST /api/net/wifi`` through the
-  console it serves.
-* Association retries but never completes → wrong password, hidden SSID, or a channel
-  the SoC cannot use. ``esp_wifi`` reports the reason; read it from the log.
-* Wi-Fi is configured but the address never appears → DHCP pool exhausted or a
-  client-isolation AP. Confirm with ``GET /api/system`` that ``local_ip`` is the
-  address you expect.
-* BLE provisioning does not exist in this Host. Wi-Fi comes in through the web console
-  or ``POST /api/net/wifi``.
-
-A rule does not fire
---------------------
-
-* A ``when`` match is edge-triggered: the rule fires when the point **enters** the hit
-  state. A value that stays equal produces no ``point.updated``, so nothing to match —
-  drive it off and on, or trigger it from the console.
-* Repeated identical updates are collapsed by the debounce window
-  (``CONFIG_MINIHUB_POINT_DEBOUNCE_MS``, default 1000 ms).
-* ``if`` conditions are checked against live points and never trigger anything: a rule
-  whose ``when`` fires while an ``if`` fails simply does not run.
-* Time and ``once`` rules poll once per second but need a system calendar year
-  ≥ 2020 — see :doc:`time`. A Hub that never reached an NTP server fires no
-  schedule, and it fails silently: point-triggered rules still work.
-* A reload was in progress: MCP answers ``HUB_NOT_READY``, and a queue of 16 action
-  jobs drops what does not fit.
-* The document never loaded: ``GET /api/rules`` returns what is live; the engine logs
-  a rejected document. Import sizes are capped, and an over-cap document is refused as
-  a whole.
-
-A device card is missing or greyed
-----------------------------------
-
-* The point exists but is hidden: ``visible`` is decided by the instance
-  (``devices.json`` → ``props.params``), and ``access: "R"`` renders a value with no
-  control.
-* The type or parameter is not in the catalog: the UI intersects the type catalog with
-  the live point, so a parameter the catalog does not know renders nothing. Upload both
-  CSVs if you extended the model (:doc:`type_catalog`).
-* ``enabled: false`` is skipped only when it is explicitly false.
-* The adapter registered the point under a different ``point_id`` than the rule or card
-  expects: one device is one point, ``<protocol>.<device>``, with parameters inside
-  ``props.params``.
-
-Store refresh or install is stuck
+Wi-Fi not connected or no address
 ---------------------------------
 
-* ``POST /api/store/refresh`` while a refresh runs still answers **200** with a pending
-  status: poll ``GET /api/store/refresh`` state instead of firing again.
-* 400 / 404 / 409 on install each mean one thing (:doc:`faq`).
-* An unreachable deploy server is slow by design: the probe runs off the HTTP task so
-  the console keeps answering, which also means the failure is not visible until you
-  read the hint status.
-* ``GET /api/store/config`` shows the base URL actually in use; a trailing slash or a
-  wrong ``chip`` filter empties the catalog without an error.
+* **Provisioning hotspot only**: ``wifi_ap ip=`` is the hotspot address, not the Hub's address on the target network.
+  Configure Wi-Fi per :ref:`web-first-login`, then check for ``wifi ip=``.
+* **STA does not try to connect**: Check whether the Wi-Fi adapter is enabled. Saving an empty SSID disconnects and disables STA;
+  that is not the same as first-time provisioning. Reach the console over Ethernet, enter the SSID again, and save.
+* **Repeated disconnects**: Look for ``Wi-Fi STA disconnected reason=`` and verify SSID, password, and signal strength against the reason code.
+* **Associated but no IPv4**: Check the DHCP service and address pool. With a static address, verify IP, subnet mask, and gateway. See :doc:`networking` for configuration.
 
-An update failed or the Hub came back on the old version
---------------------------------------------------------
+Radio adapter enabled but not starting
+----------------------------------------
 
-* The image is staged on external LittleFS media, then Vibe Mode copies it into ``ota_0``.
-  A checksum, SHA or size failure is reported during that copy; recovery is Vibe Mode
-  copying the staged image again. If the app no longer fits the slot, grow ``ota_0`` in
-  the product `partitions.csv <https://gitlab.espressif.cn/ae_group/minihub/esp-minihub/-/blob/master/application/minihub/partitions.csv>`__.
-* The Hub is unreachable for a few seconds: it enters Vibe Mode 800 ms after staging,
-  then restarts again after the copy, and the bootloader confirms the new firmware.
-* The device stays in Vibe Mode → ``ota_0`` is not a valid image. Keep the media inserted
-  and reboot so Vibe Mode retries, or read ``minihub/vibe_result`` and the serial log.
-* The Web console did not change after a firmware update: firmware OTA never replaces
-  ``/data/web/``; the console is a separate package (:doc:`web_console`).
+1. In the Web console, open **Config** → **Adapters** and check firmware support.
+   If marked **Not in firmware**, include the stack in the firmware build and reflash (see :doc:`kconfig`).
+2. Confirm the switches were saved and reload completed. Check the device's current ``adapters.json``, not only the product seed.
+   ``enabled: true`` requests enablement; it does not mean the radio is ready.
+3. Search the serial log for ``radio mutex``. Disable conflicting adapters per :doc:`radios`.
+   If Zigbee and Thread both use an external RCP, check whether both use the default UART1.
+   Running both requires two RCPs, different UART ports, and non-overlapping pins.
+4. With an external RCP, check power, common ground, crossed TX/RX wiring, and matching baud rates on both ends.
+   For Thread, check ``ready``, ``last_error``, and ``rcp_probe_pending`` (if present) in ``GET /api/thread/status``.
+   See :doc:`thread` and :doc:`zigbee` for probe and retry settings.
 
-A plugin does not load
-----------------------
+.. _trouble-store:
 
-The boot log line names the reason; each one is documented in :doc:`faq`, including
-``JS module 'X' missing main.js``, ``skip module 'X' — adapter 'Y' already registered``
-and ``module table full``.
+Store refresh or install fails
+------------------------------
 
-When you ask for help
----------------------
+1. In **MiniHub Store**, verify the server root URL, save, then click **Refresh catalog**. For a self-hosted store, use a LAN address and port
+   the Hub can reach; do not use ``localhost``, ``0.0.0.0``, or append ``/api/catalog``.
+2. With REST, ``POST /api/store/refresh`` returning ``pending`` means a refresh is in progress.
+   Poll ``GET /api/store/refresh``; do not submit again. If ``result`` is ``error``, read the ``error`` field; if ``aborted``, fix the store configuration and refresh again.
+3. If refresh succeeds but the target plugin is missing, check whether ``targets`` matches the chip and required ``requires`` capabilities are enabled.
 
-Attach these five, and the round trip is usually one message:
+When installing via :ref:`rest-store-install`, handle HTTP status codes as follows:
 
-1. ``GET /api/system`` response (version, ``idf_version``, ``commit``, chip, memory).
-2. The serial log from power-on to the failure, not just the last line.
-3. The document or package involved: ``GET /api/rules``, ``GET /api/adapters``, or the
-   ``module.json`` of the Store package.
-4. What you did, in the order you did it, and the exact symptom.
-5. Whether it reproduces after ``POST /api/system/reboot`` — a symptom that needs a
-   reboot to reappear is a load-order or timing problem, and that changes where to look.
+* **400**: Check that the request body is valid JSON and that ``type`` and ``id`` are both strings.
+* **404**: Verify the store URL; after refresh, use ``type`` and ``id`` from ``GET /api/store/catalog``.
+* **409**: Check whether it is already installed or failed an upgrade check. Choose upgrade when moving to a newer version;
+  choose **Reinstall** to replace the current version.
+* **500**: Check the response body and serial log; verify required capabilities, storage space, and download or unpack results.
 
-Related: :doc:`faq`, :doc:`networking`, :doc:`rules`, :doc:`ota`, :doc:`time`,
-:doc:`limits`, :doc:`api/errors`.
+.. _trouble-plugin:
+
+Plugin installed but not taking effect
+--------------------------------------
+
+First confirm the plugin is enabled under **MiniHub Store** → **Installed**. After a successful install, the Host requests reload asynchronously by default.
+Wait for reload to finish, then check by plugin type:
+
+* :doc:`JSON config pack <plugins/develop_json>`: Confirm the pack exists with ``GET /api/packs``.
+  Check that the adapter named in ``inject.adapter`` is enabled and processed the configuration.
+* :doc:`JavaScript module <plugins/develop_js>`: Check ``enabled`` and ``firmware_supported`` with ``GET /api/modules``.
+  Confirm the firmware has ``CONFIG_MINIHUB_DYNAMIC_MODULES`` and ``CONFIG_MINIHUB_JS_PLUGINS`` enabled.
+  ``loaded`` being ``true`` does not mean ``setup(host)`` ran successfully.
+
+Search the serial log at startup or reload for the plugin ID:
+
+* ``required capability is off``: Check that ``requires`` capabilities are built into the firmware and enabled.
+* ``missing main.js``: Check that the package includes the entry script.
+* ``no setup(host) function``: Check that the entry script defines a ``setup`` function.
+  If ``JS exception`` appears, use the exception message to locate the script error.
+* ``invalid module manifest``: Check the format of ``module.json``.
+* ``module table full`` or ``duplicate module id``: Check module capacity and duplicate IDs respectively.
+
+.. _trouble-cards:
+
+Device card missing or controls unavailable
+-------------------------------------------
+
+Confirm the adapter or plugin has started, then find the target ``point_id`` with ``GET /api/points``.
+
+* **No point**: Check whether the adapter registered the device. For JavaScript modules, check that ``host.point.register()`` was called.
+  The point ID is whatever was used at registration; do not infer it from the adapter name alone.
+* **Point exists but no card**: When ``props.visible`` is ``false``, **Overview** hides the whole card.
+  If the card shows offline, check ``online`` and the device connection.
+* **Missing parameter**: Check whether the parameter is in ``props.params`` and whether its ``visible`` is ``false``.
+  Instance parameters not in the type catalog can still display by parameter name.
+* **Cannot operate**: ``access`` of ``R`` means read-only. When a writable control is greyed out, check whether ``requires`` conditions are met. See :doc:`device_widgets`.
+
+Rules do not fire or actions do not run
+---------------------------------------
+
+1. In the console, check that the rule is enabled and verify point IDs, parameter names, or times in ``when``. You can also confirm configuration with ``GET /api/rules``.
+2. **Point trigger**: The first value read establishes a baseline. After that, the rule fires only when the watched value changes and the new value satisfies the condition.
+   For example, with a greater-than-20 condition, a change from 21 to 22 still matches; repeated reports of 22 do not.
+   Fast changes may be merged; check ``CONFIG_MINIHUB_POINT_DEBOUNCE_MS`` (default 1000 ms).
+3. **Schedule trigger**: ``time`` and ``once`` match to the minute in UTC. Checks are skipped when the system clock UTC year is before 2020;
+   NTP sync is not required once the clock is valid. Verify actual time and time zone; see :doc:`time`.
+4. **Extra conditions**: ``if`` is evaluated only when ``when`` matches. A later ``if`` becoming true does not trigger actions by itself.
+5. **Triggered but action did not run**: Check command failure logs. The action queue holds at most 16 pending jobs;
+   when full, new jobs are dropped. Reloading rules also cancels pending actions for the old rules. See :doc:`rules`.
+
+Update fails, or Hub returns to the old version
+-----------------------------------------------
+
+* If the Hub is still reachable, open **System** and check the OTA error and running version. With built-in A/B, a failure before switching slots
+  still runs the old image; with rollback enabled, a new image that fails before startup confirmation may return to the previous slot.
+* External staging normally needs two restarts. If the Hub stays in Vibe Mode, use the serial log to separate copy failures, missing media, and invalid ``ota_0``.
+  Recover media per :doc:`ota`, or run a full flash per :doc:`production`.
+* If only the web version did not change, see :ref:`web-update`.
+
+REST returns 401 or MCP returns HUB_NOT_READY
+---------------------------------------------
+
+* **REST 401**: Browser login does not authenticate curl. Per :ref:`rest-login`, obtain and send the ``mh_sess`` cookie,
+  or provide a valid Bearer token. Check whether the session expired or was replaced, and whether the compiled token matches the request.
+  See :doc:`security` and :ref:`rest-http-errors`.
+* **MCP HUB_NOT_READY**: Wait for startup or reload to finish; do not submit ``hub.reload`` repeatedly.
+  ``{"ok":true}`` only means the request was accepted, and at most one is accepted every 5 seconds. You may subscribe to
+  ``/ws/events`` before reload; on success you receive a ``hub.reloaded`` event. If it never arrives, check the serial log
+  and Hub state. See :ref:`mcp-tool-errors`.
+
+.. _trouble-report:
+
+What to include when asking for help
+------------------------------------
+
+Do not attach the full ``GET /api/system`` response: its network data may include
+the saved Wi-Fi password. Redact passwords, tokens, session cookies, and other private data from logs, configuration, and screenshots before sharing.
+
+1. From ``GET /api/system``: ``version``, ``commit``, ``idf_version``, ``chip``,
+   ``chip_revision``, ``flash_size``, and ``ram``.
+2. Relevant serial log from startup through the failure, redacted first.
+3. Redacted excerpts of related rules, adapter configuration, or plugin manifests.
+4. Reproduction steps in order, expected result, actual behavior, and whether it persists after reboot.

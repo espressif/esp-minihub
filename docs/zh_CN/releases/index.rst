@@ -3,9 +3,14 @@
 
 :link_to_translation:`en:[English]`
 
-已发布的 Host / Web / LCD UI 说明。固件短文在
-:file:`application/<name>/release_notes.txt` ；Web / LCD UI 短文在各自资源树。
-Hub 升级界面与 ``GET /api/update/notes`` 读发布目录里的副本。
+``GET /api/update/notes`` 返回当前版本的发布说明：
+
+* ``firmware_note`` 来自 Hub 缓存的固件索引条目。尚未取得匹配当前版本的说明时为空。
+* ``web_note`` 和 ``ui_note`` 分别读取本机 Web 和 LCD 资源中的 ``release_notes.txt``。
+
+发布固件时，``tools/deploy.sh`` 默认从产品目录复制 ``release_notes.txt``，
+也可用 ``--fw-note`` 指定说明文件。Web 和 LCD 的说明随各自的资源包发布。
+查看可用更新的说明见 :doc:`../versions`。
 
 .. toctree::
    :maxdepth: 1

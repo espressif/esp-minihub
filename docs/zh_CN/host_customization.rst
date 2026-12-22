@@ -3,249 +3,153 @@ Host 二次开发
 
 :link_to_translation:`en:[English]`
 
-Core 是共用的，一台出货设备和通用 Host 的差别只有几处：跑在哪块板上、编进了哪些
-特性、出厂时带什么配置。把这些差别放进你自己的产品里（OEM / 二次开发）。
-``application/`` 总览见 :doc:`application/index`，通用产品见
-:doc:`application/minihub`。
-
-概述
-----
-
-产品即目录 ``application/APP/``。差别全部落在那里，没有一项需要改 Core：
-
-* 板级与分区表
-* Sdkconfig 特性（以太网、Matter、商店等）
-* 默认 ``adapters.json`` / 规则 / 场景
-* 可选工厂预装商店模块
-
-工厂烧录与 OTA 见 :doc:`production`。
+自定义产品放在 ``application/`` 下，与其它产品共用 ``components/`` 中的 Core 和适配器。
+产品目录和配置文件的作用见 :doc:`application/index`。
 
 分步示例：创建 ``myhub``
 ------------------------
 
-1. **以通用 Host 为模板**
+1. **复制产品源文件**
+
+   在仓库根目录执行以下命令。示例从当前提交提取 :doc:`application/minihub`，
+   不复制本地配置、构建产物或未提交的修改。
 
    .. code-block:: bash
 
-      cp -a application/minihub application/myhub
+      mkdir application/myhub && git archive HEAD:application/minihub | tar -x -C application/myhub
 
-   Core 仍放在仓库的 ``components/minihub_*`` 里：自带一份 Core 的产品从此收不到
-   Core 的修复。复制出来的 ``main.c`` 一般不用动，开哪些协议栈靠 Kconfig 与生成的
-   ``adapters_setup.generated.c``。
+   将 ``application/myhub/CMakeLists.txt`` 中的 ``project(minihub)`` 改为
+   ``project(myhub)``。保留 ``minihub_import.cmake`` 和 ``minihub_register_kconfig()``。
+   产品发布后请保持项目名不变。使用外部暂存时，Host 会拒绝项目名不同的 OTA 镜像。
 
-2. **编辑** ``application/myhub/manifest.yml``
+2. **选择板型和构建特性**
 
-   拷贝来的文件已有完整 ``sdkconfig_features``。不需要的项（ ``rtsp_cam``、
-   ``usb_msc`` 等）可删掉以节省 flash。最小示例如下：
+   编辑 ``application/myhub/configs/sdkconfig/app.yml``。``board`` 指定
+   ``esp_board_manager`` 使用的板型。保留 ``features`` 中的 ``board``，并在
+   ``configs/sdkconfig/feature/board.defaults`` 中将 ``CONFIG_MINIHUB_BOARD``
+   设为产品的板级 ID。商店和升级请求使用此 ID，留空时不发送 ``board`` 参数。
 
-   .. code-block:: yaml
+   按硬件选择网络、分区和外设特性。协议栈和射频模式见 :doc:`kconfig`、:doc:`radios`。
+   修改分区布局后，核对生成的 ``sdkconfig`` 中的分区表文件名及 OTA 选项。
 
-      extends: _host_base
-      board: esp32_s31_function_coreboard_1
-      partition_table: partitions.csv
-      store_preinstall: []
-      sdkconfig_features:
-        - common
-        - memory
-        - partitions_16m
-        - eth
-        - wifi_sta
-        - dynamic_modules
+3. **调整产品清单**
 
-3. **编辑** ``application/myhub/configs/sdkconfig/app.yml``
+   在 ``application/myhub/manifest.yml`` 中保留 ``extends: _host_base``，
+   按需调整组件依赖、板型和分区表元数据。只改清单中的 ``board`` 或
+   ``partition_table`` 不会切换构建配方。默认 ``store_preinstall: []`` 不预装插件，
+   预装步骤见 :doc:`production`。
 
-   特性清单只认这一份：合成 sdkconfig 与生成的组件表都读 ``app.yml``，
-   ``manifest.yml`` 里的 ``sdkconfig_features`` 只在产品没有 ``app.yml`` 时才当备选，
-   所以两边不必逐字对齐（出厂的 ``minihub`` 的 manifest 就多列了一个 ``rainmaker``）。
-   每个特性都是一个片段，每个片段到底设置了哪些选项，见
-   :doc:`kconfig`。
+4. **设置出厂配置**
 
-4. 出厂配置（可选）
+   在 ``application/myhub/configs/adapters.json`` 中设置各适配器的 ``enabled``。
+   编入协议栈并不等于启动适配器。按需添加 ``rules.json`` 和 ``scenes.json``，
+   覆盖仓库的默认规则和场景。设备类型和控件由 :doc:`device_widgets` 中的目录定义。
 
-   * ``application/myhub/configs/adapters.json``
-   * ``application/myhub/configs/rules.json``、 ``scenes.json``
+5. **添加产品代码（可选）**
 
-   产品目录没有该文件时，构建回退到仓库 ``configs/*.json``。
-
-   类型文案与控件 **不是** 产品 JSON，而在 Host
-   ``components/minihub_device_widget/model/*.csv``。新类型改那里，或在已运行
-   Hub 上用 REST 上传两份 CSV （``PUT /api/dev/catalog/…``；Web 控制台无对应页面）。
-   设备实例仍各登记一条点
-   （:doc:`data_model`；类型目录见 :doc:`type_catalog`）。
-
-5. **添加自己的代码**
-
-   在 ``application/myhub/main/`` （或产品下自建 component）增加源文件，并写入
-   ``CMakeLists.txt`` 的 ``SRCS``。一般不必改启动流程；开协议栈靠 Kconfig。
-
-   这些源文件要用的接口按「代码跑在哪里」分栏（总入口 :doc:`api/index` ）；编进这份
-   固件的产品代码主要是三页：
-
-   * :doc:`api/minihub_core` —— 点位注册表、状态存储、事件总线、命令路由
-   * :doc:`api/minihub_adapter` —— 实现 ``minihub_adapter_t``，以及 Host 调它的顺序
-   * :doc:`api/net_api` —— Host 上行（以太网 / Wi-Fi STA）初始化、IPv4 查询与 DNS 诊断
-
-   出厂验证与自动化脚本不编进固件，它们打的是 REST： :doc:`api/host_rest` 。
-
-   ``MINIHUB_VERSION`` 在 :file:`configs/sdkconfig/common.defaults` 里改；
-   ``MINIHUB_WEB_VERSION`` 与 ``MINIHUB_LCD_UI_VERSION`` 缺省跟随它。
-   详见 :doc:`versions` 。
+   将源文件放入 ``application/myhub/main/``，在该目录的 ``CMakeLists.txt`` 中
+   加入 ``SRCS``，也可创建产品专用组件。点位、命令路由、适配器和网络接口见
+   :doc:`api/host_c_api`。
 
 6. **编译烧录**
 
    .. code-block:: bash
 
-      ./tools/build_firmware.py -app myhub build
-      ./tools/build_firmware.py -app myhub -p PORT app-flash monitor
+      ./tools/build_firmware.py -app myhub -p PORT build flash monitor
 
-硬件变体
---------
+   将 ``PORT`` 替换为开发板串口。首次配网、登录和单独烧录应用的注意事项见 :doc:`production`。
 
-一个产品可以带多份板子配方：把额外的 YAML 放进
-``application/<app>/configs/sdkconfig/variants/``，再用
+切换构建配置（可选）
+--------------------
 
-.. code-block:: bash
+同一产品的多个版本共用代码和产品清单，但板型或外设配置不同时，可以为每个版本保存一份构建配方。
+如果只维护一个版本，直接编辑 ``app.yml`` 即可。
 
-   ./tools/apply_sdkconfig_variant.sh <name>       # variants/<name>.yml -> app.yml
-   ./tools/apply_sdkconfig_variant.sh --restore    # variants/default.yml -> app.yml
-
-在两者之间切换。变体是 ``app.yml`` 的整份替换—— 换的是特性列表，不是在它上面打补丁。
-你手工写进 ``app.yml`` 的东西（实验室 SSID、多加的一个特性）正是会被盖掉的东西。
-
-带屏的固件是独立产品 ``application/minihub_lcd``（``esp32_s31_korvo1``），用
-``-app minihub_lcd`` 构建。``application/minihub`` 只做以太网 Function CoreBoard
-（``esp32_s31_function_coreboard_1``）—— 不要把 ``lcd`` 写进它的 ``app.yml``，也不要
-加 ``variants.lcd``。
-
-``variants/<name>.yml`` 只替换 ``app.yml`` 的特性列表。组件集、板子与 ESP-IDF 依赖
-来自该产品自己的 ``manifest.yml``（若 ``app.yml`` 含 ``lcd`` 特性，且已合并
-``_<app>_lcd`` 覆盖配置，则用那份）。
-
-.. warning::
-
-   ``apply_sdkconfig_variant.sh`` 直接覆盖
-   ``application/<app>/configs/sdkconfig/app.yml`` 且不留备份：一切换变体，手工改的配方
-   就没了；``--restore`` 也不会把它找回来—— 它复制的是 ``variants/default.yml`` ，那是
-   一份你自己维护的文件，不是 git 历史。请让 ``variants/default.yml`` 与 ``app.yml``
-   保持一致（出厂的 ``minihub`` 产品里两者完全相同），并希望切换后还在的东西放进
-   ``local.overrides`` ，这个脚本不碰它。
-
-板级胶水
---------
-
-引脚级配置不在这里手写。板子归 ``esp_board_manager`` 管，``app.yml`` 用 ``board:`` 点名它，
-构建再从这份定义重新生成 ``application/<app>/components/gen_bmgr_codes/`` ：
-
-.. code-block:: bash
-
-   idf.py --preview bmgr -b esp32_s31_function_coreboard_1
-   idf.py --preview bmgr -c ./boards -b <name>   # 自己在 application/<app>/boards/ 里定义的板子
-
-ESP-IDF 仍把 S31 当预览目标，所以每个 ``idf.py`` 调用都要加 ``--preview``（ ``tools/build_firmware.py``
-会替你加）。那个生成目录被 gitignore，而且在新签出的仓库里可能还是构建脚本先放下的占位版本——
-Component Manager 还没把 ``esp_board_manager`` 拉下来时就是这样。所以第一次配置如果报解析不到
-``REQUIRES: esp_board_manager``，解法是 ``idf.py --preview reconfigure``，不是去改那些文件：
-下一次构建会把你改的东西覆盖掉。
-
-会一路影响到产品配置的板级选择有两个：以太网与 RGB LCD 共用引脚组（``MINIHUB_LCD_UI`` 声明的是
-``depends on !MINIHUB_NET_ETH``），以及 PHY 地址、它的复位 GPIO 和芯片专用初始化。它们都是选项
-而不是写死的常量——每个都带缺省值和「谁读它」列在 :doc:`kconfig` 里。每次刷新依赖之后请重新跑
-``./tools/apply_component_patches.sh`` ：刚拉下来的 ``managed_components`` 会把 ``patches/`` 里的
-内容悄无声息地还原。
-
-典型目录树
-----------
+例如，产品 ``myhub`` 有三种配置：``app1``、``app2`` 和 ``app3``。将 ``app.yml`` 复制三份，
+按下列文件名放入 ``variants/`` 目录，再按各版本的硬件调整每份配方中的 ``board`` 和 ``features``。
 
 .. code-block:: text
 
-   application/myhub/
-     manifest.yml
-     partitions.csv
-     configs/
-       adapters.json
-       rules.json
-       scenes.json
-       sdkconfig/
-         app.yml
-     main/
-       CMakeLists.txt
-       main.c
-       adapters_setup.h
-       idf_component.yml              # 生成
-       adapters_setup.generated.c     # 生成
-     boards/                          # 可选板级覆盖
+   application/myhub/configs/sdkconfig/
+   ├── app.yml             # 构建时读取的当前配方
+   └── variants/
+       ├── app1.yml
+       ├── app2.yml
+       ├── app3.yml
+       └── default.yml     # 可选，供 --restore 使用
 
-分区
-----
+.. warning::
 
-通用 Host 的 ``partitions.csv`` 只是一份参考。产品有特殊分区需求时须自行规划，
-例如 RainMaker / Zigbee 共用的 ``fctry`` NVS 大小、OTA 槽大小、``storage`` /
-``modstore`` 等。Zigbee 栈 NVRAM 使用 ``fctry`` NVS（通过
-``storage_partition_name``）；通用 Host 不再单独划分 ``zb_storage`` /
-``zb_fct``。
+   恢复和切换配方都会覆盖整个 ``app.yml``，不会自动备份。若修改过 ``app.yml``，请先将修改保存到
+   ``variants/`` 下对应的配方文件中。
 
-Web 控制台
-----------
+**完整切换并重新构建（推荐）**
 
-控制台 HTML 打在 ``storage`` 的 ``/data/web/``。换皮
-``index.html`` / ``login.html`` 或用 curl 推文件见 :doc:`web_console`。通用
-``CMakeLists.txt`` 只拷 ``components/minihub_web/web/``，没有
-``application/APP/web/`` 覆盖层。
+从 ``app1`` 切换到 ``app2`` 时，建议先备份并移走旧的 ``sdkconfig``，避免沿用上一次构建的选项。
+产品目录和仓库根目录下的 ``configs/sdkconfig/local.overrides`` 仍会生效。
+请检查这两个文件，注释掉不再需要的覆盖项。配置优先级见 :doc:`kconfig`。
 
-不换固件改屏上界面
---------------------
+在仓库根目录执行：
 
-屏上界面是固件运行时从 ``storage`` LittleFS 分区的 ``/data/ui/`` 读出的一组
-JSON 文档。 ``application/minihub/manifest.yml`` 只决定这块屏是否编进镜像
-（ ``CONFIG_MINIHUB_LCD_UI`` ）。屏上显示什么，由 ``/data/ui/root.json`` 及它列出
-的文件决定。
+.. code-block:: bash
 
-``root.json`` 按加载顺序列出资产::
+   # 备份旧配置，首次构建时跳过
+   if [ -f application/myhub/sdkconfig ]; then
+       mv application/myhub/sdkconfig "application/myhub/sdkconfig.$(date +%Y%m%d_%H%M%S).bak"
+   fi &&
+   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh app2 && \
+       ./tools/build_firmware.py -app myhub build
 
-    /data/ui/root.json
-      constants/theme.json      colors, sizes
-      assets/device_icons.json  icon ids referenced as ${image.<id>}
-      templates/device_card.json
-      screens/overview.json     screens/map.json  screens/store.json
-      flows/main.json           screen list, initial screen, transitions
+``myhub`` 是产品目录名，``app2`` 是配方文件名，不带 ``.yml`` 后缀。
+切换脚本将 ``variants/app2.yml`` 复制为 ``app.yml``。要使用其他配方，将 ``app2`` 换成
+``app1`` 或 ``app3`` 即可。
 
-改屏上界面可以这样做：
+**恢复默认配方（可选）**
 
-- 改某个 screen 就能改布局、样式或显示哪些参数。
-- 要加一屏：加一个文件并在 ``assets`` 里列出，再往 ``flows/main.json`` 加一条
-  transition，并配一个 ``nav_*`` action 让它可达。
-- 产物可以烧 ``storage`` 镜像，或开发期开 ``CONFIG_MINIHUB_DEV_FS_UPLOAD`` 后用
-  ``PUT /api/dev/fs/ui/<path>`` 推送。该路由只接受 ``ui/`` 路径，单次上传上限
-  2 MiB。
+直接切换配方无需先执行 ``--restore``。要按默认配方重新构建，将上述命令中的 ``app2``
+替换为 ``--restore`` 即可。若只需恢复 ``app.yml``，执行：
 
-两件事保证 OEM 改动不越界，且都在构建期跑：
+.. code-block:: bash
 
-- ``tools/test_lcd_ui_contract.py`` 拿 ``ui/**/*.json`` 对照
-  ``components/minihub_lcd/ui_contract.json`` 校验。固件会读的每个 view 路径和
-  action 名都必须存在于 JSON 里。 ``root.json`` 必须带上契约要求的版本。device
-  槽位数必须与模板一致。固件不认识的改名会让 ``idf.py`` configure 失败，而不是
-  等到屏上才出错。
-- ``CONFIG_MINIHUB_STORAGE_MIN_FREE_BYTES`` （在 Store 安装路径上检查）会拒绝
-  吃掉 UI 与设备状态所需余量的包。
+   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
-中文 UI（chrome 与设备名）统一走 FreeType：``ui/fonts/minihub_sc.otf`` 必须
-出现在设备 storage 分区的 ``/data/ui/fonts/``。该 OTF 为思源黑体子集，覆盖 UI
-文案与 **GB2312 一级汉字全集** （3755 字，约 1.8 MiB）。固件不再编入 LVGL 内置
-Han Sans 子集（约省数百 KB flash）。该 OTF 缺失时中文会不可读；拉丁文案仍可用
-Montserrat。改字表后跑 ``./tools/ui_font/build_subset.sh`` 并重烧 ``storage``。
+``--restore`` 将 ``variants/default.yml`` 复制为 ``app.yml``，不重置 ``sdkconfig``，
+也不恢复上一次使用的配方。
 
-概览 toolbar 在适配器启用时显示 Zigbee / BLE Mesh「允许入网」与 Matter「添加」
-（Matter 仍引导到 Web 输配对码）。过滤器芯片与入网条分属不同行，不再共用一个外框。
-``CONFIG_MINIHUB_WEB_UI`` 且已拿到 IP 时，各主屏左侧栏「系统」与「用户」之间嵌有
-二维码，扫码打开 ``http://<ip>/``；二维码挂在侧栏槽位上，侧栏不显示时二维码也不显示。
-STA 尚未拿到 IP 时，槽位显示提示「配网后扫码进 Web」（英文 ``Enter Web after IP``），
-避免留白。
+板级配置
+--------
 
-概览设备卡较大（约一行两个）。卡上电源控件只负责开关；点卡片打开近全屏 **通用**
-参数弹层（类型目录 ∩ ``props.params`` ：开关 / 滑杆 / 下拉 / 按钮），并可用「详情」
-查看身份字段——与 Web 控制台 ``openDeviceDetail`` 主路径一致，不移植 Web 上按类型
-硬编码的专用面板。设备图标来自 ``/data/ui/images/devices/<type>.png``
-（见 ``assets/device_icons.json``）；可用 ``tools/regen_lcd_device_icons.py`` 重生成。
+自定义板型可放在 ``application/myhub/boards/`` 下。构建脚本根据 ``app.yml`` 中的
+``board`` 调用 ``esp_board_manager``，生成 ``components/gen_bmgr_codes/``。
+不要手工修改生成文件。若需手动生成，在产品目录下执行：
 
-屏 **不是** 什么：它不是一个 hub point，不出现在类型目录里，不能被规则指向，
-也没有自己的设备卡片。
+.. code-block:: bash
+
+   idf.py bmgr -c ./boards -b BOARD_NAME
+
+以太网与参考板的 RGB LCD 共用引脚。启用 ``CONFIG_MINIHUB_LCD_UI`` 前须关闭
+``CONFIG_MINIHUB_NET_ETH``。带屏产品需要额外的显示和触控组件，请以 :doc:`application/minihub_lcd`
+为模板创建独立产品，仅切换 ``minihub`` 的构建配方无法引入这些依赖。
+
+自定义 Web 和 LCD 界面
+-----------------------
+
+**Web 控制台**：将 ``CONFIG_MINIHUB_CUSTOM_WEB_SRC`` 设为自定义目录，例如
+``application/myhub/web``。该目录替代默认资源树，不会与默认文件合并。详见 :doc:`web_console`。
+
+**LCD 界面**：启用 ``CONFIG_MINIHUB_LCD_UI`` 后，构建脚本将
+``components/minihub_lcd/ui/`` 下的资源写入 ``storage`` 镜像。设备启动时从
+``/data/ui/root.json`` 加载资源：
+
+* ``assets`` 按顺序列出主题、图标、模板、屏幕和 ``flows/main.json``。
+  新增屏幕时，将文件加入 ``assets``，并在流程中配置导航。
+* ``variants`` 根据界面语言加载相应的文案。中文显示还需要
+  ``/data/ui/fonts/minihub_sc.otf``。
+
+修改布局时，保留 ``components/minihub_lcd/ui_contract.json`` 规定的视图路径和动作名。
+在仓库根目录运行 ``python3 tools/test_lcd_ui_contract.py`` 检查兼容性。
+新增固件尚未实现的动作时，还需修改并更新固件。
+
+仅修改资源时，可在 LCD 上更新整套界面（见 :doc:`versions`）。开发时也可启用
+``CONFIG_MINIHUB_DEV_FS_UPLOAD``，通过 ``PUT /api/dev/fs/ui/`` 加相对路径上传单个文件
+（上限 2 MiB）。更新后重启 Hub。

@@ -1,67 +1,70 @@
-Kconfig Options
+Kconfig options
 ===============
 
 :link_to_translation:`zh_CN:[中文]`
 
-Every MiniHub build option in one place, generated at docs build time from the same
-Kconfig fragments as ``menuconfig``. Each entry notes which source file reads the
-symbol, so enabling it can be checked against real call sites.
+The **MiniHub** menu in ``menuconfig`` comes from
+``cmake/minihub_bundle/Kconfig.projbuild`` and Kconfig pulled in by components.
+The option tables list Kconfig defaults; the built product is authoritative.
 
-The authority is the ``rsource`` list in ``cmake/minihub_bundle/Kconfig.projbuild``: that
-is exactly what the build mounts. A fragment that exists on disk but is not rsourced, a
-``rsource`` line whose file was deleted, a symbol with no type or an ``int`` with no
-default — any of these fails the docs build rather than publishing a shorter list.
+Config sources and precedence
+-----------------------------
 
-Defaults here are the **Kconfig** defaults, i.e. what a build with no ``sdkconfig`` yet
-gets. Your board's current values are whatever its ``sdkconfig`` says, which usually
-differs.
+``tools/build_firmware.py`` assembles ``SDKCONFIG_DEFAULTS`` in this order. When the
+same symbol appears in multiple fragments, later defaults win.
 
-How a build arrives at these values
------------------------------------
+1. Expand ``features`` from ``application/APP/configs/sdkconfig/app.yml``. For each
+   fragment name, load the repo file under ``configs/sdkconfig/`` first, then the
+   product copy if present.
+2. Append stack, radio mode, memory, and release fragments as needed, then load
+   ``cmake/generated/sdkconfig_stacks.gen``.
+3. Load ``configs/sdkconfig/local.overrides`` in the product folder, then
+   ``configs/sdkconfig/local.overrides`` at the repo root. Both files are optional and
+   must not be committed.
 
-A product's options are not written one by one. ``application/<app>/configs/sdkconfig/app.yml``
-lists *features*, and each feature is a fragment that sets a group of symbols. The build
-resolves the list, appends the local overrides, and hands the chain to ESP-IDF as
-``SDKCONFIG_DEFAULTS``. Later entries win over earlier ones, which is why the generated
-stack fragment is appended last.
+``board_manager.defaults`` is injected separately by ``esp_board_manager``. The build
+script prints ``SDKCONFIG_DEFAULTS``, but a saved ``sdkconfig`` usually overrides
+defaults. After changing fragments, confirm final values in
+``build/config/sdkconfig.h`` under the product folder.
 
 .. minihub-features:: minihub
 
-These rules in that chain decide what a change does:
+Stacks and radio modes
+----------------------
 
-* A feature name only groups symbols. When
-  ``configs/sdkconfig/feature/<name>.defaults`` and
-  ``application/<app>/configs/sdkconfig/feature/<name>.defaults`` both exist, both are
-  loaded. The product file is later, so the same ``CONFIG_*`` symbol in it replaces the
-  shared value. A symbol set only in the shared file stays.
-* A ``sdkconfig`` that already exists wins over every fragment. Changing a
-  ``feature/*.defaults`` file and rebuilding does nothing if the symbol is still set in
-  ``application/<app>/sdkconfig`` — that is why ``tools/build_firmware.py`` rewrites the
-  stack symbols (``CONFIG_MINIHUB_BLE_MESH_SDK`` and friends) in the product file itself
-  instead of relying on the fragment, and why it deliberately does **not** reset symbols
-  you did not select: that would undo a hand edit or a ``menuconfig`` session.
-* The generated ``stacks.gen`` fragment comes after the product's own features, and
-  ``local.overrides`` after that — so a lab-only value can sit in one file that never
-  gets committed.
-* ``board_manager.defaults`` is not in the list on purpose — ``esp_board_manager`` injects
-  it. It is what pulls the board's own flash, PSRAM and PHY settings in.
-* Thread and Zigbee may both be linked. Which one runs is the ``enabled`` flag
-  of that entry in the product ``adapters.json``. When on-chip Zigbee and
-  on-chip Thread are both true, and neither Wi-Fi nor BLE Mesh is enabled,
-  Zigbee starts and Thread does not. UART RCP Zigbee or Thread can start beside
-  the other; when both use UART RCP on the same UART port, Zigbee starts and
-  Thread does not.
+Pass stack names before ESP-IDF arguments such as ``build`` or ``-p PORT``, for example
+``./tools/build_firmware.py -app minihub zigbee thread build``. If none are given, the
+script starts from ``zigbee`` and ``ble_mesh``.
 
-To see what a configured build actually uses, read the generated files rather than the
-fragments: ``application/<app>/build/config/sdkconfig.h`` (what the C code sees),
-``sdkconfig.cmake`` and ``sdkconfig.json`` next to it, or ``application/<app>/sdkconfig``
-for the values that beat the defaults. ``tools/build_firmware.py`` prints the whole
-resolved ``SDKCONFIG_DEFAULTS`` line before it invokes the build.
+If the product already has ``sdkconfig``, the script drops stacks explicitly disabled
+there even when named on the command line, then adds Matter, Thread, and Zigbee that are
+already enabled in the file. Check ``stacks=`` in the build log. If the log shows
+``dropping stack``, enable the option in ``menuconfig`` and rebuild.
+
+The script also rewrites stack, Matter role, RainMaker, and release symbols in the saved
+``sdkconfig``. When Thread is not in the final list, it turns off
+``CONFIG_MINIHUB_THREAD_ADAPTER`` and ``CONFIG_OPENTHREAD_ENABLED``.
+
+Thread and Zigbee can both be compiled in. Radio mode is chosen at build time; adapters
+are enabled at runtime from ``adapters.json``. For UART RCP builds, set
+``MINIHUB_ZIGBEE_UART_RCP=1`` or ``MINIHUB_THREAD_UART_RCP=1``. With the stack selected,
+the build applies ``zigbee_uart_rcp.defaults`` or ``thread_uart_rcp.defaults`` and updates
+radio options in an existing ``sdkconfig``. Clearing the env var does not reset a saved
+choice; switch back to on-chip mode with Native in ``menuconfig``. Combinations and
+setup are in :doc:`radios`.
 
 Core and memory
 ---------------
 
 .. minihub-kconfig:: Core
+
+Device catalog
+--------------
+
+Configure the optional in-firmware catalog fallback under **Device catalog**.
+The default build stages the source tables into ``storage`` and joins them at load.
+
+.. minihub-kconfig:: Device catalog
 
 Networking and provisioning
 ---------------------------
@@ -73,8 +76,7 @@ Networking and provisioning
 Plugins
 -------
 
-Store install path, native module loader, and QuickJS under ``Plugins`` in
-``menuconfig``.
+Configure the Store, native module loading, and QuickJS under **Plugins**.
 
 .. minihub-kconfig:: Store
 
@@ -82,18 +84,20 @@ Store install path, native module loader, and QuickJS under ``Plugins`` in
 
 .. minihub-kconfig:: JS plugins
 
-Builtin Adapters
-----------------
+Built-in adapters
+-----------------
 
-Host-linked protocol stacks under ``Builtin Adapters`` in ``menuconfig``
-(Store ``.mhub`` packages are under Plugins). Includes the MQTT broker
-(on-device listener; the loopback ``MINIHUB_MQTT_ADAPTER`` is invisible and
-follows the broker) and RTSP camera (external IP cameras — not Hub board
-peripherals). Wi-Fi / Ethernet uplink options live under Networking, not here.
+Choose which adapters are compiled in under **Builtin Adapters**. Enabling the MQTT
+Broker also enables the local MQTT client (``MINIHUB_MQTT_ADAPTER``); no separate
+switch is required. Wi-Fi and Ethernet uplink are under **Networking**.
 
 .. minihub-kconfig:: BLE Mesh
 
 .. minihub-kconfig:: Matter
+
+With Matter enabled, pick one role: ``matter`` for a controller, ``matter_bridge`` for a
+bridge. When the role changes, the build script writes that role's defaults into the saved
+``sdkconfig``. See :doc:`matter`.
 
 .. minihub-kconfig:: MQTT broker
 
@@ -108,31 +112,35 @@ peripherals). Wi-Fi / Ethernet uplink options live under Networking, not here.
 UI
 --
 
-LCD and Web consoles under ``UI`` in ``menuconfig``.
+Configure LCD and Web console under **UI**.
 
 .. minihub-kconfig:: LCD UI
 
 .. minihub-kconfig:: Web UI
 
-Auth is nested under Web UI (same httpd login / Bearer path).
+Login and Bearer auth are under **UI** → **Web UI** → **Auth**.
 
 .. minihub-kconfig:: Auth
+
+On-device MCP
+-------------
 
 .. minihub-kconfig:: MCP
 
 Cloud
 -----
 
-Vendor cloud bridges under ``Cloud`` in ``menuconfig``.
+The **Cloud** menu covers RainMaker and :doc:`tailscale`.
 
 .. minihub-kconfig:: RainMaker
+
+.. minihub-kconfig:: Tailscale
 
 Firmware update
 ---------------
 
-Host upgrade policy and the factory recovery image are siblings under
-``Firmware update`` in ``menuconfig`` (OTA stages or writes the image; Vibe Mode
-applies a staged image from external media).
+Configure OTA and Vibe Mode under **Firmware update**. Partition layout is in
+:doc:`production`.
 
 .. minihub-kconfig:: OTA
 
@@ -141,59 +149,24 @@ applies a staged image from external media).
 Peripherals
 -----------
 
-On-board Hub hardware under ``Peripherals`` in ``menuconfig``.
+Configure USB mass storage under **Peripherals**.
 
 .. minihub-kconfig:: USB MSC
 
-What an OEM has to decide
--------------------------
+Product configuration notes
+---------------------------
 
-Most symbols can stay at their default. These are the ones that are a product decision,
-not a tuning knob:
-
-* ``MINIHUB_VERSION``, ``MINIHUB_WEB_VERSION``, ``MINIHUB_LCD_UI_VERSION`` — the
-  three release lines. See :doc:`versions`.
-* ``MINIHUB_LOCAL_MAP`` — default off. On, the firmware includes geolocation
-  and the map, and the Web and LCD consoles show it. Off, neither console
-  offers a map and ``GET /api/location`` returns ``ok: false``.
-* ``MINIHUB_NET_WIFI_STA`` / ``MINIHUB_NET_ETH`` — the transport. ``MINIHUB_LCD_UI``
-  ``depends on !MINIHUB_NET_ETH`` because EMAC and the RGB LCD share pin groups on this
-  board. ``MINIHUB_NET_WIFI_SOFTAP`` is for a product that drives Wi-Fi itself while
-  ``MINIHUB_NET_WIFI_STA`` is off; an Ethernet-only Host sets it to ``n``.
-  Wi-Fi is not started together with on-chip Zigbee or on-chip Thread. UART
-  Spinel RCP Zigbee or Thread can run with Wi-Fi; see :doc:`radios`,
-  :doc:`zigbee`, and :doc:`thread`.
-* ``MINIHUB_WIFI_SSID`` / ``MINIHUB_WIFI_PASS`` — compiled into the image. Leaving the
-  literal ``YOUR_SSID`` means "use NVS or provisioning"; putting a real network here writes
-  its credentials into every unit's app binary, readable from flash unless flash encryption
-  is on. See :doc:`security`.
-* ``MINIHUB_WEB_LOGIN_AUTH_TOKEN`` — empty by default, and leave it that way unless every
-  integrator of one deployment is meant to share one string: a compiled-in value beats the
-  per-device NVS ``api_token`` and is identical on all units built from that recipe.
-* ``MINIHUB_FACTORY_RESET_BUTTON`` — default off, so a stray BOOT press cannot erase a
-  field unit. If you turn it on, ``FACTORY_RESET_GPIO`` / ``_HOLD_MS`` / ``_ACTIVE_LOW``
-  become visible and the erase scope in :doc:`production` applies.
-* ``MINIHUB_WEB_LOGIN_AUTH`` — default on. Off, LAN REST is open to anyone who can reach
-  port 80.
-* ``MINIHUB_STORE_URL`` — full URL (scheme + host, no trailing path) where a device looks
-  for its catalog and firmware, e.g. ``https://minihub.espressif.com``. The default points at
-  the public Espressif Store; the runtime value is set from the console or
-  ``PUT /api/store/config`` and the compiled default is only the fallback. The device appends
-  ``/api/catalog`` and ``/files/...`` to this base, so do not include a path such as
-  ``/api/v1/plugins``.
-* The radio-stack symbols (``MINIHUB_MATTER_ADAPTER``, ``MINIHUB_THREAD_ADAPTER``,
-  ``MINIHUB_ZIGBEE_SDK``, ``MINIHUB_BLE_MESH_SDK``) — each pulls in a large component and
-  changes what ``menuconfig`` can select, so they belong in a product's feature list rather
-  than in every build. ``thread`` and ``zigbee`` may both be linked; ``adapters.json``
-  ``enabled`` chooses which adapter starts. On-chip Zigbee and on-chip Thread are
-  not started together. ``MINIHUB_ZIGBEE_RADIO_*`` and ``MINIHUB_THREAD_RADIO_*``
-  select native vs UART Spinel RCP (:doc:`zigbee`, :doc:`thread`).
-
-Related
--------
-
-* :doc:`host_customization` — making a product: ``application/<name>/``, its recipe, seeds
-* :doc:`limits` — the fixed capacities that are *not* configurable
-* :doc:`production` — flashing, partitions, factory reset scope
-* :doc:`security` — what each default protects and what it assumes
-* :doc:`api/errors` — what the device answers when a setting is refused
+* **Version and board ID:** Firmware, Web, and LCD UI versions are in :doc:`versions`.
+  ``MINIHUB_BOARD`` is the board ID in Store and upgrade requests, not the ``board``
+  key in the hardware recipe.
+* **Network and radio:** ``MINIHUB_LCD_UI`` requires ``MINIHUB_NET_ETH`` off. On-chip
+  Zigbee or Thread limits with Wi-Fi are in :doc:`radios`. ``MINIHUB_LOCAL_MAP`` is off
+  by default; when on, it contacts third-party location and map services.
+* **Provisioning and login:** Keep the default ``YOUR_SSID`` for ``MINIHUB_WIFI_SSID``
+  so Wi-Fi credentials are not compiled into the application image. ``MINIHUB_WEB_LOGIN_AUTH_TOKEN``
+  defaults to non-empty; configure auth before shipment per :doc:`security`.
+* **Factory reset:** ``MINIHUB_FACTORY_RESET_BUTTON`` is off by default; the ``minihub``
+  recipe enables it on GPIO61. What is cleared is in :ref:`minihub-factory-reset`.
+* **Deploy URL:** ``MINIHUB_STORE_URL`` defaults to ``https://minihub.espressif.com``.
+  When setting a custom URL in **MiniHub Store**, use the server root, not ``/api/catalog``.
+  Plugin directory merge is in :ref:`rest-store`; upgrade indexes are in :ref:`rest-deploy-index`.

@@ -3,16 +3,9 @@ PC 端脚本
 
 :link_to_translation:`en:[English]`
 
-``tools/`` 下每个可执行脚本都列于下表：用途、调用方式，以及指南中的说明位置
-（「仅本页」表示仅见于下表）。常用流程见仓库 ``tools/README.md``；下文为索引。
-
-多数脚本共用两个环境变量：
-
-* ``MINIHUB_APP``—— 你正在构建或发布的是 ``application/`` 下的哪个产品。缺省
-  ``minihub``，与 ``-app`` 同一个值。
-* ``MINIHUB_PLUGINS_DEPLOY_DIR``—— 打包、发布、提供服务的脚本写入的部署根目录。缺省
-  ``~/workspace/minihub_store``。一棵树，一个单元一个目录，目录结构见
-  :doc:`api/deploy_index`。
+``tools/`` 下的构建和部署脚本默认使用 ``application/minihub/``。
+可通过 ``MINIHUB_APP`` 选择其他产品。命令行参数优先：``build_firmware.py`` 使用
+``-app``，``deploy.sh`` 使用 ``--app``。常用流程见 ``tools/README.md``。
 
 构建一个产品
 ------------
@@ -22,43 +15,37 @@ PC 端脚本
 打包与发布
 ----------
 
+打包、发布和本地服务须使用同一 :ref:`部署根目录 <rest-deploy-index>`：
+
+* ``pack_store_module.py``、``publish_firmware.py`` 和 ``store_server.py`` 优先使用
+  ``--deploy``，其次使用 ``MINIHUB_PLUGINS_DEPLOY_DIR``，默认值为 ``~/workspace/minihub_store``。
+* ``deploy.sh`` 读取 ``MINIHUB_DEPLOY_DIR``。未设置时，若仓库中有 ``MiniHub_store/``
+  则使用该目录，否则使用 ``~/workspace/minihub_store``。
+
 .. minihub-tools:: Pack and publish
 
-检查与门槛
-----------
-
-这些会作为构建或文档构建的一部分跑；它们报错是真缺陷，不是风格偏好。
-``tools/ci/install_git_hooks.sh`` 负责装上那个把工具署名从提交历史里剥掉的 commit-msg
-钩子，钩子本体在 ``tools/git-hooks/``。
+构建与发布检查
+--------------
 
 .. minihub-tools:: Check and gate
 
-与运行中的 Hub 打交道
----------------------
+连接运行中的 Hub
+-----------------
 
 .. minihub-tools:: Work with a running Hub
 
-给插件作者
-----------
+插件开发
+--------
 
-``minihub_plugin_mcp.py`` 是给编辑器（Cursor、VS Code）用的 stdio MCP 服务器：在 IDE 里
-搭骨架、校验、打包插件。它 **不是** Hub 自己那个给智能体连的端上 MCP 服务器
-（ :doc:`api/mcp`），两者除了协议没有共同点。实现放在 ``tools/plugin_mcp/``。
+``minihub_plugin_mcp.py`` 为编辑器提供创建、校验和打包插件的工具，使用标准输入输出通信。
+控制运行中的 Hub 请使用 :doc:`api/mcp`。
 
 .. minihub-tools:: For plugin authors
 
-指南本身
+文档构建
 --------
 
 .. minihub-tools:: The guide itself
 
-``docs/`` 由 ``build_docs.sh`` 一次构建两种语言，警告即错误，并比较 en/zh 的文件树。
-
-相关
-----
-
-* :doc:`getting_started`——第一次构建，一步一步
-* :doc:`host_customization`、 :doc:`kconfig`——做一个产品，以及它的选项
-* :doc:`plugins/overview`——动手搭插件之前先看清插件是什么
-* :doc:`api/deploy_index`——这些脚本填的那棵部署树
-* :doc:`production`——烧录工装需要从 ``Firmwares/`` 拿到什么
+``./tools/build_docs.sh`` 默认构建中英文指南。追加 ``zh_CN`` 或 ``en`` 可只构建一种语言。
+两种方式都会检查中英文 RST 文件路径是否一致，并将构建警告视为错误。

@@ -3,9 +3,15 @@ Release notes
 
 :link_to_translation:`zh_CN:[中文]`
 
-Published Host / Web / LCD UI releases. Firmware stubs live in
-:file:`application/<name>/release_notes.txt`; Web / LCD UI stubs sit with those
-assets. The Hub update UI and ``GET /api/update/notes`` read the published copy.
+``GET /api/update/notes`` returns release notes for the running versions:
+
+* ``firmware_note`` from the cached firmware index entry for the current version; empty
+  until a matching note is available.
+* ``web_note`` and ``ui_note`` from ``release_notes.txt`` on local Web and LCD resources.
+
+When publishing firmware, ``tools/deploy.sh`` copies ``release_notes.txt`` from the product
+folder by default, or use ``--fw-note`` for another file. Web and LCD notes ship with their
+resource bundles. Checking available updates is in :doc:`../versions`.
 
 .. toctree::
    :maxdepth: 1

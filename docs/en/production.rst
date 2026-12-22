@@ -3,270 +3,174 @@ Deployment and production
 
 :link_to_translation:`zh_CN:[中文]`
 
-The factory image, field updates, and the Store packages that go with them make
-up the release path. First lab bring-up is :doc:`getting_started`; the product
-folder and its partition planning are :doc:`host_customization`.
+Use a full flash on a blank board, when switching products, or when the partition
+layout changes. Generic firmware is available from
+`MiniHub <https://minihub.espressif.com/>`_. To update only the application in the
+field while keeping user config and installed plugins, use :doc:`ota`.
 
-Lab Wi-Fi credentials belong in ``local.overrides``, the gitignored sdkconfig
-fragment at ``application/APP/configs/sdkconfig/``. The build appends it last,
-and the SSID/PSK then reach every unit flashed from that image.
+Release configuration
+---------------------
 
-Cloud account passwords for a vendor service do not belong in the generic
-factory ``adapters.json`` either. After the user logs in, the module keeps the
-credential in its own storage (NVS or a module-private file).
+``./tools/build_firmware.py -app minihub --release build`` loads
+``configs/sdkconfig/feature/release.defaults`` and rewrites the saved ``sdkconfig``,
+setting the app default log level, maximum log level, and bootloader log level to
+Warning. You can also add ``release`` to ``features`` in the product ``app.yml``. This
+does not enable secure boot or encryption.
 
-Factory flash
--------------
+Before production, review ``local.overrides`` in the product and repo, and the final
+``sdkconfig``, and check Wi-Fi credentials, Bearer token, and factory adapter config per
+:doc:`security`.
 
-From the repository root:
+Partition layout
+----------------
 
-.. code-block:: bash
+Both ``minihub`` and ``minihub_lcd`` target 16 MB flash:
 
-   # Lab: app only (keeps existing /data and /store)
-   ./tools/build_firmware.py -app minihub -p PORT app-flash monitor
+* **External staging (default):** Each product's ``partitions.csv`` gives the Host one
+  ``ota_0`` slot (9.375 MiB). Vibe Mode copies the image from external media.
+* **Internal dual-slot:** ``application/minihub/partitions_int.csv`` allocates 6 MiB each
+  to ``ota_0`` and ``ota_1``, shrinks ``storage`` and ``modstore``, and keeps the
+  ``vibe_mode`` factory partition. To use it, replace ``partitions_16m`` with
+  ``partitions_16m_int`` in ``minihub`` ``app.yml`` and disable
+  ``CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE``. ``partitions_16m_int`` only switches the partition
+  table. If the product already has ``sdkconfig``, after rebuild confirm the partition file
+  is ``partitions_int.csv`` and external staging is off. The new layout applies after a
+  full flash. The upgrade flow is in :doc:`ota`.
 
-   # Full device: rewrite partitions listed in flasher_args
-   ./tools/build_firmware.py -app minihub -p PORT flash
+Before release, check application and both LittleFS image sizes against the chosen table.
+Partition roles:
 
-   # Store partition only
-   ./tools/build_firmware.py -app minihub -p PORT modstore-flash
+* ``nvs``: network credentials, login and Store settings, Zigbee network data, and Vibe
+  Mode handoff state.
+* ``otadata``: boot slot selection.
+* ``phy_init``: RF calibration data.
+* ``vibe_mode``: factory recovery image. Reference products flash the Host app to ``ota_0``,
+  not the factory slot.
+* ``fctry``: RainMaker factory NVS.
+* ``storage``: mounted as ``/data``; config, device assets, Web console, and optional LCD UI.
+* ``modstore``: mounted as ``/store``; modules and local Store files.
+  Installed JSON config packs live under ``/data/config/packs/``; see :doc:`on_device_storage`.
 
-   # Host storage only (config + Web console under /data/web)
-   ./tools/build_firmware.py -app minihub -p PORT storage-flash
+.. _factory-preinstall:
 
-   # Build then merge a single file (successful build also packs .mhub)
-   ./tools/build_firmware.py -app minihub build merge
+Factory-preinstalled plugins
+----------------------------
 
-``build merge`` writes ``application/<app>/build/<app>_merged.bin`` (for this
-product: ``minihub_merged.bin``) for jig flashing. A successful ``build`` is
-required first. The same naming is used for ``minihub_lcd`` and other products.
-
-Release logs
-------------
-
-``./tools/build_firmware.py --release build`` loads
-``configs/sdkconfig/feature/release.defaults`` and rewrites the product
-``sdkconfig`` so the app, bootloader, and maximum log level are Warning.
-Adding ``release`` to the product ``app.yml`` ``features`` list does the same
-on every build. ``CONFIG_MINIHUB_RELEASE`` selects those levels in Kconfig.
-A saved ``sdkconfig`` that already has ``LOG_DEFAULT_LEVEL_INFO`` stays at
-Info until this rewrite runs.
-
-Partitions (generic minihub, 16 MB)
-------------------------------------
-
-The generic Host table is a starting point, not a spec for every SKU. Plan your
-own table in :doc:`host_customization`. **Sizes and offsets** live only in the
-CSV — open the file rather than copying numbers from this page:
-
-* External-storage OTA (default):
-  `application/minihub/partitions.csv <https://gitlab.espressif.cn/ae_group/minihub/esp-minihub/-/blob/master/application/minihub/partitions.csv>`__
-  (``minihub_lcd`` uses the same map under
-  `application/minihub_lcd/partitions.csv <https://gitlab.espressif.cn/ae_group/minihub/esp-minihub/-/blob/master/application/minihub_lcd/partitions.csv>`__)
-* Internal dual-slot A/B (when ``CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE`` is off):
-  `application/minihub/partitions_int.csv <https://gitlab.espressif.cn/ae_group/minihub/esp-minihub/-/blob/master/application/minihub/partitions_int.csv>`__
-
-Roles in the generic external table:
-
-* ``nvs`` — Wi-Fi creds, Store URL, auth, OTA metadata, Vibe Mode hand-off state
-* ``otadata`` / ``phy_init`` — boot selection and RF calibration
-* ``ota_0`` — running app slot (external layout has only this; internal layout
-  also has ``ota_1``)
-* ``vibe_mode`` — ``app,factory`` maintenance image. With external-storage OTA it
-  copies a staged image from LittleFS media into ``ota_0``; details in :doc:`ota`.
-* ``fctry`` — RainMaker claim / factory NVS; Zigbee stack NVRAM shares this
-  partition. Changing the partition table requires a full flash.
-* ``storage`` — LittleFS ``/data`` (``adapters.json``, rules, scenes; Host Web
-  console under ``/data/web/``). Replacing Web files: :doc:`web_console`.
-* ``modstore`` — LittleFS ``/store`` (installed ``.mhub``, factory preinstall
-  quirks).
-
-The generic Host does **not** ship ``zb_storage`` or ``zb_fct``. ESP Zigbee SDK
-2.x stores NVRAM in NVS via ``storage_partition_name`` (MiniHub points it at
-``fctry``). ``zb_fct`` (1 KiB FAT) was only for optional mfg-tool production
-config on end devices; the coordinator Host does not use it. OEMs that need
-Zigbee mfg production data must add their own FAT partition or use the Zigbee
-secur / descriptor APIs.
-
-Matter builds need a large app slot. If the linker says the app does not fit,
-grow ``ota_0`` and move ``vibe_mode`` and every later partition accordingly —
-do not shrink ``modstore`` first. A changed table requires a full flash; the
-Host ``vibe_mode`` CMake target (``components/minihub_vibe/subproject``) rebuilds
-the factory image at the new offset on the next ``idf.py build``.
-
-Factory Store preinstall
-------------------------
-
-List module ids that exist under ``examples/plugins/ID/`` (or
-ids pulled in via ``MINIHUB_PLUGIN_DIRS``) in
-``application/APP/manifest.yml``. The ``preinstall`` field in ``module.json`` is
-ignored; see :ref:`store-preinstall`. Packing: :doc:`plugins/pack_and_catalog`.
+List module IDs in ``store_preinstall`` in the product ``manifest.yml``. Both reference
+products default to empty. Example preinstall of the in-repo JavaScript demo:
 
 .. code-block:: yaml
 
    store_preinstall:
      - color_bulb_js
 
-Or flash ``minihub_merged.bin`` / ``storage-flash`` / ``modstore-flash`` on the jig.
+Point the build at plugin sources and rebuild from the repository root:
+
+.. code-block:: bash
+
+   export MINIHUB_PLUGIN_DIRS="$PWD/examples/plugins"
+   ./tools/build_firmware.py -app minihub --release build
+
+Preinstall ignores ``preinstall`` in the module manifest. After the build, confirm
+``build/modstore_image/modules/color_bulb_js/`` contains ``module.json`` and ``main.js``,
+then run a full flash or ``modstore-flash``. Seeing only a ``.mhub`` under
+``build/modstore_image/files/`` does not mean the module was preinstalled.
 
 .. only:: not hide_l3
 
-   In-tree ELF needs ``CONFIG_MINIHUB_DYNAMIC_MODULES`` and ``build`` (emits the
-   ``.so`` and packs). When artifacts already exist:
+   A normal ``build`` auto-pack skips native and hybrid modules. Native build and load
+   requirements are in :doc:`plugins/develop_elf` and :doc:`api/module_abi`.
 
-   .. code-block:: bash
+Pre-release checks
+------------------
 
-      ./tools/build_firmware.py -app minihub pack
-      ./tools/build_firmware.py -app minihub -p PORT flash
-
-   The JS id ``color_bulb_js`` above is listed under ``store_preinstall`` the
-   same way.
-
-Provisioning at scale
----------------------
-
-1. Flash the factory image (no STA creds in NVS)
-2. First boot: Ethernet if cabled; else SoftAP provisioning when
-   ``CONFIG_MINIHUB_WIFI_PROVISIONING`` is on — see :doc:`networking`
-3. Operator opens ``http://HUB/``, signs in as ``admin`` (setting the password on
-   first visit), and completes Wi-Fi if needed
-4. Optional: set the production Store URL (``POST /api/store/config``; see
-   :doc:`api/plugin_rest`)
-
-   .. code-block:: JSON
-
-      { "custom_url": "https://store.example", "disable_default": true }
-
-Factory reset
--------------
-
-When ``factory_reset_gpio61`` (or your product equivalent) is in
-``sdkconfig_features``, holding the configured GPIO performs a factory reset and
-reboots. It removes user data; it does not reformat the filesystems:
-
-* ``/data/config/rules.json``, ``scenes.json`` and ``adapters.json``
-  (:file:`components/minihub_config/minihub_config.c:602`)
-* every Store-installed module and pack under ``/store``
-  (:file:`components/minihub_store/minihub_store.c:2140`)
-* NVS as a whole, which takes the Wi-Fi credentials, the custom Store URL and the
-  console login password with it (:file:`components/minihub_provision/minihub_factory_reset.c:34`)
-
-Factory preinstall (``/store/preinstall``) and the Web console (``/data/web``) are
-deliberately left alone, and LittleFS ``/data`` and ``/store`` keep their other
-contents — use a full ``flash`` if the jig needs a clean filesystem.
-
-.. warning::
-
-   After a reset there is **no console password** until someone sets one: the login
-   hash lives in NVS and is erased with everything else, and
-   ``POST /api/auth/setup`` answers without authentication by design so that a fresh
-   device can be configured. The first person to open the console on a reset unit owns
-   it. Treat a reset device as insecure until its own password is set, and have the
-   factory set one rather than shipping units into the field in setup state.
-
-The public ``minihub`` sdkconfig does not enable secure boot, flash encryption,
-or NVS encryption. An OEM may turn those on in the product sdkconfig; follow
-the ESP-IDF security guide for that chip. This guide does not set a factory
-policy for eFuse, serial number, or digital signature.
-
-SBOM and vulnerability scanning
---------------------------------
-
-The MiniHub tree is Apache-2.0 and built from source, so supply-chain and
-first-party checks belong in your pipeline. Two layers:
-
-SBOM and dependency CVEs
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-`esp-idf-sbom <https://github.com/espressif/esp-idf-sbom>`_ turns a built
-project into an SPDX or CycloneDX bill of materials and checks it against the
-NVD for known CVEs. Install it, build the firmware, then run:
+After a build, generate a software bill of materials (SBOM) and scan dependencies with
+`esp-idf-sbom <https://github.com/espressif/esp-idf-sbom>`_:
 
 .. code-block:: bash
 
    pip install esp-idf-sbom
-   ./tools/build_firmware.py --app minihub build
-   esp-idf-sbom create -o minihub.spdx \
-       application/minihub/build/project_description.json
+   esp-idf-sbom create -o minihub.spdx application/minihub/build/project_description.json
    esp-idf-sbom check minihub.spdx
 
-``check`` flags CVEs in ESP-IDF and managed components. MiniHub's own components
-(``components/minihub_*``, ``application/minihub/main``) appear in the SBOM as
-packages, but they carry no SBOM metadata and are absent from the NVD, so
-``check`` will not report CVEs in first-party code. To make those packages
-describable, add an ``sbom.yml`` (``version`` / ``license`` / ``supplier``) at
-the project root and in each first-party component.
+Results depend on component metadata and vulnerability databases. No known CVE match does
+not mean custom code was reviewed. Use the repo ``.clang-tidy`` config and the build
+``compile_commands.json`` for custom code:
 
-First-party code scanning
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. code-block:: bash
 
-First-party code is not in any CVE database, so scan it with static and dynamic
-analysis instead:
+   ./tools/build_firmware.py -app minihub lint
+   ./tools/build_firmware.py -app minihub build --lint
 
-* **clang-tidy** (free, Apache-2.0) — the IDF build writes
-  ``application/minihub/build/compile_commands.json``; run clang-tidy against it
-  with a ``.clang-tidy`` config at the repo root.
+Install a chip-matching toolchain with ``idf_tools.py install esp-clang``.
 
-  The recommended path is the integrated ``lint`` command, which auto-discovers
-  the repo-root ``.clang-tidy`` and scans only first-party sources (it skips the
-  IDF framework, ``managed_components`` and the generated ``build/`` tree):
-
-  .. code-block:: bash
-
-     ./tools/build_firmware.py lint                 # all first-party sources
-     ./tools/build_firmware.py lint --lint          # lint automatically after build
-     ./tools/build_firmware.py lint -j 8 path/to/file.c   # one file, 8 jobs
-
-  **Toolchain**: prefer the ESP-patched clang — ``idf_tools.py install esp-clang``
-  (its ``clang-tidy`` is auto-detected under ``~/.espressif/tools/esp-clang`` and
-  understands the ``esp32s31`` RISC-V target and ESP newlib). A stock LLVM
-  clang-tidy also works: ``lint`` then sanitises the ``compile_commands.json``
-  (rewrites ``-march``/``-mcpu``/``-mtune``, drops GCC-only flags, expands
-  ``@file`` response files and adds the toolchain newlib include dirs) so the
-  frontend can parse the sources — but it still cannot fully parse ESP newlib
-  system headers, so expect some compiler errors from vendored headers.
-
-  Or invoke clang-tidy directly (it also picks up the root ``.clang-tidy``):
-
-  .. code-block:: bash
-
-     clang-tidy -p application/minihub/build \
-         components/minihub_core/src/minihub_core.c
-
-  LLVM's ``run-clang-tidy`` can also scan ``components/minihub_*`` and
-  ``application/minihub/main``. A root ``.clang-tidy`` enabling
-  ``bugprone-*``, ``clang-analyzer-*``, ``cert-*`` and
-  ``cppcoreguidelines-*`` is provided.
-
-* **Fuzzing** (free, open source — LibFuzzer, AFL/AFL++) — target the untrusted
-  parsers: REST/WebSocket JSON, ``adapters.json`` / catalog parsing, and web
-  uploads.
-
-* **CodeQL** — free for open-source and research use only; closed-source or
-  commercial products need a GitHub Advanced Security / commercial license. The
-  Apache-2.0 MiniHub repository itself may use it at no cost.
-
-OTA in the field
-----------------
-
-A field update stages the image on external LittleFS media, then Vibe Mode
-(``app,factory``) copies it into ``ota_0``. There is one running slot, so there
-is no inactive slot to fall back to; recovery is Vibe Mode copying the staged
-image again. Confirmation happens in ESP-IDF start-up, just before ``app_main``.
-An image that reaches ``app_main`` is kept even if it misbehaves afterwards.
-Details: :doc:`ota`.
-
-Store vs Host
+Factory flash
 -------------
 
-.. only:: not hide_l3
+From the repository root, pick one flow and replace ``PORT`` with the target serial port:
 
-   An ELF ``.so`` resolves Host symbols through the Plugin SDK and export
-   allowlist; it is not tied to a particular firmware build. ``module.json``
-   ``abi_version`` and ``core_api_min`` / ``core_api_max`` must bracket the running
-   Host, and the chip architecture must match. You do not rebuild modules for every
-   firmware release. There is no separate Host-version table: a module fits when
-   those three fields bracket the running Host. Contract: :doc:`api/module_abi`.
+.. code-block:: bash
 
-The field catalog is still ``catalog.json`` + ``.mhub``; factory preinstall is
-above.
+   # full flash
+   ./tools/build_firmware.py -app minihub -p PORT --release build flash
+
+   # merged image for fixture programming
+   ./tools/build_firmware.py -app minihub --release build merge
+
+* ``flash`` writes each image from ``build/flasher_args.json``, including ``storage`` and
+  ``modstore``; it does not erase the whole chip. To wipe existing NVS, handle that before
+  flashing.
+* ``merge`` produces ``application/minihub/build/minihub_merged.bin`` from the same args.
+  Flashing the merged image from address ``0x0`` overwrites existing NVS. The merged image
+  cannot be used for OTA.
+
+During development you can flash partitions separately. Each command stands alone:
+
+.. code-block:: bash
+
+   # write ota_0 only, keep /data and /store
+   ./tools/build_firmware.py -app minihub -p PORT app-flash
+
+   # replace all of /data (config, console, optional LCD assets)
+   ./tools/build_firmware.py -app minihub -p PORT storage-flash
+
+   # replace all of /store, including installed modules
+   ./tools/build_firmware.py -app minihub -p PORT modstore-flash
+
+``app-flash`` does not switch the boot slot. With A/B layout, if the device still boots
+from ``ota_1``, updating ``ota_0`` alone does not run the new firmware.
+
+First-time provisioning
+-----------------------
+
+After flashing, complete password setup and provisioning per :ref:`web-first-login`, then
+:ref:`check adapters and devices <web-adapters>`. With a private deploy server, set a
+custom URL in **MiniHub Store**, or configure via :ref:`rest-store-config`. Firmware
+publish requirements are in :doc:`versions`.
+
+.. _minihub-factory-reset:
+
+Factory reset
+-------------
+
+Confirm **Factory reset** on **System**, or long-press the product's factory-reset button
+(``minihub`` defaults to BOOT for 5 s on GPIO61). Automation can POST
+``{"confirm":true}`` to ``POST /api/system/reset``. The Hub clears the data below and
+reboots without reformatting LittleFS:
+
+* Default ``nvs``, including runtime Wi-Fi credentials, Store settings, and the admin
+  password hash.
+* ``adapters.json``, ``rules.json``, and ``scenes.json`` under ``/data/config/``.
+* When the Store is enabled, also ``/data/config/packs/``, ``/store/modules/``, and
+  ``/store/packs/``, including modules preinstalled to ``/store/modules/`` via
+  ``store_preinstall``.
+
+``/data/web/``, ``/data/ui/``, ``/store/preinstall/``, and the ``fctry`` partition are kept.
+Tokens and Wi-Fi settings compiled into the application image are unchanged.
+
+Factory JSON is written to ``storage`` on a full flash. After factory reset removes those
+files, rules and scenes are empty on the next boot. When Wi-Fi STA is compiled in, Wi-Fi
+is on by default and other built-in adapters are off. Reference factory config also enables
+the MQTT Broker. Set the password again, provision the network, and check switches under
+**Config** → **Adapters**. To restore shipped config or preinstalled modules, reflash
+``storage`` or ``modstore`` respectively.

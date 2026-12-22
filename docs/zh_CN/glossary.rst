@@ -1,152 +1,140 @@
-名词表
+术语表
 ======
 
 :link_to_translation:`en:[English]`
 
-设备模型
---------
+产品与固件
+----------
 
 Host
-    你烧录的固件镜像，以及运行它的设备。用来和 PC、云服务区分。
-
-固件 与 镜像
-    同一件事的两个词，刻意分开用： **固件** 是设备上运行的软件， **镜像** 是要被烧写、
-    校验、量尺寸的那份产物（OTA 槽里的应用二进制、LittleFS 镜像、合并镜像）。所以槽里
-    放的是镜像、设备上运行的是固件：「更新失败」说的是镜像，「无法启动」说的是固件。
-
-HUB
-    本指南 URL（如 ``http://HUB/`` ）里代表 Hub 局域网地址的占位符。它就是设备打印的
-    ``eth got IP`` / ``wifi got IP`` 地址，不是固件注册的主机名。
+    由 Core、内置适配器和配套服务组成的 MiniHub 固件。运行该固件的中枢设备称为 Hub。
 
 Core
-    ``components/minihub_core`` 及其近邻里的共享代码。Core 知道设备的 *形状*，
-    不知道设备的 *种类*。*形状* 即设备的“结构/骨架”，*种类* 即设备的“具体类别”。
-    Core 是协议无关、类型无关的通用引擎：它对所有设备一视同仁地按 *点位* 处理；
-    新增一种设备品类，只要适配器照常写点位、目录里加一行渲染规则即可，不用改 Core。
+    各产品共用的核心组件，统一管理点位、命令和事件，不区分设备协议和类型。
 
 产品
-    ``application/`` 下的一个目录，目录名就是产品名（通用 Host 是
-    ``minihub`` ）。产品带着板级、分区表、sdkconfig 与出厂 JSON。见
-    :doc:`application/index`。
+    ``application/`` 下可独立构建的工程，目录名即产品名，例如 ``minihub``。
+    产品定义板级配置、分区表、构建选项和出厂配置，见 :doc:`application/index`。
 
-SKU（Stock Keeping Unit ，库存单位）
-    产品（Product）的一个具体可交付变体：一个 ``application/<sku>/`` 目录，把板级、
-    分区表、sdkconfig、出厂 JSON 的差异留在里面，同时共用同一份 Core。一份 Core 服务
-    所有 SKU；见 :doc:`application/index`。
+SKU（Stock Keeping Unit，库存单位）
+    可单独交付的产品规格。不同规格可分别使用自己的产品目录，共用同一份 Core。
+
+固件与镜像
+    **固件** 是设备运行的软件。**镜像** 是用于烧录或校验的二进制产物，
+    例如 OTA 槽中的应用程序镜像、LittleFS 镜像或合并烧录镜像。
+
+``HUB``
+    ``http://HUB/`` 中的地址占位符，不是主机名。用 :doc:`getting_started` 中获取的
+    IPv4 地址替换。命令中的 ``$HUB`` 是 Shell 变量，按示例设置为包含 ``http://`` 的基础 URL。
+
+设备模型与自动化
+----------------
+
+适配器（adapter）
+    接入协议或服务、注册点位并处理设备命令的组件，可由 Host 或插件提供。
+    配置见 :ref:`adapters-JSON`。
 
 .. _point:
 
 点位（point）
-    Core 眼里的一台设备：一条 ``minihub_point_t``，有 id、类型名、一个概要
-    value、一段参数 JSON、拥有它的适配器、以及在线标志。一台物理设备即是一个点位，不应为同一台设备注册多个点位。见 :doc:`data_model`。
+    Core 用一个点位表示一个逻辑设备，包含 ID、类型名、摘要值、参数、所属适配器和在线标志等。
+    一个物理设备可以包含多个逻辑设备。见 :doc:`data_model`。
 
 ``point_id``
-    这条点的地址，写法是 ``<protocol>.<device>``：例如 ``zigbee.zb_7d4b``、
-    ``thread.matter_n2_ep1``、 ``sim.js_kitchen``。前缀标的是登记这条点所用的
-    传输，不来自设备类型：射频适配器用的是它自己的名字（ ``zigbee.``、
-    ``ble_mesh.`` ），Matter 用的是 **配网时的** 传输
-    （ ``wifi.`` / ``ethernet.`` / ``thread.`` ）。
+    点位的唯一标识符。通常采用 ``前缀.设备名`` 的形式，例如 ``sim.js_kitchen``。
+    Core 要求 ID 非空，不强制两段式格式。前缀由注册方指定，不一定等于适配器名。
+    规则、场景和控制命令须使用实际注册的 ID。
 
 类型（type）
-    设备的品类，比如 ``light`` 或 ``switch``，它决定采用什么样的图标来渲染设备。
+    用于查找设备类型目录的字符串，如 ``light`` 或 ``switch``，不表示通信协议。
 
 参数（parameter）
-    设备的一个实时设置，保存在 ``props.params.<name>``，可带 ``access``、
-    ``visible``、 ``min``、 ``max``、 ``step``、 ``unit``。例如 ``power``、
-    ``brightness``、 ``cct``。
+    逻辑设备的一项属性。例如 ``props.params.brightness.value`` 表示亮度值。
+    实例可指定访问权限、可见性、范围、步长和单位。
 
-类型目录（设备控件）
-    说明某个类型和它的每个参数如何渲染的表：文案、控件、图标、量程。真值来源是
-    ``components/minihub_device_widget/model/*.csv``，设备在启动时读取展平后的
-    副本 ``/data/config/devices.csv``。见 :doc:`type_catalog`。
+设备类型目录
+    设备类型与参数默认显示方式的对应关系。Host 加载 ``/data/config/`` 下的
+    ``devices.csv`` 和 ``parameters.csv``，按参数名合并成内存中的目录。见 :doc:`device_widgets`。
 
 控件（widget）
-    目录可以指定的控件种类，封闭的六种：``toggle``、 ``slider``、
-    ``dropdown``、 ``text``、 ``button``、 ``hidden``。
-
-适配器（adapter）
-    说一种协议、把结果写进点位的代码。通用 Host 自带七个：wifi、zigbee、
-    ble_mesh、matter、thread、mqtt、modbus（ :doc:`radios` ）。每个由
-    ``adapters.json`` 里 ``adapters`` 下的一个键开关。
+    用于显示或修改参数值的界面元素。``parameters.csv`` 的 ``ui_element`` 列指定控件 ID。
 
 关联（associate）
-    把一条已注册的点关联到某个插件适配器名下（写入 ``props.owner`` ）。通用设备
-    即使不挂用户的适配器也能适配成功；但 OTA 这类需要差异化处理的功能，必须
-    关联到对应适配器才能完成。关联永远不会创建第二条点。
+    把已注册的点位绑定到指定的插件适配器，以便由该插件处理设备专用功能。
 
 规则（rule）
-    ``/data/config/rules.json`` 里的一条 ``when`` / ``if`` / ``then`` 自动化，
-    在设备上求值。见 :doc:`rules`。
+    触发条件（``when``）命中且可选的附加条件（``if``）成立时，执行指定动作（``then``）。
+    见 :doc:`rules`。
 
 场景（scene）
-    作为整体调用的一组命令，走 ``POST /api/scenes/invoke``。场景不是规则的一种
-    ``then`` 动作。
+    可作为整体调用的一组命令，见 :doc:`scenes`。
 
 事件总线
-    设备固件内的发布订阅，每次**发生变化**的点位更新都要经过它。 ``/ws/events``
-    上的 WebSocket 是它的镜像；控制台和你的集成订阅的是 ``point.updated``。
+    固件内部的发布订阅机制。Web 服务将点位更新等事件转发到 ``/ws/events``，
+    WebSocket 客户端可接收 ``point.updated`` 等事件。
 
-打包模型
---------
+插件与部署
+----------
 
 商店（Store）
-    两件事：设备侧子系统 ``minihub_store`` （刷新目录、安装、升级、卸载），
-    以及向其提供插件的那台服务器。见 :doc:`plugins/pack_and_catalog`。
+    指设备端的 ``minihub_store`` 子系统，也指向其提供插件的服务器。设备端子系统
+    负责刷新目录以及安装、升级和卸载插件。见 :doc:`plugins/pack_and_catalog`。
+
+插件打包层级
+    L1 是面向已有适配器的 JSON 配置包，L2 是 JavaScript 模块。两者都可打包为
+    ``.mhub`` 在商店发布。打包层级不表示 Host 的架构层次。见 :doc:`plugins/overview`。
 
 QuickJS
-    运行 JS 模块的内嵌 JavaScript 引擎。本固件用的是 ``espressif/quickjs-ng``
-    组件（QuickJS-NG 0.14.0），不是上游 QuickJS，也不是浏览器：没有模块系统、
-    没有 ``console``、没有 ``fetch``。它是单线程的，固件里所有 JS 模块共用一个
-    工作任务。具体影响列在 :doc:`plugins/develop_js`。
+    运行 JavaScript 模块的嵌入式引擎。所有模块共用一个 QuickJS 工作任务，
+    阻塞回调会延迟其他模块执行。见 :doc:`plugins/develop_js`。
 
 .. only:: not hide_l3
 
-   还有第三层 ELF，它带的是一段原生 ``.so``，而不是数据或 JavaScript。
+   L3
+       包含 ``.so`` 文件的原生模块，不作为商店包发布。
 
    MHMD
-       ELF 包内层原生镜像的魔数 ``0x4D484D44``。它说的是那个二进制，不是外面的
-       zip。
+       原生模块镜像头的标识，魔数为 ``0x4D484D44``。
 
    ABI
-       原生模块与 Host 之间的 C 契约：一张 Host 函数表，加上允许符号的哈希。
-       ``abi_version`` 是 1， ``MINIHUB_CORE_API_VERSION`` 也是 1。原生模块
-       只能链接 ``docs/module_sdk/host_export_allowlist.json`` 里列出的符号；
-       契约写在 :doc:`api/module_abi`。
+       应用程序二进制接口（Application Binary Interface），规定原生模块与 Host
+       之间的调用约定和可用符号。模块的 ``abi_version`` 必须与 Host 匹配，见 :doc:`api/module_abi`。
 
    ``core_api_min`` / ``core_api_max``
-       一个包声明可运行的 Host Core API 范围。只有固件版本落在范围内，模块才
-       会加载。
+       原生模块兼容的 Core API 版本范围。加载时检查 ``MINIHUB_CORE_API_VERSION``，
+       不是产品固件版本。``core_api_max`` 为 0 表示不设上限。
+
+部署根目录（deploy root）
+    开发机上供 MiniHub 下载发布产物的目录树，默认 ``~/workspace/minihub_store``，
+    包含 ``Stores/``、``Firmwares/``、``Assets/``、``Webs/`` 和 ``LCD_UI/``，
+    由 ``tools/store_server.py`` 提供服务，主要供调试时使用。
+
+插件目录条目（per-plugin catalog）
+    本地部署目录中与 ``.mhub`` 文件并列的 ``catalog.json``，描述一个插件。
+    部署服务器收到 ``GET /api/catalog`` 请求时汇总各条目，见 :ref:`rest-deploy-index`。
 
 运行时与存储
 ------------
 
 ``storage`` 分区
-    挂在 ``/data`` 的 LittleFS 卷：Hub 配置、规则、场景、展平后的类型目录，以及
-    控制台。
+    挂载到 ``/data`` 的 LittleFS 分区，存放配置、规则、场景、类型目录源表、
+    JSON 配置包和 Web 控制台文件。
 
 ``modstore`` 分区
-    挂在 ``/store`` 的 LittleFS 分区： ``/store/modules/`` 下的已安装商店模块，
-    某些产品上还有一份预装控制台副本。
+    挂载到 ``/store`` 的 LittleFS 分区。已安装的 JavaScript 模块位于 ``/store/modules/``。
 
 NVS
-    ESP-IDF 的键值存储。
+    非易失性存储（Non-Volatile Storage）。MiniHub 使用 ESP-IDF 的 NVS 键值存储保存
+    Wi-Fi 凭据、登录密码哈希等，见 :doc:`on_device_storage`。
 
-热重载（hub reload）
-    不重启就重启适配器与模块： ``POST /api/hub/reload`` 或 MCP ``hub.reload``。
-    它重新读取 JSON、停掉适配器、重载模块，并重新执行每个 JS 的
-    ``setup(host)``。Matter 与 Thread 构建可能在重载后把 CHIP 重新挂到
-    OpenThread。
-
-一词两义
---------
+热重载
+    无需重启设备即可重新加载配置、适配器和模块。完整重载与单个适配器的软重载范围不同，
+    见 :doc:`architecture`。
 
 控制台（Web 控制台）
-    设备从 ``/data/web`` 提供的浏览器界面。可以换皮或整个替换
-    （ :doc:`web_console` ）。不要和串口终端混淆。
+    MiniHub 提供的浏览器界面。见 :doc:`web_console`。
 
 MCP
-    两个不相干的东西共用这个名字。 **设备侧** MCP 服务器
-    （ ``CONFIG_MINIHUB_MCP_SERVER``，需要 ``components/esp-claw`` ）让 AI 助手
-    驱动一台在线 Hub；HTTP 端口 ``18791``、路径 ``/mcp``，mDNS 为 ``_mcp._tcp`` /
-    ``ESP-MiniHub`` / ``esp-minihub.local``。 **插件作者用的 IDE MCP**
-    （ ``tools/minihub_plugin_mcp.py`` ）跑在你的 PC 上，只做脚手架、校验与打包。
+    模型上下文协议（Model Context Protocol）。:doc:`设备端 MCP 服务 <api/mcp>` 通过 HTTP
+    提供操作运行中 Hub 的工具；:doc:`开发机上的插件 MCP 服务 <vibe_coding>` 通过标准输入输出
+    提供创建、校验和打包插件的工具。

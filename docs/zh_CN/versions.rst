@@ -3,75 +3,66 @@
 
 :link_to_translation:`en:[English]`
 
-把设备版本和 ``GET /api/system`` 里的 commit 一起读：版本是产品作者设定的号，
-commit 是被编译的那棵树。
+固件、Web 控制台和 LCD 界面可以独立发布。固件 OTA 不改变已安装的 Web 和 LCD 界面版本。
 
-一个设备一个号，三条发布线
---------------------------
+查看当前版本
+------------
 
-设备版本是 ``MINIHUB_VERSION`` （固件 ``firmware_version`` 与
-``tools/deploy.sh`` 的 ``Firmwares/<chip>/<version>/`` ）。
-在 :file:`configs/sdkconfig/common.defaults` 里改。
-Kconfig 符号在 :file:`cmake/minihub_bundle/Kconfig.projbuild` 。它不是
-``git describe`` ：commit 单独上报。
+在 Web 控制台的 **系统** 页查看 Host 固件和网页版本，在 LCD 的 **系统** 页查看
+固件和 LCD 界面版本。自动化查询使用以下接口：
 
-控制台版本是 ``MINIHUB_WEB_VERSION`` （ :file:`components/minihub_web/Kconfig.minihub` ）。
-固件构建与 ``tools/deploy.sh`` 都读它；部署目录名为 ``Webs/v<ver>/`` ，写入包内的
-``version.txt`` 与 ``window.mhWebVersion`` 不带前导 ``v`` 。缺省等于 ``MINIHUB_VERSION`` 。
-``version.txt`` 由构建生成，不在源码树中手写。
+* ``GET /api/system``：``version`` 是固件的产品版本；``commit`` 取自 ESP-IDF
+  应用程序描述符的 ``version``，不一定是 Git 提交哈希。
+* ``GET /api/update/notes``：``firmware_version`` 为运行中的固件版本，
+  ``web_version`` 和 ``ui_version`` 来自已安装资源的 ``version.txt``。
+  读不到对应文件时返回空字符串。发布说明的来源见 :doc:`releases/index`。
+* ``GET /api/update/hints``：读取缓存的可用更新和发布说明，不会发起检查。
+  要刷新结果，请在 **系统** 页点击 **检查更新**，或按 :ref:`更新与 OTA <rest-updates>` 发起检查。
 
-LCD Brookesia UI（``/data/ui``）版本是 ``MINIHUB_LCD_UI_VERSION``
-（ :file:`components/minihub_lcd/Kconfig.minihub` ）。Host 构建写入
-``/data/ui/version.txt``；``tools/deploy.sh`` 发布 ``LCD_UI/v<ver>/`` ，清单为
-``GET /api/ui`` 。``POST /api/update/apply`` 配 ``"type":"ui"`` 写入 ``/data/ui`` ，
-之后需重启。缺省等于 ``MINIHUB_VERSION`` 。
+设置发布版本
+------------
 
-一台 Hub 可同时上报固件、Web、LCD UI 三个版本。对照时分别查看：
+在产品配置中使用不带前导 ``v`` 的点分数字版本。``tools/deploy.sh`` 先查找产品目录下的
+``build/sdkconfig``，文件不存在时读取 ``sdkconfig``。以版本 ``0.1.0``、芯片 ``esp32s31`` 为例：
 
-.. code-block:: bash
+* ``CONFIG_MINIHUB_VERSION``：固件版本，参考产品在仓库根目录的 ``configs/sdkconfig/common.defaults``
+  中设置。部署目录为 ``Firmwares/esp32s31/0.1.0/``。
+* ``CONFIG_MINIHUB_WEB_VERSION``：网页版本，默认跟随固件版本。部署目录为
+  ``Webs/v0.1.0/``。构建时写入 ``/data/web/version.txt`` 和 ``window.mhWebVersion``。
+* ``CONFIG_MINIHUB_LCD_UI_VERSION``：LCD 界面版本，启用 LCD 时默认跟随固件版本。
+  部署目录为 ``LCD_UI/v0.1.0/``。构建时写入 ``/data/ui/version.txt``。
 
-   curl -s -H "Authorization: Bearer $MINIHUB_TOKEN" http://HUB/api/system \
-     | python3 -m json.tool   # version、commit
+发布自定义控制台时，另行指定 Web 源目录，见 :doc:`web_console`。
+部署脚本的 ``--fw-version`` 只指定发布目录，不会修改已编译的固件版本。
 
-固件与 Web / LCD UI 可分步升级。各界面只暴露本通道加固件：
+.. important::
 
-* Web 控制台（:doc:`web_console`）：固件、Web、设备资源（Assets）。
-* LCD 系统页：固件与 LCD UI（检查/升级）；UI 应用后需重启。
-* REST：``POST /api/update/apply`` 配 ``"type":"firmware"|"web"|"ui"|"asset"``
-  （自动化；Web 控制台不提供 ``ui``）。
+   ``tools/store_server.py`` 按固件版本目录过滤板型，目录内的所有应用程序镜像共用
+   ``boards.txt``。同一芯片的不同产品若不兼容，请勿将镜像放在同一版本目录。
 
-整机烧录见 :doc:`production` 。
+   两款参考产品的请求都带有 ``board`` 参数。版本目录中须有 ``boards.txt``，
+   每行一个 ``CONFIG_MINIHUB_BOARD``，例如 ``minihub`` 使用 ``ESP32-S31-Function-Coreboard-1``。
+   仅在镜像适用于该芯片的所有板型时才使用 ``*``。
+   ``tools/deploy.sh`` 不会生成此文件，须手动添加或使用 ``tools/publish_firmware.py``
+   的 ``--board`` 参数发布。未带 ``board`` 的请求不按板型过滤。
 
-升级能给你什么
+更新与重新安装
 --------------
 
-部署树是否给出某个固件，由服务器拿设备上报的 ``cur_version`` 与它自己发布的目录名
-比较决定，所以 **版本字符串必须能单调排序** 。纯文本排序下 ``0.1.10`` 会排在
-``0.1.9`` 前面，这一条就足以让设备以为自己已经是最新：请零填充，或者换成能正确比较的
-编号方案。商店包按目录里自己的版本字段比较，而 ``POST /api/store/upgrade`` 不接受
-降级 —— 要推同一个或更旧的构建请用 ``reinstall`` （ :doc:`api/plugin_rest` ）。
+* **固件**：Hub 在匹配芯片和板型的镜像中按数字段选择最高版本，例如 ``0.1.10`` 高于
+  ``0.1.9``。若有与当前版本对应的已生效 OTA 记录，服务器镜像大小或 SHA-256
+  摘要发生变化也可能触发更新提示。
+* **Web 和 LCD 界面**：Hub 比较服务器最高版本与本机 ``version.txt``，
+  忽略数字前的 ``v`` 或 ``V``。两者不同就可能提示更新，即使服务器版本较低。
+* **重新安装**：优先下载当前版本。若服务器上已无该版本，则选取匹配的最高版本。
+
+在 Web 控制台可更新固件、网页和设备资源；在 LCD 上可更新固件和 LCD 界面。
+更新 LCD 界面后需重启。自动化操作使用 ``POST /api/update/apply``，通过 ``type``
+指定固件（``firmware``）、网页（``web``）、设备资源（``asset``）或 LCD 界面（``ui``）。
+重新安装时另设 ``"force":true``。固件升级流程见 :doc:`ota`。
+
+商店插件独立版本管理和升级接口见 :ref:`rest-store`。
 
 .. only:: not hide_l3
 
-   原生模块比对的不是产品版本，而是 Host ABI：``module.json`` 里的 ``abi_version`` 与
-   ``core_api_*`` 必须把 Host 的 ``MINIHUB_MODULE_ABI_VERSION`` 夹在中间
-   （ :doc:`api/module_abi` ）。只有当老 Host 再也不能安全加载插件时，ABI 号才会变。
-
-发布说明在哪
-------------
-
-正式发布说明在编程指南 :doc:`releases/index` 。部署包旁仍带短
-``release_notes.txt`` ，指向该页（Hub 升级界面与 ``GET /api/update/notes`` ）。
-固件说明在 :file:`application/<name>/release_notes.txt` ，构建时拷到应用镜像旁；
-``tools/deploy.sh`` 发布到 ``Firmwares/<chip>/<version>/`` 。Web / LCD UI 说明随
-各自资源树发布到 ``Webs/<version>/`` 或 ``LCD_UI/<version>/`` 。
-
-钉住的工具链
-------------
-
-本指南只钉一个 ESP-IDF 修订与一个目标芯片，都写在 :doc:`getting_started` 。换钉不是
-补丁说明：它会改动构建步骤、分区假设，有时还有内存预算，所以对你自己的移植来说，
-「指南换到新的 IDF」就是一次版本分界。
-
-相关： :doc:`getting_started` 、 :doc:`production` 、 :doc:`ota` 、 :doc:`web_console` 、
-:doc:`api/deploy_index` 、 :doc:`limits` 、 :doc:`releases/index` 。
+   原生模块与 Host 的兼容性取决于 ABI 和导出符号，见 :doc:`api/module_abi`。
