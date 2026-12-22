@@ -1,84 +1,39 @@
-JS plugin host API
+JS plugin Host API
 ==================
 
 :link_to_translation:`zh_CN:[中文]`
 
-Overview
---------
+JavaScript plugins access the Hub through the ``host`` object. For manifests and
+runtime, see :doc:`../plugins/develop_js`; for install and remote calls, see
+:ref:`rest-store`.
 
-A JS plugin is JavaScript running inside the Hub; its ``module.json`` marks it
-with ``runtime: js``. It reaches Host services through QuickJS bindings, not
-through a linker. Those bindings live in ``components/minihub_js/`` and are
-compiled in when ``CONFIG_MINIHUB_JS_PLUGINS`` is set.
+Plugin entry ``setup(host)``
+----------------------------
 
-REST install/RPC: :doc:`plugin_rest`. C point/command model: :doc:`minihub_core`.
-
-.. only:: not hide_l3
-
-   ELF plugins use the vtable in :doc:`module_abi`.
-
-The host object
----------------
-
-What ``setup(host)`` receives, read out of the QuickJS bindings at build time, so a
-method that was renamed or removed cannot stay on this page. The number after ``/``
-is the argument count the C side registers; the table lists each namespace and the
-methods under it.
-
-.. minihub-JS-api::
-
-Module entry
-------------
-
-Hub calls ``setup(host)`` once per enabled JS module on load and on each
-``POST /api/hub/reload``. ``main.js`` must define ``setup``; otherwise the module is
-skipped with a warning. Each module's top-level names stay in that module.
-
-Use a distinct ``point_id`` prefix per module id in ``setup``; reload runs ``setup`` again.
-Register **one point per device** (``module.device``), not one point per parameter.
-
-Implementation
---------------
-
-* ``components/minihub_js/minihub_js.c`` — core bindings (log, point, command,
-  event, http, config, module, timer, adapter, time) and the timer globals.
-* ``components/minihub_js/minihub_js_net.c`` / ``minihub_js_crypto.c`` — UDP and
-  digest/HMAC/AES helpers.
-* ``components/minihub_js/minihub_js_ble.c`` — the shared BLE advertisement scanner.
-* ``components/minihub_js/minihub_js_mdns.c`` — one-shot LAN service discovery.
-* ``components/minihub_js/minihub_js_mqtt.c`` — per-owner MQTT discovery clients.
-
-Entry function
---------------
-
-setup(host)
-~~~~~~~~~~~
+Each time the Hub loads or reloads an enabled plugin, it calls ``setup(host)`` in
+``main.js`` once, passing a ``host`` object with the APIs below. If ``setup`` is
+not defined, the Host logs a warning and skips initialization. The Host does not
+await a Promise returned from ``setup``. Register RPC handlers before the first
+``await``.
 
 .. code-block:: javascript
 
-   function setup(host) { ... }
+   function setup(host) {
+     host.log.info("Plugin loaded");
+   }
 
-Parameters
-^^^^^^^^^^
+Each ``main.js`` runs in its own function scope, but all plugins share one JS
+context and worker thread. Avoid writing to ``globalThis`` and keep callbacks short.
+For point registration and command handling, see :doc:`../plugins/first_plugin`.
 
-``host`` (object)
-    Host-injected capability object (see ``host.*`` methods below).
-
-Returns
-^^^^^^^
-
-``undefined``.
-
-API by source file
-------------------
-
-The reference below is split one page per C source file, mirroring the build.
+APIs by topic
+-------------
 
 .. toctree::
    :maxdepth: 1
 
-   js_host_core
-   js_host_net
-   js_host_ble
-   js_host_mdns
-   js_host_mqtt
+   Core: points, commands, events, timers, HTTP, config, and RPC <js_host_core>
+   Network and crypto: host.net, host.crypto <js_host_net>
+   BLE advertisement scan: host.ble <js_host_ble>
+   mDNS service discovery: host.mdns <js_host_mdns>
+   MQTT publish and subscribe: host.mqtt <js_host_mqtt>

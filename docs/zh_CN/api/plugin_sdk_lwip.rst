@@ -6,8 +6,9 @@ Plugin SDK — lwIP
 概述
 ----
 
-Host 导出的 lwIP socket 符号（``lwip_socket``、``lwip_sendto`` …）。地址类型来自
-工具链 ``sys/socket.h``。
+``minihub_plugin_sdk/lwip.h`` 声明套接字创建、选项设置、数据报收发和地址转换接口。
+工具链提供 ``sys/socket.h`` 时，SDK 使用其中的地址类型；否则使用头文件内的
+``socklen_t`` 和 ``struct sockaddr`` 定义。
 
 .. include-build-file:: inc/lwip.inc
 

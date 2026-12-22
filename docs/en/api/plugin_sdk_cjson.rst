@@ -6,8 +6,8 @@ Plugin SDK — cJSON
 Overview
 --------
 
-JSON helpers Host exports to ELF plugins (``cJSON_*``). Layout matches Dave
-Gamble cJSON as linked by Host (``espressif__cjson``).
+``minihub_plugin_sdk/cjson.h`` declares a subset of cJSON APIs the Host exports to native
+ELF modules. ``cJSON`` layout must match Host ``espressif__cjson``.
 
 .. include-build-file:: inc/cjson.inc
 

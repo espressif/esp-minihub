@@ -1,214 +1,138 @@
-打包与目录
+打包与部署
 ==========
 
 :link_to_translation:`en:[English]`
 
-一个商店模块从开发机的源目录，走到 Hub 的 ``/store/modules/<id>/``。
+``pack_store_module.py`` 将 JSON 配置包（L1）和 JS 插件（L2）打包到开发机的部署目录。
+启动本地商店服务后，Hub 即可通过局域网安装或升级插件。
 
 前置条件
 --------
 
-* JSON / JS 打包不需要编 Host 固件
-* Hub 加载 JS 时，烧进去的固件也必须打开
-  ``CONFIG_MINIHUB_DYNAMIC_MODULES``
-* 脚本缺 PyYAML 时在仓库根目录 ``pip install pyyaml``
-* 可选：``export MINIHUB_PLUGINS_DEPLOY_DIR=~/workspace/minihub_store``
+* 开发机：打包无需编译固件。插件目录及 ``MINIHUB_PLUGIN_DIRS`` 的用法见 :doc:`overview`。
+* Hub：通过商店安装 ``.mhub`` 需要 ``CONFIG_MINIHUB_STORE`` 和 ``CONFIG_MINIHUB_DYNAMIC_MODULES``。
+  运行 JS 插件还需启用 ``CONFIG_MINIHUB_JS_PLUGINS``。
 
 .. only:: not hide_l3
 
-   * ELF **仓库外** 交叉编译：只要有 MHMD ``.so`` （见 :doc:`develop_elf` ），不必编固件
-   * ELF **仓库内** 跟固件一起编：产品须打开 ``CONFIG_MINIHUB_DYNAMIC_MODULES``
-     （ ``app.yml`` 的 ``dynamic_modules`` ），否则 CMake 不会生成
-     ``libadapter_*.so``
-   * Hub **加载** ELF 时，烧进去的固件也必须打开上述选项
+   原生和混合插件不参与此打包流程，见 :doc:`develop_elf`。
 
 打包命令
 --------
 
+在 MiniHub 仓库根目录运行以下任一命令，将 ``ID`` 替换为插件 ID：
+
 .. code-block:: bash
 
-   # 指定 id 可打任意层级。
+   # 按 ID 打包 L1 / L2，或打包找到的全部 L1 / L2 插件
    python3 tools/pack_store_module.py pack ID
    python3 tools/pack_store_module.py pack all
 
-   # .mhub 已在 store 目录后，按 zip 重写 catalog.json（默认；不需要插件源码）
-   python3 tools/sync_store_catalog.py
-   python3 tools/sync_store_catalog.py --deploy ~/workspace/minihub_store
+``pack`` 同时生成 ``.mhub`` 和 ``catalog.json``，无需再同步目录。
+``tools/build_firmware.py`` 成功执行 ``build`` 后默认也会批量打包。可设置
+``MINIHUB_SKIP_MHUB=1`` 跳过构建后的打包步骤。
 
-   # 按插件源码打包，再同样重写 catalog
-   python3 tools/sync_store_catalog.py all
-   python3 tools/store_server.py
+部署目录与本地服务
+------------------
 
-.. only:: not hide_l3
-
-   .. code-block:: bash
-
-      # 编译全部仓库内原生插件并打包 .mhub
-      ./tools/build_firmware.py -app minihub modules
-
-      # 单个原生插件
-      ./tools/build_firmware.py -app minihub module ID
-
-      # 已有仓库内 .so 时只再打包（不编译 C）
-      ./tools/build_firmware.py -app minihub pack
-
-      # 手动 MHMD（通常 pack 已包含）
-      python3 tools/pack_store_module.py mhmd in.so out.so
-
-      # 无 IDF 编译 ELF 模块（仓库内无示例，先用脚手架生成）
-      python3 tools/build_plugin_standalone.py my_native
-
-   ``./tools/build_firmware.py … modules`` 编译同时含 ``module.json`` 与
-   ``CMakeLists.txt`` 的全部原生插件 （``examples/plugins/*/`` 以及
-   ``MINIHUB_PLUGIN_DIRS``），并把 MHMD ``.so`` 留在构建目录。这次编译
-   不创建商店插件目录。Host 固件 ``build`` 不编译这些插件。
-   ``./tools/build_firmware.py … pack ID`` 把已有的 ``libadapter_ID.so``
-   封装成本地 MHMD ``.so``，不写入 ``Stores/Common/ID/``，也不写入
-   ``Stores/<chip>/``。
-
-``.mhub`` 已经放进 store 目录后（例如
-``~/workspace/minihub_store/Stores/Common/ble_mesh_pack/ble_mesh_pack.mhub`` ），运行
-``sync_store_catalog.py`` （ ``--from-store`` 是默认行为）。它遍历
-``Stores/Common/ID/ID.mhub``，读取 zip 内的 ``module.json``，在该包旁边写出
-``catalog.json``。``ui`` 与 ``capabilities`` 留在包内 ``meta.json``。不需要插件源码。
-``GET /api/catalog`` 聚合这些对象；只拷贝 zip
-不会更新目录。默认部署根是 ``MINIHUB_PLUGINS_DEPLOY_DIR`` 或
-``~/workspace/minihub_store``。
-
-.. only:: not hide_l3
-
-   同一脚本也在 ``module_sdk.zip`` 里。
-
-部署目录布局
-------------
+部署根目录 ``DEPLOY`` 默认为 ``~/workspace/minihub_store``，可通过环境变量
+``MINIHUB_PLUGINS_DEPLOY_DIR`` 或命令行参数 ``--deploy`` 指定。命令行参数优先。
+两类插件都放在 ``Common`` 下，即使 ``targets`` 限定了芯片：
 
 .. code-block:: text
 
    DEPLOY/Stores/Common/ID/catalog.json
    DEPLOY/Stores/Common/ID/ID.mhub
 
-默认 ``store_server.py`` 监听 ``http://0.0.0.0:8080``
-(可用 ``--port`` 覆盖)。
+在仓库根目录启动商店服务并保持运行。服务与打包命令必须使用同一部署根目录：
 
-外层容器：**zip** (``MHUB_PACK_FORMAT``，默认 ``zip``)。Host 解压：
-``components/minihub_store/hub_zip.c`` (目前仅 zip)。
+.. code-block:: bash
+
+   python3 tools/store_server.py --port 8080
+
+服务收到 ``GET /api/catalog`` 请求时，聚合各插件的 ``catalog.json``，不依赖静态总索引。
+如需根据已有包重建目录条目，在仓库根目录运行 ``python3 tools/sync_store_catalog.py``。
 
 .. only:: not hide_l3
 
-   **MHMD** 是内层原生镜像魔数 (``0x4D484D44``)，不是外层 zip 名称。
-
-``catalog.json`` 条目 (由 ``sync_store_catalog.py`` 生成)
---------------------------------------------------------------
-
-.. code-block:: JSON
-
-   {
-     "type": "module",
-     "id": "esphome",
-     "name": "ESPHome MQTT discovery",
-     "version": "0.1.0",
-     "targets": ["any"],
-     "requires": ["MQTT_Broker"],
-     "url": "/files/Stores/Common/esphome/esphome.mhub",
-     "adapter": "esphome",
-     "size": 5618
-   }
-
-不依赖协议栈的模块也要显式写出空列表：
-
-.. code-block:: JSON
-
-   {
-     "type": "module",
-     "id": "color_bulb_js",
-     "name": "Color Bulb (JS)",
-     "version": "0.1.0",
-     "targets": ["any"],
-     "requires": [],
-     "url": "/files/Stores/Common/color_bulb_js/color_bulb_js.mhub",
-     "adapter": "color_bulb_js",
-     "size": 3762
-   }
-
-* ``type`` — 生成的目录里恒为 ``module``。标记纯配置 JSON 的是 ``config_only: true``
-  （安装 URL 以 ``.json`` 结尾也算）；打包器同时写 ``runtime: "pack"``，包类型判定器
-  与加载器都读它，据此把包交给 ``minihub_pack``，而不是按可加载模块处理。
-  手写 ``"type": "pack"`` 只在 Hub 报告已安装状态时被认，**装不了** ：目录查找只在
-  ``config_only`` 条目上让 ``pack`` 与 ``module`` 互相兜底，而 URL 以 ``.mhub``
-  结尾的条目不属于它（ ``minihub_store.c:1104-1127,1081-1101`` ）
-* ``url`` — ``.mhub`` 的路径或绝对 HTTP URL
-* ``targets`` — 小写芯片文件夹名，与固件目录使用同一套字符串
-  （例如 ``esp32s31`` ），任意芯片写成 ``any``。从 ``module.json``
-  抄入时具体芯片名转为小写， ``any`` 、 ``ALL`` 和 ``*`` 都写成 ``any``。
-  省略该字段时，JS 模块打包写成 ``["any"]``，其它模块写成 ``["esp32s31"]``
-* ``requires`` — **打包前在 ``module.json`` 里写好。** 这个插件需要的能力，取自
-  ``WiFi`` 、 ``WiFi_SoftAP`` 、 ``Zigbee`` 、 ``BLE`` 、 ``BLE_mesh`` 、 ``Thread_Matter`` 、 ``Matter`` 、
-  ``MQTT_Broker`` 、 ``Modbus`` 。``BLE`` 与 ``BLE_mesh`` 都跟随 ``ble_mesh``
-  适配器。 ``[]`` 表示不需要。每一项都必须已编进固件且处于启用状态。列出的任一项
-  不具备时，Hub 商店不把尚未安装的插件放进可安装列表。该列表原样抄进 ``catalog.json`` ；
-  省略时写成 ``[]`` 。不要和 ``meta.json`` 的 ``capabilities`` （仅说明）混用
-* ``adapter`` — 可选；安装时 Host 会在 ``adapters.json`` 中建槽
-* ``size`` — **外层 zip** 字节数（须与磁盘上 ``.mhub`` 一致；``pack`` 会回写）
-
-* ``binary_size`` — 内层原生镜像的大小，不是 zip 的大小。只要打包器在应用构建目录里找得到这个
-  id 编好的原生镜像，就会把它盖进来。所以 ``runtime: js`` 的条目旁出现一个非零
-  ``binary_size`` ，意思是同 id 早前那次构建留下了产物，不是说它是原生模块
-  （ ``sync_store_catalog.py:282-290`` ）。
-* ``sha256`` — 打包器对每个包算一份写在这里，商店接口也照原样把它给出去，但安装路径
-  从不校验它 ：校验的是 ``size`` 必须相等，摘要不看。摘要校验只存在于
-  ``components/minihub_update/`` 的固件与资源记录里。
-
-两个文件里的 ``type`` 含义不同：生成的 ``catalog.json`` 每一层都写 ``module``，
-而 JSON 包内的 ``module.json`` 写的是 ``pack``。
+   请将手工发布的原生和混合插件放在独立部署根目录。同步脚本扫描已有包时会删除这两类插件的目录。
 
 在运行中的 Hub 上安装
 ---------------------
 
-**本地商店服务：** Web UI → 商店 → 刷新目录 → 安装。
+1. 打开 Hub 的 Web 控制台，进入 **商店**。
+2. 将自定义商店 URL 设为开发机的局域网地址，例如 ``http://192.168.1.20:8080``。
+   不要填写 ``0.0.0.0`` 或附加 ``/api/catalog``。
+3. 保存并刷新目录，选择插件安装。两个商店有相同 ID 的插件时，Hub 优先使用自定义商店的条目。
 
-**Web UI** — 打开 ``http://HUB/`` 并进入 ``商店``，将自定义商店 URL 设为本地
-服务，刷新目录后安装 ``color_bulb_js``。安装后 Hub 会自动重载模块。
-
-JSON 包在商店 UI 中显示为 pack 条目。
+若目录为空，检查服务端返回的 ``status`` 和 ``reason``。``no_plugin_for_version`` 表示没有
+适用的条目。先检查部署目录、``targets`` 和 ``requires``；若有 ``abi_version_unknown`` 或
+``abi_mismatch``，核对服务端源码与 Hub 固件的 ABI 版本和符号表。
 
 验证安装
 --------
 
-.. note::
+在 **商店** 中确认插件已安装。安装成功后 Hub 默认异步重载，安装响应不代表插件初始化完成。
 
-   ``$HUB`` 是设备的局域网地址。Web 登录默认开启，先登录一次并复用 Cookie：
+* **JSON 配置包**：核对目标适配器的合并配置，见 :doc:`develop_json`。配置包本身不创建卡片。
+* **JS 插件**：检查串口日志 ``JS module 'ID' setup ok``。若插件注册设备，在 **概览** 中核对卡片及状态。
 
-   .. code-block:: bash
+.. _plugin-store-rest-session:
 
-      export HUB=<hub-ip>          # 来自 eth got IP 日志
-      curl -s -c /tmp/mh -X POST http://$HUB/api/auth/login \
-        -H 'Content-Type: application/json' \
-        -d '{"username":"admin","password":"secret1"}'
+可选：建立 REST 会话
+~~~~~~~~~~~~~~~~~~~~~
+
+Web 登录默认开启。若尚未设置 ``admin`` 密码，请先在 Web UI 中设置。在未运行商店服务
+的终端里，把示例 IP 换成 Hub 的局域网 IP，然后按提示输入密码：
 
 .. code-block:: bash
 
-   curl -s -b /tmp/mh http://$HUB/api/modules
-   curl -s -b /tmp/mh http://$HUB/api/packs
-   curl -s -b /tmp/mh http://$HUB/api/config/adapters
+   HUB_URL='http://192.168.1.50'
+   HUB_COOKIE="$(mktemp)"
+   python3 -c 'import getpass, json; print(json.dumps({"username": "admin", "password": getpass.getpass("Hub Web password: ")}))' |
+     curl -fsS -c "$HUB_COOKIE" -X POST "$HUB_URL/api/auth/login" \
+       -H 'Content-Type: application/json' --data-binary @-
 
-串口日志：JS 模块输出 ``JS module '<id>' setup ok``；原生模块输出
-``loaded module binary: <path>``。
+在同一个终端复用会话：
+
+.. code-block:: bash
+
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/modules"
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/packs"
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/config/adapters"
 
 升级 / 卸载
 -----------
 
-升级：
+发布新版本前，先提高 ``module.json`` 中的版本号并重新打包。在 **商店** 中刷新目录，
+再选择升级或卸载。整机重载会清除所有 JS 插件的定时器和轮询回调，再对符合加载条件的
+插件调用 ``setup``。
+
+使用 REST 自动升级时，先发送 ``POST /api/store/refresh``，轮询 ``GET /api/store/refresh``
+直到 ``result`` 为 ``ok``。按目录返回的 ``type`` 和 ``id`` 提交请求。
+以下命令分别用于升级和卸载 :doc:`first_plugin` 中的 ``my_js``，按需选择一条：
 
 .. code-block:: bash
 
-   curl -s -b /tmp/mh -X POST http://$HUB/api/store/upgrade \
+   curl -fsS -b "$HUB_COOKIE" -X POST "$HUB_URL/api/store/upgrade" \
      -H 'Content-Type: application/json' \
-     -d '{"type":"module","id":"color_bulb_js"}'
+     -d '{"type":"module","id":"my_js"}'
 
-卸载：
-
-.. code-block:: bash
-
-   curl -s -b /tmp/mh -X POST http://$HUB/api/store/uninstall \
+   curl -fsS -b "$HUB_COOKIE" -X POST "$HUB_URL/api/store/uninstall" \
      -H 'Content-Type: application/json' \
-     -d '{"type":"module","id":"color_bulb_js"}'
+     -d '{"type":"module","id":"my_js"}'
+
+安装、升级或卸载时可传 ``"reload": false`` 跳过自动重载，见 :ref:`rest-store`。
+用完示例后运行 ``rm -- "$HUB_COOKIE"`` 删除 Cookie 文件。
+
+``catalog.json`` 条目
+---------------------
+
+目录示例和完整字段见 :ref:`deploy-catalog-fields`。排查安装问题时，重点核对以下字段：
+
+* ``type`` 和 ``runtime``：本地打包器对两类插件都写入 ``"type": "module"``。
+  ``runtime`` 为 ``pack`` 时是配置包，为 ``js`` 时是 JS 插件。
+* ``url``：`MiniHub 插件平台 <https://minihub.espressif.com/plugins/>`_ 与本地服务的下载路径可能不同。
+  使用 :ref:`deploy-catalog` 返回的 ``url``，不要根据 ID 和版本拼接。
+* ``size``：Hub 安装时核对大于 0 的 ``size`` 与整个 ``.mhub`` 的实际字节数，
+  不校验目录中的 ``sha256``。``binary_size`` 不是包大小。

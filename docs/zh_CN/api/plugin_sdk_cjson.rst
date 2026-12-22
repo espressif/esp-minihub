@@ -6,8 +6,8 @@ Plugin SDK — cJSON
 概述
 ----
 
-Host 向 ELF 插件导出的 JSON 接口（``cJSON_*``）。布局与 Host 链接的 Dave Gamble
-cJSON（``espressif__cjson``）一致。
+``minihub_plugin_sdk/cjson.h`` 声明 Host 向原生 ELF 模块导出的部分 cJSON 接口。
+``cJSON`` 结构体布局须与 Host 使用的 ``espressif__cjson`` 一致。
 
 .. include-build-file:: inc/cjson.inc
 

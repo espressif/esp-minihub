@@ -6,8 +6,9 @@ Plugin SDK — FreeRTOS
 Overview
 --------
 
-FreeRTOS delay / task / mutex helpers Host exports, plus libgcc soft-float
-helpers some plugins need. Host tick rate is 100 Hz.
+``minihub_plugin_sdk/freertos.h`` provides FreeRTOS task, delay, and mutex APIs plus libgcc
+integer and soft-float helpers. SDK ``configTICK_RATE_HZ`` is fixed at 100 (10 ms per tick).
+When using ``pdMS_TO_TICKS()``, confirm Host tick rate matches the SDK.
 
 .. include-build-file:: inc/freertos.inc
 

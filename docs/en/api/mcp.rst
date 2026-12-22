@@ -3,46 +3,36 @@ MCP API
 
 :link_to_translation:`zh_CN:[中文]`
 
-Overview
---------
+The on-device MCP server lets LAN clients read and write points, invoke commands, and
+manage rules and Store settings. It is separate from the plugin-author IDE tool in
+:doc:`../vibe_coding`. Tools return JSON text; on failure check the ``error`` field, see
+:ref:`mcp-tool-errors`.
 
-A flashed Hub can serve MCP on the LAN so an assistant can read and drive points
-and call allowlisted Host REST. ``CONFIG_MINIHUB_MCP_SERVER`` is on by default.
-Tools live in ``components/minihub_mcp_server``; HTTP transport comes from the
-``components/esp-claw`` submodule.
+.. warning::
 
-The server listens on HTTP port ``18791`` at path ``/mcp``. It starts after
-IPv4 is available on Wi-Fi STA, Ethernet, or the provisioning SoftAP. LAN
-discovery uses mDNS: service type ``_mcp._tcp``, hostname ``esp-minihub``,
-instance name ``ESP-MiniHub``.
+   The on-device MCP server has no read-only mode and cannot trim tools per client.
+   A client can replace rules, remove points, uninstall plugins, start OTA, reload the
+   Hub, or reboot the device. Enable only on trusted networks; access control:
+   :doc:`../security`.
 
-Every tool returns JSON text. Most tools require a ready Hub; a call during
-boot or ``hub.reload`` may return ``HUB_NOT_READY``.
+.. contents:: API sections
+   :local:
+   :depth: 1
 
-REST equivalents: :doc:`host_rest` and :doc:`plugin_rest`. Tool ``code`` values:
-:doc:`errors`.
+Connection and calls
+--------------------
 
-How to use
-----------
+``CONFIG_MINIHUB_MCP_SERVER`` is on by default. Before build run
+``git submodule update --init components/esp-claw``. After flash, when Wi-Fi STA, Ethernet,
+or provisioning SoftAP has an IPv4 address, the Hub listens.
 
-Build and flash
-~~~~~~~~~~~~~~~
-
-1. ``git submodule update --init components/esp-claw``
-2. ``CONFIG_MINIHUB_MCP_SERVER`` is on by default (``y``)
-3. After flash, serial shows ``MCP server ready: http://esp-minihub.local:18791/mcp``
-
-URL
-~~~
-
-* STA / Ethernet: ``http://<Hub_IPv4>:18791/mcp`` or ``http://esp-minihub.local:18791/mcp``
+* STA / Ethernet: ``http://HUB_IP:18791/mcp`` (replace ``HUB_IP`` with device IPv4).
 * SoftAP (SSID ``PROV_MiniHub``): ``http://192.168.4.1:18791/mcp``
-* mDNS: type ``_mcp._tcp``, instance ``ESP-MiniHub``, host ``esp-minihub.local``
+* mDNS: ``http://esp-minihub.local:18791/mcp``, service type ``_mcp._tcp``, instance ``ESP-MiniHub``.
 
-Client
-~~~~~~
+Example MCP client config with Streamable HTTP:
 
-Any MCP client that speaks streamable HTTP. Example config::
+.. code-block:: json
 
    {
      "mcpServers": {
@@ -53,78 +43,79 @@ Any MCP client that speaks streamable HTTP. Example config::
      }
    }
 
-Calls
-~~~~~
+Use ``points.list`` to find points, then ``command.invoke`` for device commands. Before
+``hub.api``, call ``hub.routes`` for this firmware's allowlist. Parameters below are
+required strings. Example ``name`` and ``arguments`` map to MCP ``tools/call`` ``params``.
 
-1. ``hub.routes``
-2. ``points.list`` (pass ``""`` for unused ``type`` / ``adapter``)
-3. ``command.invoke`` or ``points.set``
-4. ``hub.api`` — always pass ``method``, ``path``, ``query``, and ``body``::
+MCP tools
+---------
 
-      {
-        "method": "GET",
-        "path": "/api/system",
-        "query": "",
-        "body": ""
-      }
+:ref:`Gateway <mcp-hub-api>` · :ref:`Points and commands <mcp-points-list>` · :ref:`Rules <mcp-rules-list>` ·
+:ref:`Adapters <mcp-adapters-get>` · :ref:`Reload <mcp-hub-reload>` · :ref:`Store config <mcp-store-config>`
 
-   Common GETs: ``/api/system``, ``/api/points``, ``/api/store/catalog``,
-   ``/api/store/config``, ``/api/ota``.
+.. _mcp-hub-api:
 
 hub.api
--------
+~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
    ``hub.api``
 
-Allowlisted REST-style access. The gateway runs the call in-process
-(``hub_api_call``); it does not forward to ``minihub_web``'s HTTP server, so it
-works with no LAN client and returns JSON directly.
+Invokes an operation from :ref:`mcp-allowlist` by method and path. The gateway runs
+in-process and does not send HTTP to the web server.
 
 .. container:: mh-api-block mh-api-parameters
 
    **Parameters**
 
-   ``method`` (string, required)
+   ``method``
        ``GET``, ``POST``, or ``PUT``.
 
-   ``path`` (string, required)
-       Allowlisted path, e.g. ``/api/points`` or ``/api/system``.
-       Not ``/api/status``, ``/api/version``, or ``/api/info``.
+   ``path``
+       Allowlisted path such as ``/api/points`` or ``/api/system``.
+       ``/api/status``, ``/api/version``, and ``/api/info`` are not allowlisted.
 
-   ``query`` (string, always send)
-       Query string without ``?``. Pass ``""`` when unused — the MCP SDK
-       requires every registered property on each call.
+   ``query``
+       Query string without ``?``. Use ``""`` when unused.
 
-   ``body`` (string, always send)
-       JSON string for POST/PUT. Pass ``""`` on GET.
+   ``body``
+       JSON string for POST or PUT. Use ``""`` for GET or when no body is needed.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   JSON text of the response. Denied paths answer ``DENIED`` with ``hint`` and
-   ``try`` (starter paths). Full allowlist: ``hub.routes``. Allowlisted paths
-   with no local handler answer ``NOT_IMPLEMENTED``. A module RPC whose
-   ``method`` is not allowlisted is refused.
+   JSON text. Unsupported ``method`` returns ``INVALID_ARG``; method/path pair or module RPC
+   not on the allowlist returns ``DENIED``; allowlisted but not implemented returns
+   ``NOT_IMPLEMENTED``.
 
-.. container:: mh-api-block mh-api-attention
+List all points:
 
-   **Attention**
+.. code-block:: json
 
-   Example — Hub status and list points:
+   {"name":"hub.api","arguments":{"method":"GET","path":"/api/points","query":"","body":""}}
 
-.. code-block:: JSON
+hub.routes
+~~~~~~~~~~
 
-   { "method": "GET", "path": "/api/system", "query": "", "body": "" }
+.. container:: mh-api-block mh-api-command
 
-.. code-block:: JSON
+   ``hub.routes``
 
-   { "method": "GET", "path": "/api/points", "query": "", "body": "" }
+No parameters. Returns method and path allowlist fixed at build time. Allowlisted does
+not mean the gateway implements the route.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   ``{"ok":true,"note":…,"routes":[{"method":"GET","path":"/api/system"},…]}``.
+
+.. _mcp-points-list:
 
 points.list
------------
+~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -134,22 +125,26 @@ points.list
 
    **Parameters**
 
-   ``type`` (string, optional)
-       Filter by point type.
+   ``type``
+       Filter by point type; empty string for no filter.
 
-   ``adapter`` (string, optional)
-       Filter by adapter id.
+   ``adapter``
+       Filter by adapter ID; empty string for no filter.
+
+.. code-block:: json
+
+   {"name":"points.list","arguments":{"type":"","adapter":""}}
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true,"points":[…]}``; each snapshot has ``point_id``, ``type``,
-   ``value``, ``adapter``, ``online``, and ``props`` including ``params`` when
-   set.
+   ``{"ok":true,"points":[…]}``. Each summary has only ``point_id``, ``type``, ``value``,
+   ``adapter``, and ``online``. For ``props.params`` or ``updated_ms``, use :ref:`mcp-hub-api`
+   with ``GET /api/points``.
 
 points.get
-----------
+~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -159,18 +154,20 @@ points.get
 
    **Parameters**
 
-   ``point_id`` (string, required)
-       Target point id.
+   ``point_id``
+       Target point ID.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true,"point":{…}}`` with the same fields as ``points.list``;
-   ``INVALID_ARG`` or ``NOT_FOUND`` on error.
+   ``{"ok":true,"point":{…}}`` with the same fields as ``points.list``. Empty ``point_id``
+   returns ``INVALID_ARG``; missing point returns ``NOT_FOUND``.
+
+.. _mcp-points-history:
 
 points.history
---------------
+~~~~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -180,24 +177,31 @@ points.history
 
    **Parameters**
 
-   ``point_id`` (string, required)
+   ``point_id``
+       Target point ID.
 
-   ``limit`` (integer, optional)
-       Default 20, max 50.
+   ``limit``
+       Decimal count; ``""`` uses default 20, maximum 50.
+
+.. code-block:: json
+
+   {"name":"points.history","arguments":{"point_id":"sim.js_kitchen","limit":"10"}}
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true,"point_id":…,"items":[…]}``, newest first. Each item has
-   ``ts_ms``, ``old``, ``new``, ``label``, and ``source`` (``local`` or
-   ``cloud``). The local Hub ring is merged with the owning adapter's
-   ``device_log`` when that RPC exists; a cloud row is dropped when it has the
-   same ``label`` as an existing row within 2 seconds. Reasons for a failed
-   ``device_log`` call land in ``cloud_error``.
+   ``{"ok":true,"point_id":…,"items":[…]}``. The Hub merges :ref:`local records <rest-point-history>`
+   with adapter ``device_log`` entries, sorts by ``ts_ms`` newest first, then takes the first
+   ``limit`` items.
+
+   * Local items have ``ts_ms``, ``old``, ``new``, ``label``, and ``source: "local"``.
+   * Cloud items need numeric ``ts_ms``. ``source`` defaults to ``cloud``; ``old`` and ``new``
+     may be absent. Skips a cloud row when an existing row has the same ``label`` within two seconds.
+   * On cloud fetch failure, local items may still return. See ``cloud_error`` for the reason.
 
 points.set
-----------
+~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -207,21 +211,22 @@ points.set
 
    **Parameters**
 
-   ``point_id`` (string, required)
+   ``point_id``
+       Target point ID.
 
-   ``value`` (string, required)
-       String value written to the point registry.
+   ``value``
+       String value to set.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true}``. When the point's ``props.params`` includes ``power``,
-   ``on``/``off``/``true``/``false``/``1``/``0`` run ``turn_on`` / ``turn_off``
-   through the adapter; any other value is written to the point registry only.
+   ``{"ok":true}``. If the point has ``props.params.power``, ``on``, ``true``, and ``1`` invoke
+   ``turn_on``; ``off``, ``false``, and ``0`` invoke ``turn_off`` (case insensitive). Otherwise
+   only the registry updates; no command is sent to the device.
 
 command.invoke
---------------
+~~~~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -231,22 +236,31 @@ command.invoke
 
    **Parameters**
 
-   ``point_id`` (string, required)
+   ``point_id``
+       Target point ID; at most 63 bytes kept.
 
-   ``cmd`` (string, required)
+   ``cmd``
+       Adapter command name; at most 31 bytes kept.
 
-   ``params_json`` (string, optional)
-       JSON object string for adapter params. For catalog devices, include
-       ``parameter`` so the adapter updates ``props.params`` on that one point.
+   ``params_json``
+       JSON object string for adapter parameters; use ``"{}"`` or ``""`` when none.
+       Use ``parameter`` for the instance parameter name.
+
+.. code-block:: json
+
+   {"name":"command.invoke","arguments":{"point_id":"sim.js_kitchen","cmd":"turn_on","params_json":"{\"parameter\":\"power\"}"}}
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true}``; ``INVOKE_FAILED`` when the adapter rejects the command.
+   ``{"ok":true}``. Non-empty ``params_json`` that is not a JSON object returns
+   ``INVALID_PARAMS``; command failure returns ``INVOKE_FAILED``.
+
+.. _mcp-rules-list:
 
 rules.list
-----------
+~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -258,10 +272,10 @@ No parameters.
 
    **Returns**
 
-   The current ``rules.json`` object with ``"ok":true`` added.
+   Current ``rules.json`` object plus ``"ok":true``.
 
 rules.put
----------
+~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -271,19 +285,21 @@ rules.put
 
    **Parameters**
 
-   ``rules_json`` (string, required)
-       Full rules document string.
+   ``rules_json``
+       Full JSON document string including a ``rules`` array; replaces existing rules. Format:
+       :doc:`../rules`.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   ``{"ok":true,"count":N}`` after the rules engine accepts and stores the
-   document; ``VALIDATION_FAILED`` / ``RELOAD_FAILED`` / ``SAVE_FAILED`` when it
-   does not.
+   On success ``{"ok":true,"count":N}`` where ``count`` is rule count. On save failure the Hub
+   tries to reload the previous config and returns ``SAVE_FAILED``.
+
+.. _mcp-adapters-get:
 
 adapters.get
-------------
+~~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -295,47 +311,38 @@ No parameters.
 
    **Returns**
 
-   Read-only ``adapters.json`` object with ``"ok":true`` added.
+   Full ``adapters.json`` object plus ``"ok":true``.
 
-hub.routes
-----------
-
-.. container:: mh-api-block mh-api-command
-
-   ``hub.routes``
-
-No parameters. Returns the compile-time ``hub.api`` allowlist (method + path)
-from ``s_rules[]``.
-
-.. container:: mh-api-block mh-api-returns
-
-   **Returns**
-
-   ``{"ok":true,"note":…,"routes":[{"method":"GET","path":"/api/system"},…]}``.
+.. _mcp-hub-reload:
 
 hub.reload
-----------
+~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
    ``hub.reload``
 
-No parameters; calls ``minihub_hub_reload()``.
+No parameters. Submits an asynchronous Hub reload request.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   Confirmation JSON.
+   ``{"ok":true}`` only means the request was queued. Subscribe to ``hub.reloaded`` via
+   :ref:`rest-events`, then refresh state. The MCP tool does not push that event. To wait for
+   reload completion, use :ref:`rest-hub-reload`.
 
 .. container:: mh-api-block mh-api-attention
 
-   **Attention**
+   **Note**
 
-   Rate-limited to once per 5 s.
+   At most one submit per five seconds; over limit returns ``RATE_LIMITED``. During reload may
+   return ``HUB_NOT_READY``.
+
+.. _mcp-store-config:
 
 store.config.get
-----------------
+~~~~~~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -350,7 +357,7 @@ No parameters.
    ``{"ok":true,"custom_url":…,"disable_default":…,"default_url":…}``.
 
 store.config.set
-----------------
+~~~~~~~~~~~~~~~~
 
 .. container:: mh-api-block mh-api-command
 
@@ -360,87 +367,109 @@ store.config.set
 
    **Parameters**
 
-   ``custom_url`` (string)
-       ``http(s)://host:port``; empty clears override.
+   ``custom_url``
+       HTTP or HTTPS Store root URL; empty string clears custom source.
 
-   ``disable_default`` (boolean)
-       Skip built-in Store URL when true.
+   ``disable_default``
+       ``"true"`` skips built-in source, ``"false"`` enables it, ``""`` keeps current setting.
+
+.. code-block:: json
+
+   {"name":"store.config.set","arguments":{"custom_url":"http://192.0.2.10:8080","disable_default":"false"}}
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   The same shape as ``store.config.get``.
+   Same as ``store.config.get``. Disabling the built-in source requires a custom URL.
+
+.. _mcp-allowlist:
 
 hub.api allowlist
 -----------------
 
-Gateway rules in ``hub_api_gateway.c`` (``s_rules[]``). A path passes the
-allowlist first, then needs a local dispatch branch; without one the call
-answers ``NOT_IMPLEMENTED`` even though the path is listed.
+The gateway builds JSON responses itself; it does not return :ref:`rest-host` HTTP status codes.
+Same paths may behave differently:
 
-An implemented path is **not** a byte-for-byte copy of the REST answer: the
-gateway builds its own JSON from the same core calls. ``GET /api/system``
-returns ``ok``, ``name``, ``version``, ``idf_version``, ``commit``, ``uptime_s``,
-``chip``, ``local_ip``, and ``web_base`` (a subset of Host REST
-:doc:`host_rest` — no RAM / storage / net detail). ``GET /api/update/notes``
-returns the same object as Host REST
-(``firmware_version`` / ``firmware_note`` / ``web_version`` / ``web_note``).
-``GET /api/ota`` here adds ``ok`` and ``busy`` next to ``state`` / ``error`` /
-``progress`` / ``bytes_written`` / ``source``, and reads come back without the
-HTTP status codes the REST route would use — a refusal is an ``error`` object
-inside a successful MCP result.
+* ``GET /api/points`` filters by ``type`` and ``adapter``, returns ``{"ok":true,"points":[…]}``.
+  REST ``point_id`` single-point query is not supported.
+* ``GET /api/points/history`` puts local rows in ``items``; optional cloud rows in
+  ``cloud_items``. For merge and dedup use :ref:`mcp-points-history`.
+* ``GET /api/adapters`` and ``GET /api/config/adapters`` return full configuration with
+  ``"ok":true``, not the :ref:`REST adapter summary <rest-adapters>`.
+* ``POST /api/rules/import`` accepts only a document with a ``rules`` array; no URL import.
+* ``GET /api/store/config`` omits ``default_url``. In ``POST /api/store/config`` ``body``,
+  ``disable_default`` must be a JSON boolean; omitted is treated as ``false``. To keep the
+  current switch, use ``store.config.set`` with ``disable_default`` ``""``.
+* ``POST /api/store/refresh`` refreshes catalog synchronously; ``POST /api/hub/reload`` submits
+  reload asynchronously.
+* ``GET /api/system`` returns ``ok``, ``name``, ``version``, ``idf_version``, ``commit``,
+  ``uptime_s``, ``chip``, ``local_ip``, and ``web_base`` without memory, storage, or full
+  network config.
+* ``GET /api/update/notes`` matches REST for firmware, Web, and LCD UI versions and notes.
+* ``GET /api/ota`` returns ``ok``, ``busy``, ``state``, ``error``, ``progress``,
+  ``bytes_written``, and ``source``. External staging and format state: :ref:`rest-ota`.
 
-**GET — implemented**
+**GET — available**
 
 * ``/api/system``, ``/api/update/notes``, ``/api/points``, ``/api/points/history``,
   ``/api/ota``
 * ``/api/rules``, ``/api/scenes``, ``/api/adapters``, ``/api/config/adapters``,
   ``/api/modules``
 * ``/api/store/catalog``, ``/api/store/config``, ``/api/radio/provision``
-* ``/api/matter/status`` (Matter build)
-* ``/api/zigbee`` (Zigbee build) — a Zigbee summary built by the gateway; the
-  Host HTTP server has no matching route
+* ``/api/matter/status`` (Matter builds)
+* ``/api/zigbee`` (Zigbee builds) — Zigbee summary assembled by the gateway; no matching Host
+  HTTP route
 
-.. warning::
-
-   Writes through ``hub.api`` can replace rules, remove points, uninstall Store
-   packages, start an OTA, reload the Hub, and reboot the device.
-   ``CONFIG_MINIHUB_MCP_SERVER`` is one switch with no read-only mode; the
-   allowlist is compile-time ``s_rules[]`` and is not per-client.
-
-**POST — implemented**
+**POST — available**
 
 * ``/api/command``, ``/api/rules/import``, ``/api/scenes/import``,
   ``/api/scenes/invoke``, ``/api/hub/reload``, ``/api/system/reboot``
   (body ``{"confirm":true}``), ``/api/points/remove``, ``/api/ota``
 * ``/api/store/config``, ``/api/store/install``, ``/api/store/upgrade``,
   ``/api/store/uninstall``, ``/api/store/refresh``
-* ``/api/matter/commission``, ``/api/matter/devices`` (Matter build)
-* ``/api/zigbee/permit_join`` (Zigbee build)
-* ``/api/ble_mesh/permit_provision`` (BLE Mesh build)
-* ``/api/modules/*/rpc`` — only when the RPC ``method`` is allowlisted
+* ``/api/matter/commission``, ``/api/matter/devices`` (Matter controller). Commissioning
+  window and fabric reset use Web console or REST, not ``hub.api``. See :doc:`../matter`.
+* ``/api/zigbee/permit_join`` (Zigbee builds)
+* ``/api/ble_mesh/permit_provision`` (BLE Mesh builds)
+* ``/api/modules/*/rpc`` — only when RPC ``method`` is in :ref:`mcp-rpc-allowlist`
 
-**PUT — implemented**
+**PUT — available**
 
 * ``/api/config/adapters``
 
 **Allowlisted, no local handler**
 
-These answer ``NOT_IMPLEMENTED``. LAN REST: :doc:`host_rest`.
+These return ``NOT_IMPLEMENTED``. Use :doc:`rest_api` instead.
 
 * GET: ``/api/``, ``/api/location``, ``/api/packs``, ``/api/events``,
   ``/api/modules/*/preview``
-* GET: ``/api/thread/status``, ``/api/thread/dataset`` (Thread build)
-* POST: ``/api/thread/start``, ``/api/thread/stop``, ``/api/thread/dataset``
-  (Thread build)
+* GET: ``/api/thread/status``, ``/api/thread/dataset`` (Thread builds)
+* POST: ``/api/thread/start``, ``/api/thread/stop``, ``/api/thread/dataset`` (Thread builds)
 
-Module RPC allowlist (``s_rpc_allow[]``)
-----------------------------------------
+.. _mcp-rpc-allowlist:
+
+Module RPC allowlist
+~~~~~~~~~~~~~~~~~~~~
 
 ``status``, ``homes``, ``devices``, ``device_log``, ``prop_get``, ``prop_probe``,
 ``camera_preview``, ``sync``, ``logout``, ``login``, ``session``, ``verify``,
 ``verify_send``, ``login_retry``
 
-Other RPC methods are not allowlisted. LAN REST: :doc:`host_rest`.
+Module RPC over HTTP: :ref:`rest-module-rpc`.
 
+.. _mcp-tool-errors:
+
+MCP error codes
+---------------
+
+A successful JSON-RPC call does not mean the tool succeeded. Parse the tool JSON text; when
+``ok`` is ``false``, read ``error``, for example ``{"ok":false,"error":"HUB_NOT_READY"}``.
+Retry after Hub start or reload. Not every success includes ``ok``; for example ``hub.api``
+module list and catalog queries may return arrays directly.
+
+``hub.api`` may also return ``detail`` for failure stage or reason. When a path is denied,
+``hint`` and ``try`` may suggest allowed paths. The gateway may return runtime ESP-IDF error
+names such as ``ESP_ERR_NOT_FOUND`` or ``ESP_FAIL``.
+
+.. minihub-errors:: mcp

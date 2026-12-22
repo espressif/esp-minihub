@@ -1,231 +1,136 @@
-Pack and Catalog
-================
+Pack and deploy
+===============
 
 :link_to_translation:`zh_CN:[中文]`
 
-A Store module travels from a source folder on the developer PC to
-``/store/modules/<id>/`` on the Hub.
+``pack_store_module.py`` packs JSON configuration packs (L1) and JS plugins (L2) to a deploy directory on the dev machine.
+After starting a local store server, the Hub can install or upgrade plugins over the LAN.
 
 Prerequisites
 -------------
 
-* JSON / JS packing does not require a Host firmware build
-* The Hub running JS must also have been flashed with
-  ``CONFIG_MINIHUB_DYNAMIC_MODULES``
-* ``pip install pyyaml`` at the repo root if scripts fail on PyYAML
-* Optional: ``export MINIHUB_PLUGINS_DEPLOY_DIR=~/workspace/minihub_store``
+* Dev machine: packing needs no firmware build. Plugin directories and ``MINIHUB_PLUGIN_DIRS`` are in :doc:`overview`.
+* Hub: installing ``.mhub`` from the store needs ``CONFIG_MINIHUB_STORE`` and ``CONFIG_MINIHUB_DYNAMIC_MODULES``.
+  Running JS plugins also needs ``CONFIG_MINIHUB_JS_PLUGINS``.
 
 .. only:: not hide_l3
 
-   * ELF **out-of-tree** cross-compile: an MHMD ``.so`` is enough (see
-     :doc:`develop_elf`); no firmware build
-   * ELF **in-tree** with the Host: the product must enable
-     ``CONFIG_MINIHUB_DYNAMIC_MODULES`` (``dynamic_modules`` in ``app.yml``),
-     or CMake will not emit ``libadapter_*.so``
-   * The Hub **running** ELF must also have been flashed with that option
+   Native and hybrid plugins are not part of this pack flow; see :doc:`develop_elf`.
 
 Pack commands
 -------------
 
+From the MiniHub repository root, run one of the following with ``ID`` replaced by the plugin ID:
+
 .. code-block:: bash
 
-   # Any tier by id.
+   # Pack one L1 / L2 plugin by ID, or all L1 / L2 plugins found
    python3 tools/pack_store_module.py pack ID
    python3 tools/pack_store_module.py pack all
 
-   # After .mhub files are in the store directory, rewrite catalog.json.
-   # Default: walk Stores/<bucket>/ID/ID.mhub (JSON/JS live under Stores/Common).
-   python3 tools/sync_store_catalog.py
-   python3 tools/sync_store_catalog.py --deploy ~/workspace/minihub_store
+``pack`` writes both ``.mhub`` and ``catalog.json``; no separate catalog sync is required.
+A successful ``build`` via ``tools/build_firmware.py`` also bulk-packs by default. Set
+``MINIHUB_SKIP_MHUB=1`` to skip post-build packing.
 
-   # Pack from plugin sources, then rewrite catalog the same way
-   python3 tools/sync_store_catalog.py all
-   python3 tools/store_server.py
+Deploy directory and local server
+---------------------------------
 
-.. only:: not hide_l3
-
-   .. code-block:: bash
-
-      # Compile every in-tree native plugin and pack its .mhub
-      ./tools/build_firmware.py -app minihub modules
-
-      # One native plugin
-      ./tools/build_firmware.py -app minihub module ID
-
-      # Pack only when in-tree .so already exists (does not compile C)
-      ./tools/build_firmware.py -app minihub pack
-
-      # Manual MHMD wrap (usually done inside pack / standalone CMake)
-      python3 tools/pack_store_module.py mhmd in.so out.so
-
-      # No-IDF build for an ELF module (no in-tree demo; scaffold one first)
-      python3 tools/build_plugin_standalone.py my_native
-
-   ``./tools/build_firmware.py … modules`` compiles every native plugin that has
-   both ``module.json`` and ``CMakeLists.txt`` (``examples/plugins/*/``
-   plus ``MINIHUB_PLUGIN_DIRS``) and wraps each MHMD ``.so`` in the build tree.
-   That compile does not create a store plugin folder. A Host firmware
-   ``build`` does not compile those plugins. ``./tools/build_firmware.py …
-   pack ID`` wraps an existing ``libadapter_ID.so`` into a local MHMD ``.so``
-   and does not write ``Stores/Common/ID/`` or ``Stores/<chip>/``.
-
-After the ``.mhub`` files are already in the store directory (for example
-``~/workspace/minihub_store/Stores/Common/ble_mesh_pack/ble_mesh_pack.mhub``), run
-``sync_store_catalog.py`` (``--from-store`` is the default). It walks each
-``Stores/Common/ID/ID.mhub``, reads ``module.json``, and writes ``catalog.json``
-beside that package. ``ui`` and ``capabilities`` stay in the package
-``meta.json``.
-Plugin sources are not required.
-``GET /api/catalog`` aggregates those objects;
-copying a zip alone does not update the catalog. Default deploy root is
-``MINIHUB_PLUGINS_DEPLOY_DIR`` or ``~/workspace/minihub_store``.
-
-.. only:: not hide_l3
-
-   The same script is inside ``module_sdk.zip``.
-
-Deploy layout
--------------
+The deploy root ``DEPLOY`` defaults to ``~/workspace/minihub_store`` and can be set with
+``MINIHUB_PLUGINS_DEPLOY_DIR`` or the ``--deploy`` CLI flag. The CLI flag wins.
+Both plugin kinds live under ``Common`` even when ``targets`` limits chips:
 
 .. code-block:: text
 
    DEPLOY/Stores/Common/ID/catalog.json
    DEPLOY/Stores/Common/ID/ID.mhub
 
-Default ``store_server.py`` listen address: ``http://0.0.0.0:8080``
-(override with ``--port``).
+Start the store server from the repository root and keep it running. The server and pack commands must share the same deploy root:
 
-Outer container format: **zip** (``MHUB_PACK_FORMAT``, default ``zip``). Host
-unpacker: ``components/minihub_store/hub_zip.c`` (zip only today).
+.. code-block:: bash
+
+   python3 tools/store_server.py --port 8080
+
+On ``GET /api/catalog``, the service aggregates each plugin ``catalog.json``; it does not rely on a static top-level index.
+To rebuild directory entries from existing packages, run ``python3 tools/sync_store_catalog.py`` from the repository root.
 
 .. only:: not hide_l3
 
-   **MHMD** is the inner native image magic (``0x4D484D44``), not the outer zip name.
-
-``catalog.json`` entry (generated by ``sync_store_catalog.py``)
------------------------------------------------------------------
-
-.. code-block:: JSON
-
-   {
-     "type": "module",
-     "id": "esphome",
-     "name": "ESPHome MQTT discovery",
-     "version": "0.1.0",
-     "targets": ["any"],
-     "requires": ["MQTT_Broker"],
-     "url": "/files/Stores/Common/esphome/esphome.mhub",
-     "adapter": "esphome",
-     "size": 5618
-   }
-
-A module with no stack dependency still ships an explicit empty list:
-
-.. code-block:: JSON
-
-   {
-     "type": "module",
-     "id": "color_bulb_js",
-     "name": "Color Bulb (JS)",
-     "version": "0.1.0",
-     "targets": ["any"],
-     "requires": [],
-     "url": "/files/Stores/Common/color_bulb_js/color_bulb_js.mhub",
-     "adapter": "color_bulb_js",
-     "size": 3762
-   }
-
-* ``type`` — always ``module`` in a generated catalog. What marks a JSON config
-  pack is ``config_only: true`` (a ``.json`` install URL works too);
-  ``runtime: "pack"`` is written alongside and is what the package classifier
-  and the loader use to route the package to ``minihub_pack`` rather than
-  treat it as a loadable module. A hand-written ``"type": "pack"`` is honored
-  only where the Hub reports installed state — it cannot be *installed*: the
-  catalog lookup lets a ``pack`` request find a ``module`` entry (and the
-  reverse) only for ``config_only`` items, and an entry whose ``url`` ends in
-  ``.mhub`` is not one of those (``minihub_store.c:1104-1127,1081-1101``).
-* ``url`` — path or absolute HTTP URL of the ``.mhub``
-* ``targets`` — lowercase chip folder names, the same strings as the firmware
-  directories (for example ``esp32s31``), or ``any`` for every chip. Copied
-  from ``module.json``. A concrete chip is lowercased; ``any``, ``ALL``, and
-  ``*`` are written as ``any``. When the field is omitted, pack writes
-  ``["any"]`` for a JS module and ``["esp32s31"]`` for every other module
-* ``requires`` — **set this in ``module.json`` before packing.** Capabilities
-  this plugin needs, from ``WiFi``, ``WiFi_SoftAP``, ``Zigbee``, ``BLE``, ``BLE_mesh``, ``Thread_Matter``,
-  ``Matter``, ``MQTT_Broker``, and ``Modbus``. ``BLE`` and ``BLE_mesh`` both
-  follow the ``ble_mesh`` adapter. ``[]`` means none. Each name must be
-  compiled in and enabled. The Hub store omits a not-yet-installed plugin
-  while any listed capability is missing. Copied onto ``catalog.json`` as a
-  list; an omitted field is written ``[]``. Do not confuse with ``meta.json``
-  ``capabilities`` (informational only)
-* ``adapter`` — optional; Host creates an ``adapters.json`` slot on install
-* ``size`` — **outer zip** byte length (must match the ``.mhub`` on disk;
-  ``pack`` rewrites this)
-
-* ``binary_size`` — the inner native image size, not the zip. It is stamped from
-  that id's compiled image whenever the packer finds one under the app build
-  directory, so a non-zero ``binary_size`` next to a ``runtime: js`` entry means
-  a leftover artifact from an earlier build of the same id, not a native module
-  (``sync_store_catalog.py:282-290``).
-* ``sha256`` — the packer hashes every package and writes it here, and the
-  Store API echoes it, but the install path never verifies it: ``size`` must
-  match, the digest is not checked. Digest verification exists only for the
-  firmware and asset records in ``components/minihub_update/``.
-
-``type`` means different things in the two files: a generated ``catalog.json``
-says ``module`` for every tier, while the ``module.json`` inside a JSON package
-says ``pack``.
+   Keep manually published native and hybrid plugins on a separate deploy root. The sync script deletes directories for those kinds when scanning existing packages.
 
 Install on a running Hub
 ------------------------
 
-**From local Store server** (Web UI > ``Store`` > refresh catalog > install).
+1. Open the Hub Web console and go to **MiniHub Store**.
+2. Set the custom store URL to the dev machine LAN address, for example ``http://192.168.1.20:8080``.
+   Do not use ``0.0.0.0`` or append ``/api/catalog``.
+3. Save and refresh the catalog, then choose a plugin to install. When both stores list the same ID, the Hub prefers the custom store entry.
 
-**Web UI** — open ``http://HUB/`` and go to **Store**, set the custom Store URL
-to your local server, refresh the catalog, then install ``color_bulb_js``. The
-Hub reloads the module automatically after install.
-
-JSON packs appear as a pack entry in the Store UI.
+If the catalog is empty, check ``status`` and ``reason`` from the server. ``no_plugin_for_version`` means no applicable entry.
+Check the deploy directory, ``targets``, and ``requires`` first; for ``abi_version_unknown`` or ``abi_mismatch``,
+align ABI version and symbol tables between the server source and Hub firmware.
 
 Verify installation
 -------------------
 
-.. note::
+Confirm the plugin is installed in **MiniHub Store**. After success the Hub reloads asynchronously by default; the install response does not mean plugin init finished.
 
-   ``$HUB`` is the device's LAN address. With Web login on (the default), log in
-   once and reuse the cookie:
+* **JSON configuration pack:** Check merged configuration on the target adapter; see :doc:`develop_json`. The pack does not create cards by itself.
+* **JS plugin:** Check serial ``JS module 'ID' setup ok``. If the plugin registers devices, verify cards and state in **Overview**.
 
-   .. code-block:: bash
+.. _plugin-store-rest-session:
 
-      export HUB=<hub-ip>          # from the eth got IP log line
-      curl -s -c /tmp/mh -X POST http://$HUB/api/auth/login \
-        -H 'Content-Type: application/json' \
-        -d '{"username":"admin","password":"secret1"}'
+Optional: REST session
+~~~~~~~~~~~~~~~~~~~~~~
+
+Web login is on by default. If you have not set an ``admin`` password, set it in the Web UI first. In a terminal that is not running the store server,
+replace the sample IP with the Hub LAN IP and enter the password when prompted:
 
 .. code-block:: bash
 
-   curl -s -b /tmp/mh http://$HUB/api/modules
-   curl -s -b /tmp/mh http://$HUB/api/packs
-   curl -s -b /tmp/mh http://$HUB/api/config/adapters
+   HUB_URL='http://192.168.1.50'
+   HUB_COOKIE="$(mktemp)"
+   python3 -c 'import getpass, json; print(json.dumps({"username": "admin", "password": getpass.getpass("Hub Web password: ")}))' |
+     curl -fsS -c "$HUB_COOKIE" -X POST "$HUB_URL/api/auth/login" \
+       -H 'Content-Type: application/json' --data-binary @-
 
-Serial log: a JS module reports ``JS module '<id>' setup ok``; a native module
-reports ``loaded module binary: <path>``.
+Reuse the session in the same terminal:
+
+.. code-block:: bash
+
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/modules"
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/packs"
+   curl -fsS -b "$HUB_COOKIE" "$HUB_URL/api/config/adapters"
 
 Upgrade / uninstall
 -------------------
 
-Upgrade:
+Before releasing a new version, bump ``module.json`` version and repack. Refresh the catalog in **MiniHub Store**,
+then choose upgrade or uninstall. Full reload clears timers and poll callbacks for all JS plugins, then calls ``setup`` on plugins that meet load conditions.
+
+For REST-driven upgrade, send ``POST /api/store/refresh``, poll ``GET /api/store/refresh`` until ``result`` is ``ok``,
+then submit requests using ``type`` and ``id`` from the catalog. The commands below upgrade and uninstall ``my_js`` from :doc:`first_plugin`; use one:
 
 .. code-block:: bash
 
-   curl -s -b /tmp/mh -X POST http://$HUB/api/store/upgrade \
+   curl -fsS -b "$HUB_COOKIE" -X POST "$HUB_URL/api/store/upgrade" \
      -H 'Content-Type: application/json' \
-     -d '{"type":"module","id":"color_bulb_js"}'
+     -d '{"type":"module","id":"my_js"}'
 
-Uninstall:
-
-.. code-block:: bash
-
-   curl -s -b /tmp/mh -X POST http://$HUB/api/store/uninstall \
+   curl -fsS -b "$HUB_COOKIE" -X POST "$HUB_URL/api/store/uninstall" \
      -H 'Content-Type: application/json' \
-     -d '{"type":"module","id":"color_bulb_js"}'
+     -d '{"type":"module","id":"my_js"}'
+
+You may pass ``"reload": false`` on install, upgrade, or uninstall to skip automatic reload; see :ref:`rest-store`.
+When finished with the examples, run ``rm -- "$HUB_COOKIE"`` to delete the cookie file.
+
+``catalog.json`` entries
+------------------------
+
+See :ref:`deploy-catalog-fields` for samples and full fields. When debugging install issues, check especially:
+
+* ``type`` and ``runtime``: the local packer writes ``"type": "module"`` for both kinds.
+  ``runtime`` ``pack`` is a configuration pack; ``js`` is a JS plugin.
+* ``url``: download paths may differ between `MiniHub plugin platform <https://minihub.espressif.com/plugins/>`_ and a local server.
+  Use the ``url`` from :ref:`deploy-catalog`; do not build a path from ID and version.
+* ``size``: on install the Hub checks a positive ``size`` against the actual ``.mhub`` byte length;
+  ``sha256`` in the catalog is not validated. ``binary_size`` is not the package size.

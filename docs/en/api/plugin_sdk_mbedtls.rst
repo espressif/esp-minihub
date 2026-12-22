@@ -1,12 +1,13 @@
-Plugin SDK — mbedtls
-====================
+Plugin SDK — Mbed TLS
+=====================
 
 :link_to_translation:`zh_CN:[中文]`
 
 Overview
 --------
 
-mbedtls message-digest, HMAC, and base64 symbols Host exports to ELF plugins.
+``minihub_plugin_sdk/mbedtls.h`` declares message digest, HMAC, and Base64 encode/decode
+that the Host exports to native ELF modules.
 
 .. include-build-file:: inc/mbedtls.inc
 

@@ -1,69 +1,55 @@
-Develop JSON (Config) Plugins
-=============================
+JSON plugins (configuration packs)
+==================================
 
 :link_to_translation:`zh_CN:[中文]`
 
-A JSON pack is a ``.mhub`` package with nothing in it but configuration: no
-``main.js``, no native ``.so``. ``minihub_pack_merge_into_adapters()`` folds its
-JSON into the adapter tree the Host works from **in memory**; it never writes
-``adapters.json`` back. The merge is therefore visible in
-``GET /api/config/adapters`` while the file on ``/data`` stays exactly what the
-product shipped — the pack is applied again at boot and on every reload.
+A JSON configuration pack (L1) supplies default parameters for an existing adapter through ``inject`` in ``module.json``,
+with no compile step. After install the Hub saves the manifest as ``/data/config/packs/ID.json``; it does not read a separate ``inject.json``.
 
-When to use JSON
-------------------
+When to use
+-----------
 
-Use JSON when adapter defaults need to reach a device that has already been
-flashed. It patches one adapter block by name. If that name is not in the tree
-yet, the merge **creates** it with ``enabled: true`` (serial log
-``created adapter '<name>' for pack '<id>'``); if the block exists and says
-``enabled: false``, the pack is skipped (``skip pack '<id>': adapter '<name>'
-disabled``) — a disabled adapter is never switched on by a pack. The package
-carries no code, so it cannot register points, run logic or call the cloud.
+Configuration packs can set BLE Mesh UUID filters and model bindings, Modbus register maps, or MQTT Broker parameters.
+They run no code and do not register points directly. Listing devices in a ``devices`` array does not replace Zigbee, Matter,
+or BLE Mesh join or provisioning flows.
 
-**Do inject:**
-
-* BLE Mesh ``provision.uuid_filters`` / ``bind_models``
-* Modbus register maps, MQTT broker knobs, and similar adapter defaults
-* The same JSON snippet across products, instead of baking it into factory
-  ``configs/``
-
-**Do not inject:**
-
-* ``devices[]`` on ``zigbee`` / ``matter`` / ``ble_mesh``.
-  Those devices join over the radio (or provisioning). Host then registers
-  **one** point (e.g. ``zigbee.zb_7d4b``). Appending ``devices[]`` from JSON
-  invents a paper device. ``thread`` has **no** ``devices[]`` (BR only);
-  do not invent a Thread device list from JSON.
-* ``manufacturer``, ``category``, ``owner``, ``ota`` — those are top-level
-  point ``props`` from Host interview or JS ``merge_props``, not
-  ``adapters.json`` keys.
-* Cloud APIs, a new adapter, or associating an existing Zigbee point — use
-  :doc:`develop_js`.
+For cloud access or extending existing points, use :doc:`develop_js`. For example, use ``host.point.mergeProps`` to write
+``manufacturer``, ``category``, ``owner``, or ``ota`` at the top level of ``props`` on a point.
 
 .. only:: not hide_l3
 
-   ELF can also set those props with ``merge_props``, and can add a new
-   adapter. See :doc:`develop_elf`.
+   Native plugins can update those fields via the Host vtable ``point_merge_props``; see :doc:`develop_elf`.
 
-Validation allows ``inject.adapter`` ``zigbee`` so you can set **provision
-keys**, not so JSON can ship a device list.
+Configuration merge rules
+-------------------------
 
-``inject`` goes in ``module.json`` and nowhere else, because there is no
-``inject.json`` loader. A pack directory therefore needs that one file.
+On Hub boot or full reload (``POST /api/hub/reload``), the Host merges enabled packs that satisfy ``requires`` into memory.
+A single-adapter soft reload does not re-merge. Merging does not rewrite ``adapters.json``; saving the full adapter configuration later also writes merge results to disk.
 
-In-tree demo: ``examples/plugins/ble_mesh_pack`` (export
-``MINIHUB_PLUGIN_DIRS``). It appends one extra ``provision.bind_models``
-entry so ``GET /api/config/adapters`` shows the merge. It does **not** add
-Mesh ``devices[]``. Public Host ``store_preinstall`` stays empty.
+``inject.adapter`` names the target key under ``adapters``. The pack is skipped when the target is explicitly ``enabled: false``;
+when the key is missing, a new configuration is created and enabled by default. While merging:
 
-Minimal ``module.json`` (``runtime: pack``):
+* The ``devices`` array is appended as-is; device IDs are not deduplicated.
+* ``provision.uuid_filters`` and ``provision.bind_models`` append to their arrays.
+  ``uuid_filters`` and ``bind_models`` written directly under ``inject`` also append under ``provision``.
+* Other fields under ``provision`` and other configuration keys under ``inject`` replace by key; there is no deep merge.
+
+Example: append BLE Mesh model bindings
+---------------------------------------
+
+From the repository root, generate a scaffold:
+
+.. code-block:: bash
+
+   python3 tools/new_store_module.py --tier l1 --id my_pack
+
+The scaffold defaults to MQTT Broker. Replace ``examples/plugins/my_pack/module.json`` with:
 
 .. code-block:: JSON
 
    {
      "id": "my_pack",
-     "name": "My BLE Mesh defaults",
+     "name": "BLE Mesh default parameters pack",
      "version": "1.0.0",
      "runtime": "pack",
      "enabled": true,
@@ -71,7 +57,6 @@ Minimal ``module.json`` (``runtime: pack``):
      "inject": {
        "adapter": "ble_mesh",
        "provision": {
-         "uuid_match_disabled": true,
          "bind_models": [
            { "model_id": "0x1000", "name": "gen_onoff_srv" }
          ]
@@ -79,44 +64,20 @@ Minimal ``module.json`` (``runtime: pack``):
      }
    }
 
-``requires`` must include the Host adapter stack this pack injects into. A BLE
-Mesh defaults pack lists ``BLE_mesh``; a ``host.ble`` passive-scan pack lists
-``BLE``; an MQTT broker defaults pack lists ``MQTT_Broker``. Without that token,
-Hubs that have the stack disabled never see the pack in the Store.
-``inject.adapter`` names the key under ``adapters``. The
-merge is not a general deep merge: inside ``provision``, only ``uuid_filters``
-and ``bind_models`` are appended to whatever the adapter already had
-(``merge_provision()`` → ``merge_json_array_append()``), and every other key is
-replaced whole. A pack overrides a default rather than adding to it, except in
-those two arrays. See ``components/minihub_pack/minihub_pack.c``.
+``BLE_mesh`` is a capability name; ``ble_mesh`` is the adapter key. Enable the BLE Mesh adapter first.
+Capability checks run before config merge; this pack cannot enable adapters it depends on. See also :doc:`overview`
+and :src:`examples/plugins/ble_mesh_pack`.
 
-Pack and install
-----------------
-
-Scripts (scaffold → pack → catalog → serve):
+Pack, install, and verify
+-------------------------
 
 .. code-block:: bash
 
-   python3 tools/new_store_module.py --tier l1 --id my_pack --name "My pack"
-   export MINIHUB_PLUGIN_DIRS="$PWD/examples/plugins"
    python3 tools/pack_store_module.py pack my_pack
-   python3 tools/store_server.py --port 8080
-   # → $MINIHUB_PLUGINS_DEPLOY_DIR/Stores/Common/my_pack/{my_pack.mhub,catalog.json}
 
-``pack`` writes the ``catalog.json`` beside the package itself, so
-``sync_store_catalog.py`` is only needed for a ``.mhub`` you placed by hand or
-after editing an entry.
+Start a local server per :doc:`pack_and_catalog`, refresh the catalog in **MiniHub Store** on the Hub, and install ``my_pack``.
+After reload, use ``GET /api/config/adapters`` from :ref:`plugin-store-rest-session` to confirm
+``adapters.ble_mesh.provision.bind_models`` contains the sample entry. You do not need to find a new device card.
 
-On the device, in the Web UI at ``http://HUB/``, open ``Store``, set the custom
-Store URL to the address ``store_server.py`` printed, refresh the catalog, and
-install ``my_pack``; the Hub reloads automatically. The in-tree JSON example is
-``examples/plugins/ble_mesh_pack``.
-
-Verify with ``GET /api/packs`` and ``GET /api/config/adapters``.
-
-IDE MCP for authors: ``python3 tools/minihub_plugin_mcp.py`` (scaffold / validate /
-pack). Full script matrix: :doc:`overview`.
-
-Keep this demo out of the public Host ``store_preinstall`` list: whatever is
-listed there reaches every unit of a generic build. OEM factory list:
-``application/APP/manifest.yml`` (see :doc:`overview`).
+To ship a configuration pack with the product, place the manifest as ``ID.json`` under the product ``configs/packs/``
+and flash it with the ``storage`` image. Do not list manifest-only packs in ``store_preinstall``; see :ref:`store-preinstall`.

@@ -3,16 +3,12 @@ JS 插件核心 Host API
 
 :link_to_translation:`en:[English]`
 
-这些命名空间构建在 ``components/minihub_js/minihub_js.c``（核心
-``make_host_object`` 与定时器全局函数）。下表在构建时从 C 绑定读出。
+.. contents:: 命名空间
+   :local:
+   :depth: 1
 
-.. minihub-JS-api:: core
-
-命名空间详细方法见 :doc:`js_host` 入口，以及 :doc:`js_host_net`、
-:doc:`js_host_ble`、:doc:`js_host_mdns`、:doc:`js_host_mqtt`。
-
-方法 — host.log
----------------
+host.log
+--------
 
 host.log.info / warn / error
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -23,12 +19,12 @@ host.log.info / warn / error
    host.log.warn(msg)
    host.log.error(msg)
 
-写 ESP-IDF 日志，tag ``minihub_js``。
+写入 ESP-IDF 日志，标签为 ``minihub_js``。
 
 参数
 ^^^^
 
-``msg`` (string)
+``msg`` （string）
     日志消息。
 
 返回
@@ -36,44 +32,45 @@ host.log.info / warn / error
 
 ``undefined``。
 
-方法 — host.point
--------------------
+host.point
+----------
 
 host.point.register(obj)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-在 Hub 点位注册表注册或更新一个点位。
+注册新点位并发布 ``point.registered``。若 ``point_id`` 已存在，替换整条记录，
+不再发布注册事件。仅更新状态时请用 ``set``、``mergeParams`` 或 ``mergeProps``。
 
 参数
 ^^^^
 
-``obj.point_id`` (string, required)
-    最长 64 字符。
+``obj.point_id`` （string，必填）
+    Hub 内唯一的非空 ID，格式为 ``协议.设备``。注册时最多保留 63 个 UTF-8 字节。
 
-``obj.type`` (string, optional)
-    默认 ``sensor``。
+``obj.type`` （string，可选）
+    默认 ``sensor``。要显示标准控件，请指定 :doc:`../device_widgets` 中的 ``device_id``。
 
-``obj.adapter`` (string, optional)
-    默认 ``JS``；建议与 ``module.json`` 的 ``adapter`` 一致。
+``obj.adapter`` （string，可选）
+    默认 ``js``，最多保留 15 个 UTF-8 字节。可控点位应与 ``host.command.on`` 注册的适配器名一致。
 
-``obj.value`` (string, optional)
-    初始值。
+``obj.value`` （string，可选）
+    初始摘要值，默认空字符串。
 
-``obj.online`` (boolean, optional)
-    默认 false。
+``obj.online`` （boolean，可选）
+    默认 ``false``。
 
-``obj.props`` (object, optional)
-    完整 props JSON，Core 会复制。概览页控件常用
-    ``props.params.<name> = { value, access?, visible?, min?, max?, … }``。
-    厂商 / 品类写顶层：``manufacturer``、``category`` （见 :doc:`../data_model`）。
+``obj.props`` （object，可选）
+    完整的属性对象，Core 会复制。实例参数写在 ``props.params`` 中，例如
+    ``{ params: { power: { value: false, access: "RW" } } }``。
+    厂商和品类使用顶层字段 ``manufacturer``、``category``，见 :doc:`../data_model`。
 
-``obj.params`` (object, optional)
-    简写：未传 ``props`` 时 Host 包装为 ``{ "params": <obj> }``。
+``obj.params`` （object，可选）
+    ``obj.props.params`` 的简写。若同时传入 ``obj.props`` 对象，Host 忽略 ``obj.params``。
 
 返回
 ^^^^
 
-``undefined``；失败 **抛错** （QuickJS exception）。
+``undefined``；失败时抛出异常。
 
 host.point.get(point_id)
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -84,41 +81,37 @@ host.point.get(point_id)
 ^^^^
 
 对象，字段含 ``point_id``、``type``、``value``、``adapter``、``online``、``props``；
-不存在时为 ``null``。
+点位不存在时返回 ``null``。``props`` 为 JSON 对象或 ``null``。
 
 host.point.set(point_id, value, props?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-更新 ``value`` （及可选 ``props``）并发布 ``point.updated``。
+更新 ``value`` 和可选的 ``props``。两者都未变化时不发布 ``point.updated``。
+启用防抖后，短时间内的多次更新可能合并为一次通知。
 
 参数
 ^^^^
 
-``point_id`` (string, required)
+``point_id`` （string，必填）
     目标点位。
 
-``value`` (string, required)
+``value`` （string，必填）
     摘要值（如 ``on`` / ``off``）。
 
-``props`` (object, optional)
-    若提供则 **整对象替换** 点位 props。请用 ``host.point.get`` 再 ``set`` 做
-    读-改-写，或把扩展放在顶层键（``ota``、``ieee`` 等），这样适配器遥测只
-    合并 ``props.params`` 时不会冲掉它们。
+``props`` （object，可选）
+    省略则保留原属性，传入对象则替换整个 ``props``，包括 ``ota``、``ieee`` 等顶层字段。
 
 返回
 ^^^^
 
-``undefined``。
+``undefined``；点位不存在或更新失败时抛出异常。
 
 host.point.setOnline(point_id, online)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-只修改点位的在线标志，保留 ``value``、``props`` 与 ``updated_ms``。用于已发现
-设备的 MQTT **最后遗嘱（LWT）** （``Online`` / ``Offline``）。比重新调用 ``register()`` 更合适，
-后者会替换整条点位记录。
-
-点位尚不存在时返回 ``false``（LWT 消息可能早于创建点位的 discovery 消息到达），
-否则返回 ``true``；点位不存在时**不抛异常**。
+设置在线标志并刷新 ``updated_ms``，保留 ``value`` 和 ``props``，不发布 ``point.updated``。
+例如，收到 MQTT 遗嘱消息后可将设备标为离线。成功时返回 ``true``；点位尚未注册时
+返回 ``false``，不抛出异常。
 
 host.point.unregister(point_id)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -128,7 +121,7 @@ host.point.unregister(point_id)
 参数
 ^^^^
 
-``point_id`` (string, required)
+``point_id`` （string，必填）
     目标点位。
 
 返回
@@ -139,57 +132,65 @@ host.point.unregister(point_id)
 host.point.mergeProps(point_id, props_patch, value?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-把 ``props_patch`` 的顶层键浅合并进活动点位（``minihub_point_merge_props``）。
-用于写入身份 / ``ota``，而不冲掉 ``props.params``。
+按顶层键合并 ``props_patch``，不递归合并。例如，只传入 ``ota`` 会替换整个
+``props.ota``，保留 ``props.params`` 等其他顶层字段。
 
 参数
 ^^^^
 
-``point_id`` (string, required)
+``point_id`` （string，必填）
     目标点位。
 
-``props_patch`` (object, required)
+``props_patch`` （object，必填）
     要合并的顶层键（如 ``{ manufacturer: "Espressif", category: "Color Bulb", ota: { available: true } }``）。
 
-``value`` (string, optional)
+``value`` （string，可选）
     新摘要值；省略则保持原摘要。
 
 返回
 ^^^^
 
-``undefined``；失败则 **抛出**。
+``undefined``；失败时抛出异常。
 
 host.point.mergeParams(point_id, params, value?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-只替换 ``props.params``，保留其他顶层键（``minihub_point_merge_params``）。
-遥测更新优先用此接口。
+用 ``params`` 对象替换整个 ``props.params``，保留其他顶层键。省略 ``value`` 时保留原摘要。
+若只修改一个参数，先读取完整参数集，再更新目标字段，以免丢失其他参数和访问权限：
+
+.. code-block:: javascript
+
+   const point = host.point.get("my_js.lamp");
+   if (point?.props?.params?.power) {
+     point.props.params.power.value = true;
+     host.point.mergeParams(point.point_id, point.props.params, "on");
+   }
 
 返回
 ^^^^
 
-``undefined``；失败则 **抛出**。
+``undefined``；失败时抛出异常。
 
-方法 — host.event
+host.event
 -------------------
 
 host.event.subscribe(event_type, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-订阅 Core 事件总线（封装 ``minihub_event_bus_subscribe``）。``event_type`` 可为
-具体名称或 ``*`` （全部事件）。Host 名称与载荷见 :doc:`host_rest`
-（``GET /ws/events``）。常见例子：``point.updated``、``point.registered``。
+订阅 Core 事件。所有 JS 插件共享 8 个订阅槽位。事件名与 :doc:`rest_api` 中的
+WebSocket 接口（``GET /ws/events``）相同，但载荷格式不同。
 
 参数
 ^^^^
 
-``event_type`` (string, required)
+``event_type`` （string，必填）
     事件名，或 ``*`` 表示全部。
 
-``handler`` (function, required)
-    调用形式 ``handler(evt)``。``point.updated`` 时含 ``point_id``、``value``、
-    ``props``、``old_value``、``new_value``；``point.registered`` 时
-    ``evt.data`` 含 ``point_id``。
+``handler`` （function，必填）
+    调用形式为 ``handler(evt)``。每个事件包含 ``event_type`` 和 ``timestamp_ms``。
+    ``point.updated`` 的 ``old_value`` 和 ``new_value`` 记录事件发生时的变化。
+    派发时若仍能查到点位，还会在顶层提供当前的 ``point_id``、``value`` 和可用的 ``props``。
+    对于 ``point.registered`` 和 ``point.unregistered``，从 ``evt.data`` 读取 ``point_id``。
 
 返回
 ^^^^
@@ -199,14 +200,10 @@ host.event.subscribe(event_type, handler)
 .. code-block:: javascript
 
    host.event.subscribe("point.updated", function (evt) {
-     if (evt.point_id === "zigbee.zb_0a1b") {
-       host.point.mergeProps(evt.point_id, {
-         ota: { available: true, version: "1.2.3", url: "https://…" }
-       });
-     }
+     host.log.info(evt.point_id + ": " + evt.old_value + " -> " + evt.new_value);
    });
 
-方法 — host.time
+host.time
 ----------------
 
 系统页选择的时区是固定偏移（``UTC``、``UTC+8``、``UTC+5:30``），保存在 NVS，
@@ -225,103 +222,89 @@ host.time.offsetMin() / host.time.id()
 
 ``offsetMin`` 返回整数。``id`` 返回字符串，例如 ``UTC+8``。
 
-方法 — host.timer
+host.timer
 -------------------
 
-定时器在 Host worker 任务上运行 JS 回调（QuickJS 为单线程）。这是 JS 模块做
-周期/延时任务的唯一手段，适合轮询或去抖。同样这四个函数也注入为全局
-（``setTimeout`` / ``clearTimeout`` / ``setInterval`` / ``clearInterval``）。
+``host.timer`` 下的四个函数也可作为全局函数调用。回调与 ``host.adapter.poll`` 共用
+JS 工作线程，执行时间可能晚于设定时间。
 
 host.timer.setTimeout(fn, ms) / host.timer.setInterval(fn, ms)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: javascript
 
-   var id = host.timer.setTimeout(function () { host.log.info("只触发一次"); }, 1000);
-   var poll = host.timer.setInterval(function () { /* 读传感器 */ }, 5000);
-   host.timer.clearTimeout(id);
-   host.timer.clearInterval(poll);
+   const poll = host.timer.setInterval(function () { /* 读传感器 */ }, 5000);
+   const stop = host.timer.setTimeout(function () {
+     host.timer.clearInterval(poll);
+   }, 60000);
+   // 如需取消自动停止，调用 host.timer.clearTimeout(stop)。
 
 参数
 ^^^^
 
 ``fn`` （function，必填）
-    无参回调，运行在 JS worker 任务上。
+    无参回调，运行在 JS 工作线程上。
 
-``ms`` （number，必填）
-    延时毫秒（``setInterval`` 为周期）。``<= 0`` 按 ``1`` ms 处理。
-    参数顺序 ``(fn, ms)`` 或 ``(ms, fn)`` 均可。
+``ms`` （number，可选）
+    延时或间隔，单位为毫秒。省略或不大于 0 时按 1 ms 处理。
+    参数顺序可以是 ``(fn, ms)`` 或 ``(ms, fn)``。
 
 返回
 ^^^^
 
-整数 id（从 1 起）。每个模块最多 16 个存活定时器，超出 **抛异常**。
+整数 ID（从 1 起）。同一运行时的所有模块共享 16 个定时器槽位，用完后再次创建会抛异常。
 
 说明
 ^^^^
 
-* ``setup`` 内可启动定时器；在 ``clear*`` 或重载前持续有效。
-* 长时间运行的回调会阻塞其它定时器与任务——保持回调简短。
-* ``POST /api/hub/reload`` 会清除所有定时器并再次运行 ``setup``。
+* ``setTimeout`` 只触发一次。``setInterval`` 在每次回调返回后重新计时，不等待返回的 Promise。
+* 用 ``clearTimeout(id)`` 或 ``clearInterval(id)`` 取消定时器。整机重载清除所有插件的定时器。
 
-方法 — host.adapter
+host.adapter
 -------------------
-
-.. code-block:: javascript
-
-   host.adapter.poll(function () { /* 从云端刷新点位 */ });
-   host.adapter.clearPoll();
 
 host.adapter.poll(fn)
 ~~~~~~~~~~~~~~~~~~~~~
 
-在 Host 适配器轮询节拍下运行 ``fn``，约每 5 秒一次。节拍只负责唤醒 JS worker，
-因此轮询不会拖慢适配器轮询或 hub 重载；回调本身跑在 JS worker 任务上
-（QuickJS 单线程）。
+按 Host 适配器的轮询周期运行 ``fn``，约每 5 秒一次。轮询任务只负责唤醒 JS 工作线程。
+上一轮回调尚未返回时，跳过本轮，不排队。需要自定义周期时使用 ``host.timer.setInterval``。
 
 参数
 ^^^^
 
-``fn`` （函数，必填）
-    无参回调。传入其它类型抛 ``TypeError``。
+``fn`` （function，必填）
+    无参回调。传入其他类型时抛出 ``TypeError``。
 
 返回
 ^^^^
 
-``undefined``。整个运行时最多容纳 8 个轮询回调，第 9 个抛异常。回调抛出的异常
-只记录后被丢弃，节拍照常继续。
+``undefined``。整个运行时最多注册 8 个轮询回调，第 9 个会抛出异常。
+回调抛出异常时，Host 记录异常，不移除该回调。
 
 host.adapter.clearPoll()
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-清除该 JS 运行时里 **所有** 轮询回调，包括别的 JS 模块注册的。没有按回调取消的
-接口：某个模块想停止轮询，就自己置一个标志位在回调里提前返回。
+清除所有 JS 插件的轮询回调，返回 ``undefined``。不支持单独取消某个回调；
+若只需暂停本插件的轮询，可设置标志位，使自己的回调提前返回。
 
-说明
-^^^^
-
-* 上一批回调还在执行时本次节拍直接跳过，回调不会堆积。
-* 重载（``POST /api/hub/reload`` ）会清空所有回调并重新运行 ``setup``。
-* 按框架节奏做云端或局域网刷新用它；需要别的周期用 ``host.timer.setInterval``。
-
-方法 — host.command
+host.command
 -------------------
 
 host.command.on(adapter, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-为 ``adapter`` 注册 JS 命令处理函数（应与 ``module.json`` / 点位的 ``adapter``
-一致）。Core ``minihub_command_invoke`` 将 UI/REST 命令路由到 ``handler``。
+Core 按目标点位的 ``adapter`` 将命令路由到 ``handler``。所有 JS 插件最多为 8 个
+不同的适配器注册处理函数。再次注册同名适配器会替换原处理函数。
 
 参数
 ^^^^
 
-``adapter`` (string, required)
+``adapter`` （string，必填）
     适配器名。
 
-``handler`` (function, required)
+``handler`` （function，必填）
     调用形式 ``handler({ point_id, cmd, params })``。``params`` 为对象或
-    ``null``。返回 ``false`` 表示失败；抛错 → Core ``ESP_FAIL``。
+    ``null``。同步返回 ``false`` 或抛出异常时，Core 收到 ``ESP_FAIL``。Host 不等待 Promise。
 
 返回
 ^^^^
@@ -331,93 +314,94 @@ host.command.on(adapter, handler)
 host.command.invoke({ point_id, cmd, params? })
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-经 ``minihub_command_invoke`` 路由，同 :doc:`host_rest` 的 ``POST /api/command``。
+经 ``minihub_command_invoke`` 路由，同 :doc:`rest_api` 的 ``POST /api/command``。
 
 参数
 ^^^^
 
-``point_id`` (string, required)
+``point_id`` （string，必填）
     目标点位。
 
-``cmd`` (string, required)
+``cmd`` （string，必填）
     命令名。
 
-``params`` (object, optional)
+``params`` （object，可选）
     JSON 参数（设备控制常用 ``{ parameter, value }``）。
 
 返回
 ^^^^
 
-``undefined``。
+``undefined``；命令执行失败时抛出异常。
 
-See also
+另见
 ^^^^^^^^
 
-三盏可控灯演示：``examples/plugins/color_bulb_js/``。
+三盏可控灯演示：:src:`examples/plugins/color_bulb_js`。
 
-方法 — host.http
+host.http
 ----------------
 
 host.http.request(opts)
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-经 ``esp_http_client`` 发起 HTTP(S) 请求。
+通过 ``esp_http_client`` 同步发送 HTTP 或 HTTPS 请求。等待响应期间，其他 JS 回调无法执行。
 
 参数
 ^^^^
 
-``opts.url`` (string, required)
+``opts.url`` （string，必填）
     完整 URL；``https://`` 走 TLS。
 
-``opts.method`` (string, optional)
-    ``GET`` （默认）、``POST``、``PUT``。
+``opts.method`` （string，可选）
+    ``GET`` （默认）、``POST``、``PUT`` 或 ``DELETE``。
 
-``opts.body`` (string, optional)
-    POST/PUT 正文。
+``opts.body`` （string，可选）
+    POST 或 PUT 请求体。
 
-``opts.timeout_ms`` (number, optional)
-    默认 15000。
+``opts.headers`` （object，可选）
+    请求头，例如 ``{ "Content-Type": "application/json" }``。
+
+``opts.timeout_ms`` （number，可选）
+    超时时间，默认 15000 ms。
+
+``opts.response_b64`` （boolean，可选）
+    设为 ``true`` 时将响应体编码为 Base64 字符串，适用于二进制数据。默认 ``false``。
 
 返回
 ^^^^
 
-``{ status: number, body: string, headers?: { location?: string, "set-cookie"?: string, "extension-pragma"?: string } }`` — ``status`` 为 HTTP 状态码。
+返回 ``{ status, body, headers }``。``status`` 是 HTTP 状态码，``body`` 是字符串。
+``headers`` 仅包含实际获取的 ``location``、``set-cookie`` 和 ``extension-pragma`` 字段。
 
-Attention
+注意
 ^^^^^^^^^
 
-响应体上限 **65536** 字节；``main.js`` 最大 **1 MiB**。出站 URL 须符合 Host 网络安全策略。
-可选 ``headers`` 对象设置请求头（如 ``Cookie``、``Content-Type``）。自动重定向 **关闭**，便于读取
-``Location`` / ``Set-Cookie`` （护照登录）。除 GET/POST/PUT 外支持 ``DELETE``。
+不自动跟随重定向。响应体只保留前 65536 字节，再按需编码。传输失败且未收到状态码时，
+同步调用抛出异常。收到 4xx 或 5xx 响应时，仍须检查 ``status``。
 
 host.http.requestAsync(opts)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``opts`` 与 ``host.http.request`` 相同，但返回 **Promise**，并把阻塞的 socket 收发放到独立任务上，
-不再占用 JS worker。多请求的链路（云端属性批量刷新）应使用它：云请求进行中时，设备控制、
-同步状态机与 UI 仍可响应。
+参数和响应格式与 ``host.http.request`` 相同。网络收发在独立任务中执行，不阻塞 JS 工作线程。
 
 返回
 ^^^^
 
-``Promise``，resolve 出与 ``host.http.request`` 相同的 ``{ status, body, headers? }`` 对象。
+返回 Promise，成功时得到 ``{ status, body, headers }``。传输失败且未收到状态码时，Promise 被拒绝。
 
-Attention
+注意
 ^^^^^^^^^
 
-最多 **4** 个并发请求；第 5 个不会排队，直接 **reject**，请务必处理 rejection。传输失败同样走
-rejection —— Promise 若悬而未决会让 ``await`` 永久卡住。**没有同步降级**：恢复 ``await`` 需要
-worker 排空 QuickJS 待处理任务，所以在不支持本接口的 Host 上，
-``await Promise.resolve(host.http.request(opts))`` 同样不会继续，而且仍然阻塞 worker。
-使用本接口的模块须写明 Host 要求（见 ``examples/plugins/`` 与插件 README 的 “Host 要求”）。
+所有 JS 插件最多同时发起 4 个异步请求。超出上限时不排队，直接拒绝新的 Promise。
+用 ``try`` / ``catch`` 处理 ``await`` 失败。将同步请求包装成 Promise 仍会阻塞工作线程。
 
-方法 — host.config
+host.config
 ------------------
 
 host.config.get()
 ~~~~~~~~~~~~~~~~~
 
-只读返回当前 ``adapters.json`` 根对象。
+读取内存中整份适配器配置的副本，可能包含配置包合并的字段。修改副本不会自动保存。
 
 返回
 ^^^^
@@ -427,33 +411,32 @@ JavaScript 对象，或 ``null``。
 host.config.save(adaptersRoot)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-写回完整 ``adapters.json`` （``minihub_config_save_adapters``）。
+替换内存中的适配器配置并写回 ``adapters.json``。这不是按键更新，也不会自动重载适配器。
 
 参数
 ^^^^
 
 ``adaptersRoot`` （object，必填）
-    要写入的整份 adapters 文档。
+    包含 ``adapters`` 的完整根对象。保存前先获取最新配置，只修改本插件负责的字段。
 
 返回
 ^^^^
 
-``undefined``；失败时 **抛异常**。
+``undefined``；失败时抛出异常。
 
-方法 — host.module
+host.module
 ------------------
 
 host.module.rpc(moduleId, method, params?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-调用其它已加载模块的 RPC（``minihub_module_invoke_rpc``），例如一个商店
-模块调用另一个模块的共享能力。
+同步调用已加载模块的 RPC。
 
 参数
 ^^^^
 
 ``moduleId`` （string，必填）
-    目标模块 id。
+    目标模块 ID。
 
 ``method`` （string，必填）
     RPC 方法名。
@@ -464,13 +447,14 @@ host.module.rpc(moduleId, method, params?)
 返回
 ^^^^
 
-解析后的 JSON 对象（或 ``null``）。失败时 **抛异常**。
+解析后的 JSON 值，无返回数据时为 ``null``。失败时抛出异常。
 
 host.module.registerRpc(method, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-为本模块 id 注册 RPC（仅可在 ``setup`` 内调用）。Web UI 与
-``POST /api/modules/<id>/rpc`` 会调用 ``handler(method, params)``。
+在 ``setup`` 同步执行期间为本模块注册 RPC。Web 控制台或 ``POST /api/modules/ID/rpc``
+可调用 ``handler(method, params)``。最多 4 个 JS 模块提供 RPC，共享 48 个方法槽位。
+同一模块重复注册同名方法会替换原处理函数。
 
 .. only:: not hide_l3
 
@@ -484,7 +468,9 @@ host.module.registerRpc(method, handler)
     方法名（如 ``login``、``sync``）。
 
 ``handler`` （function，必填）
-    返回可 JSON 序列化的对象。返回 ``false`` 或抛异常表示失败。
+    省略请求参数时，``params`` 为 ``null``。请同步返回可序列化的对象或数组。
+    返回字符串时，Host 将其包装为 ``{ result: 字符串 }``。返回 ``false`` 或抛出异常表示失败。
+    Host 不等待 Promise。
 
 返回
 ^^^^

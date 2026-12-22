@@ -6,8 +6,10 @@ Plugin SDK — PSA Crypto
 概述
 ----
 
-Host 向 ELF 插件导出的 PSA Crypto 子集（AEAD、cipher、密钥派生、ECDH）。
-``psa_key_attributes_t`` 须与 Host 布局一致；multipart 上下文为超大不透明缓冲。
+``minihub_plugin_sdk/psa.h`` 提供 PSA Crypto 的部分接口，包括 AEAD、对称加解密、
+密钥派生和 ECDH。``psa_key_attributes_t`` 的布局须与 Host 一致。
+``psa_cipher_operation_t`` 和 ``psa_key_derivation_operation_t`` 分别使用 2048 字节的
+不透明缓冲区。分配任务栈时应计入这些缓冲区的大小。
 
 .. include-build-file:: inc/psa.inc
 

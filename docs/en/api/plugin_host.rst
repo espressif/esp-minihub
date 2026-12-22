@@ -1,34 +1,31 @@
 ELF Host export SDK
-====================
+=====================
 
 :link_to_translation:`zh_CN:[中文]`
 
 Overview
 --------
 
-Standalone headers for Store **ELF** plugins that compile **without** ESP-IDF or
-the MiniHub source tree. Ship ``docs/module_sdk/include/`` plus a matching cross
-compiler (ESP32-S31: ``riscv32-esp-elf-gcc``).
+The standalone SDK ships headers, templates, symbol allowlist, and build scripts for native
+ELF modules. Build with the same cross compiler as Host without installing ESP-IDF or cloning
+the MiniHub repo.
 
-Download (HTML): :download:`module_sdk.zip <../../_static/module_sdk.zip>` —
-``include/``, ``templates/``, ``host_export_allowlist.json``,
-``minihub_plugin_standalone.cmake``, ``build_plugin_standalone.py``,
-``pack_store_module.py`` (and ``store_paths.py``, which it imports),
-``sync_store_catalog.py`` (rewrite ``catalog.json`` from deployed ``.mhub``
-files), and README. Unzip and pass ``-I module_sdk/include``. No MiniHub clone
-required.
+Download and unpack :download:`module_sdk.zip <../../_static/module_sdk.zip>`, add
+``-I module_sdk/include`` to compile flags. In-repo builds use ``-I docs/module_sdk/include``.
+Module sources include the umbrella header:
 
 .. code-block:: c
 
    #include "minihub_plugin_sdk.h"
 
-Add ``-I`` to ``docs/module_sdk/include``. libc (``malloc``, ``memcpy``,
-``fopen``, ``time``, ``close``, …) comes from the toolchain. Host-exported
-symbols are declared in category headers under ``minihub_plugin_sdk/``.
+libc comes from toolchain headers; Host APIs from categorized headers under
+``minihub_plugin_sdk/``. Every external symbol the module references must be in
+:ref:`l3-host-export-allowlist`. Do not mix standalone SDK and ESP-IDF headers in one
+compilation unit.
 
-Runtime binding is still the allowlist: :ref:`l3-host-export-allowlist`.
-
-Example compile (do not link the Host ELF):
+Example building an ELF shared object for ESP32-S31 in the unpacked directory without linking
+the Host app. With ``-fvisibility=hidden``, export ``minihub_module_entry`` with
+``__attribute__((visibility("default")))``.
 
 .. code-block:: bash
 
@@ -36,18 +33,17 @@ Example compile (do not link the Host ELF):
      -fdata-sections -ffunction-sections -fvisibility=hidden \
      -Wl,-z,max-page-size=4 -Wl,-z,common-page-size=4 \
      -Wl,--gc-sections -Wl,--allow-shlib-undefined \
-     -I docs/module_sdk/include \
+     -I module_sdk/include \
      -o my_native.so module_entry.c my_native_adapter.c
 
-In-tree plugins built with ``idf.py`` include only the MiniHub/IDF headers they
-use. Do not mix this SDK with IDF headers in the same translation unit.
+This produces ELF only, not an MHMD-wrapped loadable module. See :doc:`../plugins/develop_elf`.
 
 Header layout
 -------------
 
 .. code-block:: text
 
-   docs/module_sdk/include/
+   module_sdk/include/
      minihub_plugin_sdk.h          # umbrella
      minihub_plugin_sdk/
        esp_idf.h                   # err, log, HTTP, NVS, heap, timer
@@ -58,7 +54,7 @@ Header layout
        freertos.h
        minihub.h                   # points, ABI, worker, net, BLE GATT
 
-Category APIs:
+API by category:
 
 * :doc:`plugin_sdk_minihub`
 * :doc:`plugin_sdk_esp_idf`
@@ -71,12 +67,15 @@ Category APIs:
 Host ABI check
 --------------
 
-When ``CONFIG_MINIHUB_DYNAMIC_MODULES`` is enabled, Host firmware build runs
-``tools/check_plugin_sdk.py``:
+With ``CONFIG_MINIHUB_DYNAMIC_MODULES``, the Host build runs ``tools/check_plugin_sdk.py``
+and compiles generated check sources to verify:
 
-1. **Coverage** — allowlisted non-libc symbols appear in the SDK headers
-2. **Layout** — ``sizeof`` of critical structs must match Host (same cross-compiler)
-3. **Prototypes** — SDK declarations recompiled against Host headers
+1. **Declaration coverage:** Allowlisted symbols (except toolchain libc/libgcc) are declared in SDK headers.
+2. **Struct sizes:** Key ``sizeof`` values match Host with the same cross compiler.
+3. **Prototypes:** SDK declarations are compatible in units that include Host headers.
+
+From repo root you can check coverage or emit check files alone. ``emit-check`` output still
+must compile in the Host build.
 
 .. code-block:: bash
 
@@ -85,5 +84,3 @@ When ``CONFIG_MINIHUB_DYNAMIC_MODULES`` is enabled, Host firmware build runs
      --cc riscv32-esp-elf-gcc \
      --sizes-out /tmp/plugin_sdk_sizes.h \
      --check-out /tmp/plugin_sdk_abi_check.c
-
-Implementation: :doc:`../plugins/develop_elf`.
