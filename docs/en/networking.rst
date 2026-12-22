@@ -1,145 +1,69 @@
-Networking
-==========
+Networking and routing
+======================
 
 :link_to_translation:`zh_CN:[中文]`
 
-``components/minihub_net`` builds the IP uplinks on top of ESP-IDF's ESP-NETIF,
-the Wi-Fi driver, and Ethernet on SoCs that have an EMAC. All three are IDF
-layers, documented upstream:
+MiniHub reaches the LAN over Ethernet or Wi-Fi STA. ``minihub_net_init()`` starts
+Ethernet; Wi-Fi is started by the ``wifi`` adapter. Both interfaces can be up; the
+default IPv4 route prefers Ethernet. Coexistence with other wireless stacks is in
+:doc:`radios`.
 
-* `ESP-IDF <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/>`_
-* `ESP-NETIF <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/network/esp_netif.html>`_
-* `Wi-Fi Driver <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/wifi-driver/index.html>`_
-
-Matter controller networking is covered in :doc:`matter`. C API details:
-:doc:`api/net_api`.
+Lower layers: ESP-IDF `ESP-NETIF <https://docs.espressif.com/projects/esp-idf/en/latest/|idf_target|/api-reference/network/esp_netif.html>`_
+and `Wi-Fi driver <https://docs.espressif.com/projects/esp-idf/en/latest/|idf_target|/api-guides/wifi-driver/index.html>`_.
 
 Kconfig
 -------
 
-* ``CONFIG_MINIHUB_NET_WIFI_STA`` — Create ``WIFI_STA_DEF``, connect with credentials
-* ``CONFIG_MINIHUB_NET_ETH`` — Native EMAC + PHY (S31 Function CoreBoard: YT8531)
-* ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — SoftAP/STA owned outside ``minihub_net``
-* ``CONFIG_MINIHUB_WIFI_PROVISIONING`` — SoftAP provisioning when no NVS creds
-* ``CONFIG_MINIHUB_MQTT_BROKER`` — On-device MQTT broker; runtime config decides
-  whether it listens
-
-Fragments: ``configs/sdkconfig/feature/wifi_sta.defaults``, ``eth.defaults``,
-``mqtt_broker.defaults``.
-
-Boot order
-----------
-
-.. image:: ../_static/net_boot/boot_flow.svg
-   :align: center
-   :alt: MiniHub network bring-up: minihub_net_init → minihub_net_start_wifi → STA connect → default route → console on port 80
-
-`Interactive version <_static/net_boot/index.html>`_ — the five stages of network
-bring-up after power-on. When no credentials are stored, the flow returns through
-the SoftAP provisioning branch.
-
-1. ``minihub_net_init()`` — netif/event loop; start Ethernet; **prepare** Wi-Fi handlers only (log: ``wifi STA deferred``).
-2. ``minihub_adapter_start_all()`` — radio mutex, then adapters in order
-   Wi-Fi → Zigbee or Thread → BLE Mesh → others. The ``wifi`` adapter calls
-   ``minihub_net_start_wifi()`` (``esp_wifi_start`` + connect, or provisioning).
-
-Default route vs STA connect
-----------------------------
-
-**Having Ethernet IPv4 does not skip Wi-Fi association.**
-
-* **STA credentials present** (Kconfig ``CONFIG_MINIHUB_WIFI_SSID`` or NVS) —
-  ``minihub_net_start_wifi()`` runs ``esp_wifi_start`` and ``connect``; Ethernet
-  IPv4 does not skip that. No credentials → provisioning (or fail). No
-  ``connect`` while provisioning is busy
-* **Default route** — ``minihub_net_refresh_default_netif()``: Ethernet if it has
-  IPv4, else Wi-Fi if it has IPv4, else Ethernet (if built) or Wi-Fi
-* **Ethernet link down** — log ``Ethernet link down``, then refresh the default
-  netif; still Ethernet-first if that netif still has IPv4
+* ``CONFIG_MINIHUB_NET_ETH`` — compile Ethernet support.
+* ``CONFIG_MINIHUB_NET_WIFI_STA`` — compile Wi-Fi STA. At runtime, also enable
+  ``adapters.wifi.enabled``.
+* ``CONFIG_MINIHUB_WIFI_PROVISIONING`` — if no credentials at Wi-Fi start, open a
+  provisioning SoftAP.
+* ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — declares SoftAP use outside ``minihub_net``; does
+  not control the provisioning SoftAP above.
 
 Credentials and provisioning
 ----------------------------
 
-Wi-Fi SSID/PSK live in NVS (namespace ``minihub_wifi``), loaded by
-``minihub_provision_load_credentials()``. NVS wins over
-``CONFIG_MINIHUB_WIFI_SSID`` / ``CONFIG_MINIHUB_WIFI_PASS``, and the literal
-placeholder ``YOUR_SSID`` counts as unset.
+The Wi-Fi adapter prefers credentials in the ``minihub_wifi`` NVS namespace. If no
+non-empty SSID is stored, it falls back to ``CONFIG_MINIHUB_WIFI_SSID`` and
+``CONFIG_MINIHUB_WIFI_PASS``. An empty SSID or placeholder ``YOUR_SSID`` in the build
+means unset. An existing Ethernet connection does not block Wi-Fi startup.
 
-When **no credentials** exist and ``CONFIG_MINIHUB_WIFI_PROVISIONING`` is on, the
-Hub brings up a plain open AP — SSID ``PROV_MiniHub``, no password, channel 1, 4
-clients — and Wi-Fi is then configured from the Web console on that AP with
-``POST /api/net/wifi``. ``minihub_provision_start()`` is deliberately *not*
-called: the ESP-IDF provisioning manager serves its own page on port 80, which is
-the console's port. There is no Bluetooth path to Wi-Fi provisioning — a BLE
-transport was removed, so ``CONFIG_BT_ENABLED`` is not required to configure a
-device, and provisioning needs no pairing tooling beyond the browser.
+1. Open the Web console over Ethernet, or join provisioning SoftAP ``PROV_MiniHub`` and
+   visit ``http://192.168.4.1/``. The hotspot has no password, uses channel 1, and
+   allows up to four clients. Provision only on a trusted network.
+2. Under **Config** → **Network** → **Wi-Fi**, enter SSID and password and choose
+   **Save Wi-Fi**. The Hub writes credentials to NVS. When saving over the provisioning
+   hotspot, the Hub keeps the hotspot up and tries the target network.
+3. After STA has an IPv4 address, join the target network on your PC or phone and open
+   the console at the new address. After reboot, the Hub uses saved credentials and
+   does not reopen the provisioning hotspot.
 
-The manager entry point stays available for a product that moves the console to
-another port; ``CONFIG_MINIHUB_WIFI_PROVISIONING=n`` drops the open AP too, and a
-device with no credentials then only logs
-``no Wi-Fi credentials and provisioning disabled``.
+Default route
+-------------
 
-MQTT broker
------------
+When an interface gets IPv4 or the link drops,
+``minihub_net_refresh_default_netif()`` picks the default interface in this order:
 
-``components/minihub_mqtt_broker`` runs an
-`mosquitto <https://components.espressif.com/components/espressif/mosquitto>`_
-broker on the Hub, so the MQTT devices at a site connect to the Hub instead of a
-separate always-on machine. It is a transport service only: it registers no
-points. Turning it on also starts the Hub's own MQTT client on ``127.0.0.1`` —
-built in the same ``minihub_mqtt_broker`` component (``mqtt_adapter.c``),
-registered under the same ``mqtt_broker`` name — because that client is what
-carries ``host.mqtt`` for JS plugins. There is no external-broker mode: with
-the broker off, no client is created.
+1. Ethernet with IPv4.
+2. Wi-Fi STA with IPv4.
+3. If neither has IPv4, prefer the Ethernet interface if created, else Wi-Fi STA.
 
-The firmware carries the broker whenever ``CONFIG_MINIHUB_MQTT_BROKER`` is on,
-which is the default. Whether it listens is decided at run time by
-``adapters.mqtt_broker`` (:ref:`adapters-JSON`), and the factory seed has it off:
-
-.. code-block:: JSON
-
-   "mqtt_broker": {
-     "enabled": false,
-     "port": 1883,
-     "allow_anonymous": true,
-     "users": [],
-     "connect_rate_limit": 16
-   }
-
-* ``enabled`` — ``false`` in the factory seed: no listener task, no open port,
-  and no loopback client
-* ``port`` — TCP listener, 1–65535, default 1883
-* ``allow_anonymous`` — default ``true``, so a client that sends no username is
-  accepted. A client that does send a username is always checked against
-  ``users``, and an unknown one is refused. Once it is ``false`` the Hub's own
-  client logs in as ``users[0]``, so an empty ``users[]`` leaves ``host.mqtt``
-  disconnected and logs a warning
-* ``users`` — at most 4 ``{"name": …, "pass": …}`` entries, each field at most 31
-  bytes; extras are dropped with a warning
-* ``connect_rate_limit`` — CONNECT packets accepted per 10 s window, default 16.
-  There is no cap on simultaneous clients
-
-The listener binds ``0.0.0.0``, so it answers on Ethernet, on the Wi-Fi STA
-address, and on the provisioning AP (``192.168.4.1``). With the default posture —
-anonymous allowed, no per-topic **access control list (ACL)** — any device that can reach the Hub can
-publish and subscribe to every topic. Set ``allow_anonymous`` to ``false`` and
-list users before a unit ships; the network assumptions are in :doc:`security`.
-
-A reload restarts the broker only when the ``mqtt_broker`` subtree changed, so
-editing another adapter leaves MQTT clients connected. A restart does disconnect
-them. Retained messages and offline sessions live in RAM only and are gone after
-a reboot or a restart.
-
-Not in this version: TLS, WebSocket, bridging, persistence, per-topic ACL, and
-more than one listener. ``CONFIG_MOSQ_ENABLE_SYS`` (off by default) is the debug
-switch that publishes the broker's own ``$SYS`` counters to any MQTT client.
+This does not test Internet reachability. If Ethernet has an address but the gateway is
+down, traffic does not fall back to Wi-Fi. Apps may need new TCP connections after
+uplink changes.
 
 REST: network configuration
 ---------------------------
 
-``POST /api/net/config`` applies static or DHCP settings per interface.
+Under **Config** → **Network**, choose **Ethernet** or **Wi-Fi** and set **DHCP mode**
+to **Auto** or **Manual**. For manual mode, enter IPv4 address, mask, and gateway. The
+Hub saves per-interface settings and restores them after reboot. After changing the
+active interface address, reconnect at the new address.
 
-**Request body**
+Automation uses ``POST /api/net/wifi`` for Wi-Fi credentials and ``POST /api/net/config``
+for addresses. Example static Ethernet:
 
 .. code-block:: JSON
 
@@ -152,95 +76,39 @@ REST: network configuration
      "dns": ["8.8.8.8", "1.1.1.1"]
    }
 
-Or use ``dns_main`` / ``dns_backup`` instead of the ``dns`` array.
+To switch Wi-Fi to DHCP, POST ``{"iface":"wifi","dhcp":true}``. Parameters and responses
+are in :ref:`rest-net-config`.
 
-* ``iface`` — ``"eth"`` or ``"wifi"`` (required)
-* ``dhcp`` — boolean (required)
-* ``ip``, ``netmask``, ``gw`` — required when ``dhcp`` is false
+Expected log lines
+------------------
 
-**Response**
-
-.. code-block:: JSON
-
-   { "result": "ok" }
-
-On failure: ``{ "result": "fail", "error": "ESP_ERR_..." }``.
-
-Example (curl):
-
-.. code-block:: bash
-
-   curl -s -X POST http://HUB/api/net/config \
-     -H 'Content-Type: application/json' \
-     -d '{"iface":"wifi","dhcp":true}'
-
-Expected logs
--------------
-
-* ``Ethernet started`` — EMAC started (link may still be down)
-* ``Ethernet link up, MAC …`` — physical link is up
-* ``eth got IP`` / ``wifi got IP`` — that uplink has IPv4
-* ``MiniHub ready (net=… prov=… web_ui=… lcd_ui=… eth=… wifi=…)`` — features
-  prepared, not proof of IPv4
-* ``listening on 0.0.0.0:1883, anonymous allowed, 0 user(s)`` — the MQTT broker
-  task is up (tag ``mqtt_broker``)
+* ``Ethernet started`` — driver up; physical link may still be down.
+* ``Ethernet link up, MAC …`` — link up.
+* ``eth got IP`` / ``wifi got IP`` — IPv4 on Ethernet or Wi-Fi STA.
+* ``wifi_ap got IP`` — provisioning hotspot has a local address; STA may not be online.
+* ``MiniHub ready`` — local services up; uplink may still be missing.
 
 Troubleshooting
 ---------------
 
-**Ethernet is the default route but Wi-Fi has no IP**
+* **STA down, no provisioning hotspot** — Check that the Wi-Fi adapter is enabled and
+  credentials are correct. Wrong credentials fail connection but count as "set"; they do
+  not reopen the hotspot automatically.
+* **Network config failed** — HTTP 400 when the body exceeds 2048 bytes, JSON is
+  invalid, ``iface`` is not ``eth`` or ``wifi``, or ``dhcp`` is missing or not boolean.
+  If the response is ``result: "fail"``, check ``error``, interface availability, and
+  static address format.
 
-Check that NVS has STA credentials, ``adapters.wifi.enabled`` is true, and
-the ``wifi`` adapter ran ``minihub_net_start_wifi()``. Default-route selection
-does not skip STA connect.
+Optional Internet paths
+-----------------------
 
-**STA never connects**
-
-* Confirm provisioning finished (Web UI or SoftAP flow)
-* Look for ``wifi got IP``; if missing, check SSID/PSK in NVS
-* Ensure Matter/CHIP is not owning a second STA (see :doc:`matter`)
-
-**Both interfaces up — which route?**
-
-Traffic uses Ethernet when it has IPv4; otherwise Wi-Fi. Unplugging Ethernet
-should fall back once Wi-Fi has IP (``minihub_net_refresh_default_netif``).
-
-**REST net config returns fail**
-
-Static IP fields must be valid when ``dhcp`` is false. Body max ~2 KB.
-
-**MQTT device cannot reach the broker**
-
-* ``adapters.mqtt_broker.enabled`` must be ``true``, then reload from the Web
-  console or ``POST /api/hub/reload``
-* ``listening on …`` confirms the bind. ``mosq_broker_run returned …`` means the
-  broker exited and is retrying every 5 s — check whether another service holds
-  the port
-* A client that sends a username is refused unless that username is in
-  ``users``, even while ``allow_anonymous`` is ``true``
-* A device in a reconnect loop can exhaust ``connect_rate_limit`` and then be
-  refused for the rest of that 10 s window
-
-Optional off-LAN path
----------------------
-
-Ethernet and Wi-Fi remain the IP uplinks on this page. For a Tailscale (MicroLink)
-leaf (``100.x``) and for the RainMaker cloud bridge, see :doc:`tailscale` and
-:doc:`rainmaker`.
+Use :doc:`tailscale` for remote Hub access, or :doc:`rainmaker` to bridge points to the
+cloud. The LAN :doc:`mqtt` broker does not depend on either service.
 
 C API
 -----
 
-Declared in ``components/minihub_net/include/minihub_net.h``:
-
-* ``minihub_net_init`` / ``minihub_net_start_wifi``
-* ``minihub_net_has_ip`` / ``minihub_net_get_ip`` / ``minihub_net_get_netif``
-* ``minihub_net_refresh_default_netif`` — pick default netif from IPv4 uplinks
-* ``minihub_net_dns_probe`` (host-exported for Store modules)
-
-Interface DHCP / static IP lives in ``minihub_net_cfg.h``:
-
-* ``minihub_net_set_iface_config`` — used by ``POST /api/net/config``
-* ``minihub_net_get_iface_status`` · ``minihub_net_apply_saved_configs``
-
-See :doc:`api/net_api` for struct fields and return codes.
+``minihub_net_has_ip()`` also considers the provisioning hotspot. A hotspot-only
+address still makes the function return ``true``; that is not uplink. Use
+``minihub_net_get_iface_status()`` for Ethernet and Wi-Fi STA separately. Definitions
+are in :ref:`host-c-net`.

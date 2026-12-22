@@ -3,126 +3,212 @@ Radios and access overview
 
 :link_to_translation:`zh_CN:[中文]`
 
-The bundled adapters map radio and IP traffic onto Core points. Developer logic —
-associating a device, pulling a cloud catalog, marking the OTA-ready state — belongs in a
-Store plugin on the **same** ``point_id``. One physical device is one point; a
-second point looks to Core like a second device.
+The Zigbee and BLE Mesh adapters register one point per node; the Matter controller
+registers one point per endpoint. Each point is one logical device; see
+:doc:`data_model`. When choosing how devices attach, separate device protocols from
+network services:
 
-The Thread adapter runs an OpenThread Border Router. MQTT and Modbus are
-configuration-only; see :doc:`data_model`.
+* :doc:`networking` — Wi-Fi STA is started by the ``wifi`` adapter. Ethernet does
+  not use the Host radio.
+* :doc:`thread` — The Border Router forwards IPv6 between the Thread network and the
+  LAN. :ref:`Matter over Thread devices <matter-over-thread>` are managed by the
+  Matter controller.
+* :doc:`mqtt` — The built-in broker and loopback client move messages only; device
+  points come from plugins.
 
-The scarce resource is the Host SoC 2.4 GHz radio. Wi-Fi and BLE Mesh coexist on
-it. On-chip Zigbee and on-chip Thread use that radio (IEEE 802.15.4). They are
-not started while Wi-Fi or BLE Mesh is enabled, and they are not started
-together. Zigbee or Thread on an **external UART Spinel RCP** (ESP32-C6 / H2,
-etc.) does not use the Host radio, so it can run with Wi-Fi and BLE Mesh. When
-both Zigbee and Thread use UART RCP, they coexist on different UART ports and do
-not coexist on the same port (Zigbee starts and Thread does not). See
-:doc:`zigbee` and :doc:`thread`.
+Radio combinations
+------------------
 
-* Wi-Fi or BLE Mesh together with on-chip Zigbee or on-chip Thread → the on-chip
-  stack is not started; Wi-Fi and BLE Mesh stay
-* UART RCP Zigbee and UART RCP Thread are outside that rule and can start with
-  Wi-Fi and BLE Mesh
-* On-chip Zigbee and on-chip Thread both ``enabled`` (no Wi-Fi, no BLE Mesh) →
-  Zigbee starts and Thread does not
-* Both Zigbee and Thread on UART RCP with the same UART port → Zigbee starts and
-  Thread does not; different UART ports can start together
-* An adapter that is not started is not initialized, publishes no points, is never
-  polled, and a ``radio mutex`` warning is logged; ``adapters.json`` is not rewritten
-
-Zigbee and Thread may both be linked. Which one runs is its ``enabled`` flag in
-``adapters.json``. Neither Kconfig option has a ``depends on`` / ``select`` tie
-to the other.
-
-Wi-Fi STA is a Host adapter (``adapters.wifi``). Ethernet is started by
-``minihub_net_init()``, is not an adapter, and never competes for the radio.
+On-chip Zigbee and on-chip Thread share the Host IEEE 802.15.4 radio. They cannot
+run together, and neither can run with Wi-Fi STA or BLE Mesh. Protocol stacks that
+use an external UART Spinel radio co-processor (RCP) do not use the Host radio. The
+adapter registry arbitrates adapters built into the firmware and enabled as follows:
 
 .. list-table::
    :header-rows: 1
    :widths: 50 50
 
-   * - Enabled radio combination
-     - Result
-   * - Wi-Fi + BLE Mesh
-     - OK
-   * - Wi-Fi + Zigbee (native)
-     - **Zigbee is not started**
-   * - Wi-Fi + Zigbee (UART RCP)
-     - OK (Zigbee is on the external chip)
-   * - Wi-Fi + Thread (native)
-     - **Thread is not started**
-   * - Wi-Fi + Thread (UART RCP)
-     - OK (Thread is on the external chip)
-   * - BLE Mesh + on-chip Zigbee, or BLE Mesh + Thread (native)
-     - **On-chip Zigbee or on-chip Thread is not started**
-   * - BLE Mesh + Zigbee / Thread (UART RCP)
-     - OK
-   * - Zigbee (native) + Thread (native)
-     - **Zigbee starts; on-chip Thread does not**
-   * - On-chip Zigbee + Thread (UART RCP), or Zigbee (UART RCP) + on-chip Thread
-     - OK (separate radios)
-   * - Zigbee (UART RCP) + Thread (UART RCP)
-     - OK on different UART ports; on the same port **Zigbee starts; Thread does not**
-   * - Wi-Fi + BLE Mesh + on-chip Zigbee or Thread
-     - **On-chip Zigbee / Thread are not started**; Wi-Fi + BLE Mesh stay
+   * - Enabled adapters
+     - Registry decision
+   * - Wi-Fi STA + BLE Mesh
+     - Start both.
+   * - Wi-Fi STA or BLE Mesh (either or both) + on-chip Zigbee or on-chip Thread
+     - Keep enabled Wi-Fi STA and BLE Mesh; skip on-chip 802.15.4 adapters.
+   * - Wi-Fi STA or BLE Mesh (either or both) + UART RCP Zigbee or UART RCP Thread
+     - Allow concurrent startup.
+   * - On-chip Zigbee + on-chip Thread, with neither Wi-Fi STA nor BLE Mesh enabled
+     - Keep the first-registered adapter (Zigbee on bundled products).
+   * - On-chip Zigbee + UART RCP Thread, or UART RCP Zigbee + on-chip Thread
+     - Both may start when Wi-Fi STA and BLE Mesh are off; otherwise skip the
+       on-chip adapter.
+   * - UART RCP Zigbee + UART RCP Thread
+     - Both may start when each uses a different UART port and its own RCP. With the
+       same UART port, keep the first-registered adapter (Zigbee on bundled products).
 
-Identity, associate, OTA
-------------------------
+When the registry skips an adapter, it logs a ``radio mutex`` warning and does not
+rewrite ``adapters.json``. Set ``enabled`` for a supported combination instead of
+relying on arbitration to fix conflicts; plan radio use in the product design.
+Bundled products initialize the Thread Border Router from ``adapters.thread.enabled``
+before the registry starts adapters.
 
-Overview cards skip identity fields (``manufacturer`` / ``uuid`` /
-``node_id``, …). The detail page shows vendor / model / version. After associate,
-if that plugin slot is ``enabled``, the card moves from the radio group to
-``props.owner``; commands still use ``point.adapter`` (the radio Host).
+Build options and runtime switches
+------------------------------------
+
+* **Build time** — Wi-Fi STA, BLE Mesh, Zigbee, and Thread can all be compiled into
+  the firmware (balance flash size against the stacks you need). Zigbee and Thread
+  each choose on-chip radio (default) or UART RCP. Changing radio mode or UART port
+  requires rebuild and reflash; see :doc:`kconfig`.
+* **Runtime** — In the Web console under **Config** → **Adapters**, set ``enabled``
+  and save. For on-chip Zigbee, enable ``zigbee``, disable ``wifi``, ``ble_mesh``, and
+  on-chip ``thread``, and use Ethernet for uplink. To switch from a running Zigbee or
+  BLE Mesh setup to a conflicting stack, reboot the Hub after saving. A
+  :doc:`architecture` soft reload can stop adapters but does not fully tear down the
+  underlying stacks.
+
+.. _radios-rcp:
+
+External UART RCP
+-----------------
+
+1. Flash a compatible Spinel RCP firmware on the external chip (for example ESP32-C6
+   or ESP32-H2); see ESP-IDF ``examples/openthread/ot_rcp``. Power both boards,
+   common ground, Host TX to RCP RX, Host RX to RCP TX.
+2. The Host defaults to UART1, 460800 baud, RX GPIO4, TX GPIO5. Match pins to the
+   board wiring; baud rates must match on both sides. When Zigbee and Thread each use
+   an external RCP, use one RCP, UART, and pin set per stack.
+3. At build time, select UART RCP per :doc:`zigbee` or :doc:`thread`. If an
+   ``sdkconfig`` already saved UART RCP options, clearing the environment variable
+   alone does not switch back to on-chip radio; explicitly select native mode.
+
+Zigbee and Thread probe for a Spinel response before startup by default. If no RCP is
+found, that stack stays off and the Host keeps running. Both retry modes can be on:
+
+* **Timed retry** (default on) — Interval from
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_POLL_INTERVAL_SEC`` or
+  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC``; default 60 s, range
+  5–3600 s.
+* **GPIO interrupt retry** (default off) — Enable
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ`` or
+  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ``, then set a dedicated sense pin with
+  ``CONFIG_MINIHUB_ZIGBEE_UART_RCP_PROBE_IRQ_GPIO`` or
+  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO``. Default ``-1`` disables the
+  interrupt. Do not use UART RX or TX pins.
+
+.. _radios-permit:
+
+Opening and closing join windows
+--------------------------------
+
+On the **Overview** page, in the Zigbee or BLE Mesh group, choose **Allow joining**.
+
+* **Web console** — The window lasts 120 seconds; choose **Stop joining** to close
+  early.
+* **LCD** — The window lasts 60 seconds; choose **Stop** to close early.
+
+Even with Zigbee on an external RCP, only one window can be open at a time. Close the
+current window before switching protocol. Automation can query join state and open or
+close windows through the :ref:`REST API <rest-radios>`.
+
+After join: plugin association and firmware upgrade
+-----------------------------------------------------
+
+Joining Zigbee, BLE Mesh, or Matter devices does not require a plugin. After join, a
+plugin can recognize supported devices from device info and add plugin association and
+firmware-update metadata on existing points.
+
+Viewing device info
+~~~~~~~~~~~~~~~~~~~
+
+On the **Overview** page, open a device card and choose **Details** for manufacturer,
+model, and version. Adapters write device identity, manufacturer, model, and version to
+top-level ``props`` fields; live parameters and controls go in ``props.params``. Point
+IDs and node identifiers per protocol:
 
 .. list-table::
    :header-rows: 1
-   :widths: 14 28 30 28
+   :widths: 18 46 36
 
-   * - Adapter
-     - Hub point
-     - Identity (Host)
-     - OTA
-   * - wifi
-     - **no** device points (STA uplink)
-     - —
-     - —
-   * - :doc:`zigbee`
-     - ``zigbee.zb_XXXX``, one node one point
-     - Basic 0x0004 / 0x0005, …
-     - Stub (``NOT_SUPPORTED``)
-   * - :doc:`ble_mesh`
-     - ``ble_mesh.bm_XXXX``, one node one point
-     - Composition CID/PID/VID;
-       ``uuid``
-     - Stub (Firmware Update /
-       BLOB)
-   * - :doc:`matter`
+   * - Access path
+     - Auto point ID
+     - Node identifier
+   * - :ref:`Zigbee <zigbee-device-info>`
+     - ``zigbee.zb_XXXX`` (``XXXX`` is the short address)
+     - ``props.ieee`` — IEEE address
+   * - :ref:`BLE Mesh <ble-mesh-device-info>`
+     - ``ble_mesh.bm_XXXX`` (``XXXX`` is the unicast address)
+     - ``props.uuid`` — device UUID
+   * - :ref:`Matter <matter-device-info>`
      - ``{transport}.matter_n{node}_ep{ep}``
-       **per endpoint**
-     - EP0 Basic Information;
-       ``node_id``
-     - CSA Provider ``0x0029`` +
-       BDX
-   * - :doc:`thread`
-     - **no** device points
-     - —
-     - Use the Matter point
+     - ``props.node_id`` — node ID shared by endpoints on the same node
 
-No radio has a Store demo in-tree: associate and OTA logic ship as
-their own plugin on the same ``point_id``. Thread needs no such demo — its
-end-devices are Matter points, so do not ship a ``thread_ota`` plugin.
+None of these adapters set ``props.category``. A plugin can use that field for a
+custom **Category** label. The Web console uses the first non-empty value among
+``props.category``, ``props.product``, and ``props.product_name``. If all are empty, it
+shows the type catalog name; for example ``light`` appears as **Light**.
 
-Associate (``props.owner``) and the OTA readiness block (``props.ota``) are both
-**plugin-side conventions** — no Host code writes either, and the Hub never
-fetches a vendor catalog on a plugin's behalf. A plugin decides for itself when
-a firmware update is ready (its own ``adapters.json`` keys, NVS state, a scheduled
-fetch). Plugins pack via
-``MINIHUB_PLUGIN_DIRS``; do **not** add them to public Host
-``store_preinstall``.
+.. _radios-remove:
 
-End-device OTA REST: ``POST /api/devices/ota`` (:doc:`api/host_rest`). Hub
-**firmware** update is a different path: :doc:`ota`.
+Removing joined devices
+~~~~~~~~~~~~~~~~~~~~~~~
 
-Do not JSON-inject ``devices[]`` on ``zigbee`` / ``matter`` / ``ble_mesh``, and
-do not invent a Thread device list. See :doc:`plugins/develop_json`.
+On the **Overview** page, choose **Delete** on a device card. For automation, set
+``HUB`` per :ref:`rest-login`, obtain ``cookies.txt``, resolve the real ``point_id``
+from ``GET /api/points``, then call the unified remove API:
+
+.. code-block:: bash
+
+   curl -fsS -b cookies.txt -X POST "$HUB/api/points/remove" \
+     -H 'Content-Type: application/json' \
+     -d '{"point_id":"zigbee.zb_0a1b"}'
+
+A successful response means the point and its persistent registration on the Host are
+gone. Per-protocol cleanup:
+
+* :doc:`zigbee` asks the device to leave, then deletes NVS, configuration, and live
+  point records on the Hub; it does not wait for leave confirmation on the device.
+* :doc:`ble_mesh` removes node mapping, configuration, and live points on the Hub and
+  tries to drop the node from the local provisioning database; it does not confirm the
+  remote node was reset.
+* :doc:`matter` deletes configuration for the selected endpoints and tries to unpair
+  the whole Matter node, so other endpoints on that node that remain in configuration
+  may also lose connectivity.
+
+.. _radios-owner:
+
+Associating devices with plugins
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A plugin associates a point by writing its adapter name into ``props.owner`` on an
+existing point. For example, after a plugin matches a Zigbee light by manufacturer and
+model:
+
+* If that plugin adapter is enabled in ``adapters.json``, the card moves from the
+  Zigbee group to the plugin's group.
+* ``point_id`` and ``point.adapter`` stay the same; on/off commands still go through
+  the Zigbee adapter.
+
+JS plugins can use ``host.point.mergeProps()`` to update ``owner``, ``category``, or
+``ota`` while keeping device identity and parameters. Do not re-register points or add
+devices to Zigbee, BLE Mesh, or Matter ``devices[]`` through a
+:doc:`JSON config pack <plugins/develop_json>`, and do not create a device list for
+Thread.
+
+Checking and upgrading end-device firmware
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A plugin decides whether new firmware applies using plugin configuration in
+``adapters.json``, state in NVS, or vendor catalogs it fetches on a schedule. The Host
+does not query vendor catalogs on the plugin's behalf. The plugin writes results into
+``props.ota`` on the point. When ``props.ota.available`` is ``true``, the console shows
+an upgrade entry. Showing the entry does not mean the adapter can transfer an image.
+
+* Matter delivers updates through the OTA Provider (``0x0029``) using BDX to transfer
+  the image. Build requirements are in :doc:`matter`.
+* The Zigbee and BLE Mesh adapters do not transfer firmware images yet; upgrade
+  requests return ``ESP_ERR_NOT_SUPPORTED``.
+
+To start an upgrade over REST, POST ``point_id`` to ``POST /api/devices/ota``. If the
+request omits an image path or URL, the Host prefers ``props.ota.file``, then
+``props.ota.url``. Success only means the adapter accepted the request, not that the
+device finished upgrading. Parameters are in :doc:`api/rest_api`. To upgrade Hub
+firmware, see :doc:`ota`.

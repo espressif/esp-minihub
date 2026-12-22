@@ -3,59 +3,66 @@ Thread
 
 :link_to_translation:`en:[English]`
 
-MiniHub 的 ``thread`` 适配器运行 OpenThread Border Router。
-片上 Thread 与片上 Zigbee 不能同时启动；外挂 UART RCP 的 Thread 可以和 Zigbee 同时
-启动（若 Zigbee 也是 UART RCP 且共用同一个 UART 端口，则启动 Zigbee、不启动 Thread）。
-总表见 :doc:`radios`。
+Thread 是基于 IEEE 802.15.4 的 IPv6 网状网络协议。MiniHub 运行 OpenThread 边界路由器，
+在 Thread 网络与以太网或 Wi-Fi 局域网之间转发 IPv6 数据包。
+``thread`` 适配器不注册设备点位。设备配网步骤见 :ref:`matter-over-thread`。
 
-射频路径
---------
+构建
+----
 
-在 *MiniHub → Thread* 下选择：
+按 :ref:`Matter 构建说明 <matter-build>` 打开 ``menuconfig``。
+进入 **MiniHub → Builtin Adapters → Thread**，勾选 **Enable Thread radio**
+（``CONFIG_MINIHUB_THREAD_ADAPTER``）。该选项会同时选中 ``CONFIG_MINIHUB_MATTER_ADAPTER``。
 
-* **Native** （``CONFIG_MINIHUB_THREAD_RADIO_NATIVE``）— 使用 Host SoC 片上
-  IEEE 802.15.4。与 Wi-Fi 或 BLE Mesh 同时 ``enabled`` 时，片上 Thread 不启动。
-* **UART Spinel RCP** （``CONFIG_MINIHUB_THREAD_RADIO_UART_RCP``）— Host 经 UART
-  Spinel 连接外挂射频（ESP32-C6 或 ESP32-H2），Wi-Fi 与 Thread 各用各的射频。
-  默认：UART1、460800、Host RX=GPIO4 / TX=GPIO5（``CONFIG_MINIHUB_THREAD_RCP_*``）。
+在 **Thread IEEE 802.15.4 radio** 中选择射频模式：
 
-联调：``MINIHUB_THREAD_UART_RCP=1 ./tools/build_firmware.py --app minihub thread build``
-（应用 ``configs/sdkconfig/feature/thread_uart_rcp.defaults``）。共地，Host TX→RCP RX、
-Host RX→RCP TX；RCP 烧 ESP-IDF ``examples/openthread/ot_rcp`` （波特率与 Host 一致）。
-打开 ``adapters.wifi`` 与 ``adapters.thread``，查 ``GET /api/thread/status``。
+* **Native** （``CONFIG_MINIHUB_THREAD_RADIO_NATIVE``，默认）：使用片上射频和以太网上行。
+  不要同时启用 Wi-Fi STA、BLE Mesh 或片上 Zigbee。
+* **UART Spinel RCP** （``CONFIG_MINIHUB_THREAD_RADIO_UART_RCP``）：使用外接射频协处理器，
+  可通过以太网或 Wi-Fi STA 上行。在 **UART Spinel RCP** 子菜单中按接线设置串口和引脚。
 
-外挂 RCP 探测
--------------
+若曾设置 ``MINIHUB_THREAD_UART_RCP=1``，切回片上射频前请取消该环境变量，
+再选择 **Native**。仅取消环境变量不会重置已保存的射频模式。
 
-``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND`` （缺省开）在启动 Border Router
-之前先确认外挂 RCP 有应答。没有应答时不启动 Border Router，Host 继续运行。Thread
-未使能时不做探测。
+.. _zh-thread-rcp:
 
-*UART RCP probe method* 里的两项可以同时打开，也可以都不开：
+UART RCP 接线与探测
+-------------------
 
-* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL`` — 按
-  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC`` （缺省 60 秒）重试。
-* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ`` — 缺省关闭。打开后用电平中断唤醒重试。
-  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO`` 必须是独立检测脚，不能用 UART
-  RX 或 TX。``-1`` 表示不挂中断。触发电平只有低（缺省）和高。
+接线、默认引脚和双 RCP 要求见 :ref:`radios-rcp`。Thread 使用以下选项匹配板卡接线：
+``CONFIG_MINIHUB_THREAD_RCP_UART_PORT``、
+``CONFIG_MINIHUB_THREAD_RCP_UART_BAUD``、
+``CONFIG_MINIHUB_THREAD_RCP_UART_RX_GPIO`` 和
+``CONFIG_MINIHUB_THREAD_RCP_UART_TX_GPIO``。
 
-适配器行为
-----------
+``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND`` 默认开启。以下两种重试方式可独立启停：
 
-Border Router **不** 登记 Hub 设备点、也 **没有** ``devices[]``。
+* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL`` （默认开启）：每隔
+  ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC`` 秒重试（默认 60 秒）。
+* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ`` （默认关闭）：使用独立检测引脚，
+  不要使用 UART RX 或 TX。通过 ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO``
+  设置引脚（``-1`` 表示不启用中断）。默认低电平触发，也可改为高电平触发。
 
-使能 ``CONFIG_MINIHUB_THREAD_ADAPTER`` （同时 ``select`` ``MINIHUB_MATTER_ADAPTER``）。
-保持 CHIP ``CONFIG_ENABLE_WIFI_STATION`` 关闭。dataset：``GET`` / ``POST /api/thread/dataset``；
-角色/信道：``GET /api/thread/status``。字段见 :doc:`data_model` （:ref:`adapters-JSON`）。
+启停边界路由器
+--------------
 
-启停 Border Router（无请求体；鉴权与其它写接口相同）。仅在打开上述选项时存在：
+1. 按 :doc:`radios` 检查射频组合，连接以太网或 Wi-Fi。使用 Wi-Fi 上行时，须启用 Wi-Fi STA。
+2. 在 Web 控制台的 **配置** → **适配器配置** 中启用 Thread 并保存。要停用时，取消勾选并保存。
+3. 通过 :ref:`边界路由器状态接口 <rest-thread-status>` 确认启动结果。
+   若 Hub 仍在等待外接 RCP，请检查 :ref:`接线、波特率和 RCP 固件 <radios-rcp>`。
 
-* ``POST /api/thread/start`` — JSON ``status`` 为 ``ok``，或 ``esp_err`` 名，
-  失败时可能带 ``message``
-* ``POST /api/thread/stop`` — 同样的 ``status``；协议栈本来就没开时也是 ``ok``
+自动化程序可直接调用 :ref:`启停接口 <rest-thread-start-stop>`。停止边界路由器不会删除网络数据集。
 
-用 JSON 往 Thread 注入 ``devices[]``，只会造出没人能通信的纸面设备；
-``thread_ota`` 插件也没有任何东西可升级，所以不要发布这样的 pack。这是约定，
-不是强制限制：校验器把 ``thread`` 列为可注入的 Host 适配器，Host 的 pack
-加载器也会把设备合并进 ``adapters.thread``，而 Border Router 直接忽略它们。
-这样的 pack 照常加载，只是没有任何东西可通信。
+创建或加入 Thread 网络
+----------------------
+
+Thread 运行数据集（Operational Dataset）包含网络密钥、信道等参数。Hub 将数据集保存在
+``adapters.thread.dataset`` 中，后续启动时沿用。单独设置 ``adapters.thread.channel`` 不会改变信道。
+
+* **创建新网络**：首次启动时，若未配置数据集，Hub 会自动创建网络并保存数据集。
+* **加入已有网络**：从目标网络获取运行数据集，通过 :ref:`数据集接口 <rest-thread-dataset>`
+  写入 Hub。请勿在日志、截图或公开配置中泄露数据集。
+
+.. warning::
+
+   写入空数据集会尝试创建新网络。原网络中的设备不会自动迁移。

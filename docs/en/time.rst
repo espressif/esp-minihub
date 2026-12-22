@@ -1,73 +1,47 @@
-System Time
+System time
 ===========
 
 :link_to_translation:`zh_CN:[中文]`
 
-The clock decides when scheduled rules fire and what timestamp a point update
-keeps in history.
+Scheduled rules use UTC. The Web console displays and edits time in the Hub time
+zone. The time zone only changes how times are shown and entered; it does not
+calibrate the system clock or change trigger times already saved.
 
-Where the time comes from
--------------------------
+Time sync
+---------
 
-Core never sets the clock. The default product does, once per boot, in
-``application/minihub/main/main.c``:
+Both reference products start SNTP in ``app_main()``, by default requesting time from
+``pool.ntp.org``. On a custom product, see initialization in
+:src:`application/minihub/main/main.c` in ``sntp_init_sync()``. Ensure the device
+can resolve the server name and reach the time server.
 
-.. code-block:: c
+``CONFIG_LWIP_SNTP_UPDATE_DELAY`` sets the poll interval. When
+``CONFIG_LWIP_SNTP_STARTUP_DELAY`` is enabled, the first request is delayed
+randomly; the maximum delay is ``CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY``.
 
-   esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
-   esp_sntp_setservername(0, "pool.ntp.org");
-   esp_sntp_init();
+An inaccurate clock can make HTTPS certificate checks fail. The rules engine skips
+scheduled checks while the UTC year is before 2020; after 2020 it checks against
+system time and does not require SNTP to have synced. Point-triggered rules do not
+depend on calendar time.
 
-That is a plain SNTP poll: it needs a route and outbound UDP/123. It starts in
-parallel with the network, not after it, so a Hub that boots with no path to an
-NTP server stays at its 1970 start time — a LAN with no NTP source is enough to
-keep it there. Move the call behind your own "uplink is up" point, point it at an
-internal server, or drop it in a product that syncs another way.
+Setting the time zone
+---------------------
 
-There is no real-time clock behind it. Every boot starts from the epoch and has
-to sync again; nothing carries the previous time across a reboot or an OTA.
+The default time zone is UTC. Choose a fixed offset in the Web console, or write
+``{"id":"UTC+8"}`` with ``POST /api/system/timezone``. Offsets run from UTC−12 to
+UTC+14; daylight saving is not applied automatically. Zero offset is written as
+``UTC``; non-zero offsets use hour values from 1 upward without a leading zero;
+minutes may be 00, 15, 30, or 45.
 
-Behavior with an unsynced clock
--------------------------------
+For example, with time zone UTC+8, a daily run at 20:00 local time is stored in
+:doc:`rules` as ``at`` ``"12:00"``. After switching to UTC+9, the same rule runs at
+21:00 local. To keep a 20:00 local run, edit and save the rule again.
 
-* Log lines and the history store keep whatever time the device had at that
-  moment. History rows written before the sync land keep their early timestamps
-  — they are not rewritten later, so a chart can start in 1970 and jump.
-* ``uptime_s`` in ``GET /api/system`` is reliable regardless: it counts from boot
-  with ``esp_timer``, not from the wall clock.
-* Nothing else in the Hub reads a wrong clock destructively: point values, the
-  Store and the radios are time-independent.
+Reading timestamps
+------------------
 
-Scheduled and ``once`` rules follow calendar time (system year ≥ 2020), not the
-SNTP *completed* flag; below that year the engine skips the whole time pass
-(:file:`components/minihub_rules/minihub_rules.c`). With no reachable NTP server
-the flag may stay unset, so it is not used as the gate. Setting the system time
-to a valid year from a product hook or plugin is enough.
-
-Timezone
---------
-
-Offsets are fixed: no place names, no DST, and UTC by default. Whole hours run
-from ``UTC-12`` to ``UTC+14``, and the half and quarter hours that places actually
-use are in the list too: ``UTC-9:30``, ``UTC-3:30``, ``UTC+3:30``, ``UTC+4:30``,
-``UTC+5:30``, ``UTC+5:45``, ``UTC+6:30``, ``UTC+8:45``, ``UTC+9:30``,
-``UTC+10:30``, ``UTC+12:45``. ``POST /api/system/timezone`` stores the choice and applies it with
-``setenv("TZ")`` plus ``tzset()`` (:file:`components/minihub_core/minihub_tz.c`),
-which changes what the console *shows*.
-
-Schedules do not follow it. A time rule is stored as UTC wall clock and matched
-with ``gmtime_r``, so moving the zone moves the display and leaves the firing
-instant where it was. Write the hour you mean in UTC.
-
-Checking the time
------------------
-
-No endpoint returns the current wall clock today: ``GET /api/system`` reports
-uptime and memory, not ``time()``. Until it does, two practical checks:
-
-* look for the SNTP line in the log after boot, and
-* set a ``once`` or scheduled rule one minute ahead and watch whether it fires —
-  a rule that never fires while point triggers do is the clock, not the rule.
-
-Related: :doc:`rules` (what a rule may match on), :doc:`networking` (how the Hub
-gets a route in the first place), :doc:`limits` (the intervals the engine polls).
+* Point ``updated_ms`` and event ``timestamp_ms`` count milliseconds since device boot.
+* :ref:`Point history <rest-point-history>` ``ts_ms`` uses a Unix timestamp in
+  milliseconds (seconds times 1000) when system Unix time exceeds 1700000000 seconds;
+  otherwise it uses milliseconds since boot. Records before and after time sync may
+  use different bases.
