@@ -4654,6 +4654,28 @@ static esp_err_t detail_invoke_set(const char *point_id, const char *parameter,
     return minihub_command_invoke(&command);
 }
 
+struct ScopedPointSnapshot {
+    minihub_point_t pt{};
+    bool valid = false;
+
+    explicit ScopedPointSnapshot(const char *point_id)
+    {
+        if (point_id && point_id[0] &&
+            minihub_point_get_snapshot(point_id, &pt) == ESP_OK) {
+            valid = true;
+        }
+    }
+    ~ScopedPointSnapshot()
+    {
+        if (pt.props) {
+            cJSON_Delete(pt.props);
+            pt.props = nullptr;
+        }
+    }
+    ScopedPointSnapshot(const ScopedPointSnapshot &) = delete;
+    ScopedPointSnapshot &operator=(const ScopedPointSnapshot &) = delete;
+};
+
 static const char *point_prop_str(const minihub_point_t &pt, std::initializer_list<const char *> keys)
 {
     if (!pt.props) {
@@ -4695,12 +4717,13 @@ static void refresh_device_detail()
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_detail_point_id[0]) {
         return;
     }
-    minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-    if (!pt) {
+    ScopedPointSnapshot snap(s_detail_point_id);
+    if (!snap.valid) {
         s_detail_binding = false;
         device_detail_close();
         return;
     }
+    const minihub_point_t *pt = &snap.pt;
 
     clear_global_params_cache();
     s_detail_binding = true;
@@ -5209,11 +5232,11 @@ static void handle_device_param_toggle(int slot)
         if (ps.kind != DetailParamKind::Toggle || !ps.name[0]) {
             return;
         }
-        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt) {
+        ScopedPointSnapshot snap(s_detail_point_id);
+        if (!snap.valid) {
             return;
         }
-        if (!pt->online) {
+        if (!snap.pt.online) {
             remind_device_offline();
             return;
         }
@@ -5255,11 +5278,11 @@ static void handle_device_param_slider(int slot, int value)
         if (ps.kind != DetailParamKind::Slider || !ps.name[0]) {
             return;
         }
-        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt) {
+        ScopedPointSnapshot snap(s_detail_point_id);
+        if (!snap.valid) {
             return;
         }
-        if (!pt->online) {
+        if (!snap.pt.online) {
             remind_device_offline();
             return;
         }
@@ -5301,11 +5324,11 @@ static void handle_device_param_dropdown(int slot, int selected)
         if (selected < 0 || static_cast<size_t>(selected) >= ps.option_values.size()) {
             return;
         }
-        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt) {
+        ScopedPointSnapshot snap(s_detail_point_id);
+        if (!snap.valid) {
             return;
         }
-        if (!pt->online) {
+        if (!snap.pt.online) {
             remind_device_offline();
             return;
         }
@@ -5368,15 +5391,15 @@ static void handle_device_media_button(const char *which)
         if (!s_detail_point_id[0] || !which) {
             return;
         }
-        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt) {
+        ScopedPointSnapshot snap(s_detail_point_id);
+        if (!snap.valid) {
             return;
         }
-        if (!pt->online) {
+        if (!snap.pt.online) {
             remind_device_offline();
             return;
         }
-        allow = detail_fill_media_command(command, which, *pt);
+        allow = detail_fill_media_command(command, which, snap.pt);
     });
     if (!allow) {
         return;
@@ -5404,16 +5427,16 @@ static void handle_device_param_button(int slot)
         if (ps.kind != DetailParamKind::Button || !ps.name[0]) {
             return;
         }
-        minihub_point_t *pt = minihub_point_get(s_detail_point_id);
-        if (!pt) {
+        ScopedPointSnapshot snap(s_detail_point_id);
+        if (!snap.valid) {
             return;
         }
-        if (!pt->online) {
+        if (!snap.pt.online) {
             remind_device_offline();
             return;
         }
         if (is_media_button_param(ps.name)) {
-            allow = detail_fill_media_command(command, ps.name, *pt);
+            allow = detail_fill_media_command(command, ps.name, snap.pt);
             return;
         }
         strncpy(command.point_id, s_detail_point_id, sizeof(command.point_id) - 1);
@@ -5895,10 +5918,11 @@ static void form_collect_params(const char *point_id, std::vector<FormParamOpt> 
                                 bool writable_only)
 {
     out.clear();
-    minihub_point_t *pt = point_id ? minihub_point_get(point_id) : nullptr;
-    if (!pt || !pt->props) {
+    ScopedPointSnapshot snap(point_id);
+    if (!snap.valid || !snap.pt.props) {
         return;
     }
+    const minihub_point_t *pt = &snap.pt;
     const cJSON *params = cJSON_GetObjectItem(pt->props, "params");
     if (!cJSON_IsObject(params)) {
         return;
@@ -6203,7 +6227,8 @@ static void form_derive_actions(const char *point_id, const char *type,
         push(key, "set", p.name, true, p.label);
     }
     /* Button / media one-shots: cmd equals the parameter name. */
-    minihub_point_t *pt = point_id ? minihub_point_get(point_id) : nullptr;
+    ScopedPointSnapshot snap(point_id);
+    const minihub_point_t *pt = snap.valid ? &snap.pt : nullptr;
     if (pt && pt->props) {
         const cJSON *live = cJSON_GetObjectItem(pt->props, "params");
         const minihub_device_widget_device_t *cat =

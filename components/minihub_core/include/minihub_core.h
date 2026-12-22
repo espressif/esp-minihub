@@ -177,6 +177,8 @@ esp_err_t minihub_point_set_online(const char *point_id, bool online);
  * @param point_id Target point id.
  *
  * @return Pointer to Core-owned storage, or NULL if not found. Do not free.
+ *         Not safe for reading @c props across concurrent point updates; use
+ *         minihub_point_get_snapshot() when accessing @c props.
  */
 minihub_point_t *minihub_point_get(const char *point_id);
 
@@ -186,6 +188,8 @@ minihub_point_t *minihub_point_get(const char *point_id);
  * @param index Zero-based index.
  *
  * @return Pointer to Core-owned storage, or NULL if out of range.
+ *         Not safe for reading @c props across concurrent point updates; use
+ *         minihub_point_get_snapshot_by_index() when accessing @c props.
  */
 minihub_point_t *minihub_point_get_by_index(uint16_t index);
 
@@ -348,16 +352,38 @@ esp_err_t minihub_display_name_get(char *buf, size_t buf_len);
 esp_err_t minihub_display_name_set(const char *name);
 
 /**
- * @brief Copy current point snapshot into caller buffer.
+ * @brief Copy current point snapshot into caller buffer under registry lock.
+ *
+ * Deep-copies @c props via cJSON_Duplicate; caller must call
+ * cJSON_Delete(out->props) when @c out->props is non-NULL.
  *
  * @param point_id Target point id.
  * @param out      Output buffer.
  *
  * @return
  *     - ESP_OK: Succeed.
+ *     - ESP_ERR_INVALID_ARG: Invalid arguments.
  *     - ESP_ERR_NOT_FOUND: Point does not exist.
+ *     - ESP_ERR_NO_MEM: Failed to duplicate props.
  */
 esp_err_t minihub_point_get_snapshot(const char *point_id, minihub_point_t *out);
+
+/**
+ * @brief Copy current point snapshot by registry index under registry lock.
+ *
+ * Deep-copies @c props via cJSON_Duplicate; caller must call
+ * cJSON_Delete(out->props) when @c out->props is non-NULL.
+ *
+ * @param index Zero-based registry index.
+ * @param out   Output buffer.
+ *
+ * @return
+ *     - ESP_OK: Succeed.
+ *     - ESP_ERR_INVALID_ARG: Invalid arguments.
+ *     - ESP_ERR_NOT_FOUND: Index out of range.
+ *     - ESP_ERR_NO_MEM: Failed to duplicate props.
+ */
+esp_err_t minihub_point_get_snapshot_by_index(uint16_t index, minihub_point_t *out);
 
 /**
  * @brief Compare old and new string values (dedup helper).

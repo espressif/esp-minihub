@@ -404,14 +404,14 @@ static bool point_props_has_param(const cJSON *props, const char *parameter)
 
 bool minihub_point_has_param(const char *point_id, const char *parameter)
 {
-    if (!point_id || !parameter || parameter[0] == '\0') {
+    if (!point_id || point_id[0] == '\0' || !parameter || parameter[0] == '\0') {
         return false;
     }
-    minihub_point_t *pt = minihub_point_get(point_id);
-    if (!pt) {
-        return false;
-    }
-    return point_props_has_param(pt->props, parameter);
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    int idx = find_index_locked(point_id);
+    bool has = (idx >= 0) && point_props_has_param(s_points[idx].props, parameter);
+    xSemaphoreGive(s_mutex);
+    return has;
 }
 
 esp_err_t minihub_point_resolve_by_type_param(const char *type, const char *parameter,
