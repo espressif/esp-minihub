@@ -126,6 +126,13 @@ def generate_widget_catalog(build: Path) -> Path:
     gen = out / "minihub_device_widget_gen.c"
     if not gen.is_file():
         raise SystemExit(f"generator produced no {gen.name}")
+    # The runtime now joins two source tables; stage copies of them for the
+    # host binary (the generator's out/devices.csv is the flat form, so keep the
+    # source tables in a separate subdir).
+    src = out / "src"
+    src.mkdir(exist_ok=True)
+    for name in ("devices.csv", "parameters.csv"):
+        shutil.copy(WIDGET_DIR / "model" / name, src / name)
     return out
 
 
@@ -170,7 +177,10 @@ def main() -> int:
         widget_flags = [
             *strict,
             *host_flags,
-            f'-DMINIHUB_DW_CSV_PATH="{widget_out / "devices.csv"}"',
+            '-DCONFIG_MINIHUB_DW_EMBEDDED_CSV=1',
+            f'-DMINIHUB_DW_CSV_PATH="{widget_out / "src" / "devices.csv"}"',
+            f'-DMINIHUB_DW_PARAMETERS_PATH="{widget_out / "src" / "parameters.csv"}"',
+            f'-DMINIHUB_DW_CSV_TEMP_PATH="{widget_out / "devices_temp.csv"}"',
             f'-DMINIHUB_DW_MODEL_DIR="{widget_out / "model"}"',
             f'-DMINIHUB_DW_IMAGES_DIR="{widget_out / "images"}"',
             f'-DMINIHUB_DW_TEST_MODEL_SRC="{WIDGET_DIR / "model"}"',

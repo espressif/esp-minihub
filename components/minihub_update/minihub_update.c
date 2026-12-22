@@ -582,13 +582,23 @@ static esp_err_t apply_model_reload(const char *dest)
         free(buf);
         return ESP_FAIL;
     }
-    bool rebuilt = false;
+    bool parameters = (strcmp(name, "parameters.csv") == 0);
+    size_t added = 0, updated = 0, skipped = 0;
     char errbuf[128];
-    esp_err_t err = minihub_device_widget_put_model(name, buf, n, &rebuilt, errbuf, sizeof(errbuf));
+    esp_err_t err = minihub_device_widget_merge_source(parameters, buf, n,
+                                                       &added, &updated, &skipped,
+                                                       errbuf, sizeof(errbuf));
     free(buf);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "model reload %s: %s", name, errbuf[0] ? errbuf : esp_err_to_name(err));
+        ESP_LOGW(TAG, "source merge %s: %s", name, errbuf[0] ? errbuf : esp_err_to_name(err));
+        return err;
     }
+    err = minihub_device_widget_reload(MINIHUB_DW_CSV_PATH);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "catalog reload after %s: %s", name, esp_err_to_name(err));
+    }
+    ESP_LOGI(TAG, "catalog from OTA %s: +%u ~%u skip%u", name,
+             (unsigned)added, (unsigned)updated, (unsigned)skipped);
     return err;
 }
 

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 MiniHub Contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Wrap .. rubric:: blocks in host_rest / plugin_rest / mcp RST with styled containers."""
+"""Wrap .. rubric:: blocks in rest_api / mcp RST with styled containers."""
 
 from __future__ import annotations
 
 import re
+import string
 import sys
 from pathlib import Path
 
 RUBRIC = re.compile(r"^\.\. rubric:: (.+)$")
-SECTION = re.compile(r"^[A-Za-z0-9_./ ·]+$\n^\^+$", re.MULTILINE)
+ADORNMENT = re.compile(r"([" + re.escape(string.punctuation) + r"])\1*$")
+COMMAND_BOX = ".. container:: mh-api-block mh-api-command"
 ENDPOINT = re.compile(r"^(GET|POST|PUT|DELETE|PATCH) (.+)$")
 WS_ENDPOINT = re.compile(r"^(GET) (/ws/.+)$")
 MCP_TOOL = re.compile(r"^[a-z][a-z0-9_.]+$")
@@ -41,13 +43,13 @@ def is_endpoint_title(line: str, nxt: str | None) -> bool:
 
 
 def command_literal(title_line: str) -> str | None:
+    if " · " in title_line and "/api/" in title_line:
+        parts = [p.strip() for p in title_line.split("·")]
+        return "\n\n   ".join(f"``{p}``" for p in parts)
     if ENDPOINT.match(title_line) or WS_ENDPOINT.match(title_line):
         return f"``{title_line.strip()}``"
     if MCP_TOOL.match(title_line):
         return f"``{title_line.strip()}``"
-    if " · " in title_line and "/api/" in title_line:
-        parts = [p.strip() for p in title_line.split("·")]
-        return "\n\n   ".join(f"``{p}``" for p in parts)
     return None
 
 
@@ -66,18 +68,17 @@ def next_section_start(lines: list[str], i: int) -> int:
     while i < len(lines):
         if RUBRIC.match(lines[i]):
             return i
-        if i + 1 < len(lines) and is_endpoint_title(lines[i], lines[i + 1]):
+        # A top-level heading is a boundary regardless of title language or
+        # adornment character. Indented examples and nested directives are not.
+        if (ADORNMENT.fullmatch(lines[i]) and i + 2 < len(lines)
+                and lines[i + 1] and not lines[i + 1][0].isspace()
+                and lines[i + 2] == lines[i]):
             return i
-        if lines[i].startswith(".. ") and not lines[i].startswith(".. rubric::"):
-            # directive at section level (list-table, code-block, etc.)
-            if i > 0 and lines[i - 1].strip() == "":
-                prev = i - 2
-                while prev >= 0 and lines[prev].strip() == "":
-                    prev -= 1
-                if prev >= 0 and RUBRIC.match(lines[prev]):
-                    pass  # still inside attention block
-                else:
-                    return i
+        if (lines[i] and not lines[i][0].isspace() and i + 1 < len(lines)
+                and ADORNMENT.fullmatch(lines[i + 1])):
+            return i
+        if lines[i].startswith(".. ") and (i == 0 or not lines[i - 1].strip()):
+            return i
         i += 1
     return len(lines)
 
@@ -86,20 +87,19 @@ def collect_rubric_body(lines: list[str], start: int) -> tuple[list[str], int]:
     i = start
     while i < len(lines) and lines[i].strip() == "":
         i += 1
-    body: list[str] = []
-    end = next_section_start(lines, i)
+    # A code/table directive immediately after the rubric is its body; labels,
+    # conditional content and existing boxes remain at section level.
+    first = i
+    if i < len(lines) and re.match(r"\.\. (?:code-block|list-table)::", lines[i]):
+        first += 1
+    end = next_section_start(lines, first)
     body = lines[i:end]
     while body and body[-1].strip() == "":
         body.pop()
     return body, end
 
 
-def wrap_file(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    if ".. container:: mh-api-block" in text:
-        print(f"skip (already wrapped): {path}")
-        return
-
+def wrap_text(text: str) -> str:
     lines = text.splitlines()
     out: list[str] = []
     i = 0
@@ -119,32 +119,19 @@ def wrap_file(path: Path) -> None:
                 i += 1
             continue
 
-        if pending_command and not RUBRIC.match(line):
-            # Description lines before first rubric; insert command box first.
-            cmd_lines = [
-                ".. container:: mh-api-block mh-api-command",
-                "",
-                f"   {pending_command}",
-                "",
-            ]
-            out.extend(cmd_lines)
+        if pending_command:
+            if line != COMMAND_BOX:
+                out.extend([COMMAND_BOX, "", f"   {pending_command}", ""])
             pending_command = None
 
         m = RUBRIC.match(line)
         if m:
-            if pending_command:
-                out.extend(
-                    [
-                        ".. container:: mh-api-block mh-api-command",
-                        "",
-                        f"   {pending_command}",
-                        "",
-                    ]
-                )
-                pending_command = None
-
             title = m.group(1)
             body, end = collect_rubric_body(lines, i + 1)
+            if not body:
+                out.append(line)
+                i += 1
+                continue
             cls = rubric_class(title)
             out.append(f".. container:: {cls}")
             out.append("")
@@ -158,17 +145,22 @@ def wrap_file(path: Path) -> None:
         out.append(line)
         i += 1
 
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
-    print(f"wrapped: {path}")
+    return "\n".join(out) + "\n"
+
+
+def wrap_file(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    wrapped = wrap_text(text)
+    if wrapped != text:
+        path.write_text(wrapped, encoding="utf-8")
+        print(f"wrapped: {path}")
 
 
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
     targets = argv[1:] or [
-        "en/api/host_rest.rst",
-        "zh_CN/api/host_rest.rst",
-        "en/api/plugin_rest.rst",
-        "zh_CN/api/plugin_rest.rst",
+        "en/api/rest_api.rst",
+        "zh_CN/api/rest_api.rst",
         "en/api/mcp.rst",
         "zh_CN/api/mcp.rst",
     ]

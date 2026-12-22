@@ -7,123 +7,111 @@ MiniHub 编程指南
    :align: center
    :alt: MiniHub —— 把多种协议设备聚成一台 Hub 的 Host 固件
 
-MiniHub 是跑在 ESP32-S31 上的物联网中枢 Host 固件。一份固件集成 Web 控制台、REST
-API、WebSocket 事件、本机规则引擎以及 :doc:`radios` 中所列适配器；产品无需在中枢
-之外另配控制器或网关。
+MiniHub 将不同协议的设备接入同一台 Hub。你可以通过 Web 控制台管理设备，
+用规则和场景实现本地自动化，也可以通过 REST API、WebSocket 或 MCP 接入其他应用。
 
-厂商云与 OEM 代码不编进固件。它们在运行时以商店模块装进来，或者作为
-``application/`` 下的独立产品构建。
+首次使用，请先阅读 :doc:`introduction`，按 :doc:`getting_started` 编译并烧录固件，
+再打开 :doc:`web_console` 完成配网和设备验证。
 
-自动化面向的是 :ref:`点位（point） <point>`，不是协议。一台设备就是一条点，所以设备换了射频，
-规则仍然有效。
-
-从哪里入手
+按任务查阅
 ----------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 26 30 44
+* **接入设备**：先确认 :doc:`网络连接 <networking>` 和 :doc:`射频组合 <radios>`，
+  再按设备协议配网。使用 MQTT 的设备见 :doc:`mqtt`。
+* **理解设备状态**：从 :doc:`data_model` 了解点位，再看 :doc:`data_flow` 和 :doc:`device_widgets`。
+* **配置自动化**：满足条件时执行 :doc:`规则 <rules>`，按需调用 :doc:`场景 <scenes>`。
+* **开发插件或外部应用**：从 :doc:`plugins/first_plugin` 开始，或按调用方式查阅 :doc:`api/index`。
+* **定制和交付产品**：选择 :doc:`参考产品 <application/index>`，再查阅
+  :doc:`host_customization`、:doc:`production` 和 :doc:`ota`。
+* **排查问题**：按症状查阅 :doc:`troubleshooting`，或核对 :doc:`limits` 和 :doc:`on_device_storage`。
 
-   * - 你想做什么
-     - 先读
-     - 然后
-   * - 判断 MiniHub 是否适合你的产品
-     - :doc:`introduction`
-     - :doc:`architecture`、:doc:`radios`、:doc:`faq`
-   * - 编译并烧录通用 Host
-     - :doc:`getting_started`
-     - :doc:`networking`、:doc:`web_console`、:doc:`ota`
-   * - 做自己的产品（板级、分区、配置）
-     - :doc:`application/index`
-     - :doc:`host_customization`、:doc:`production`
-   * - 写一个商店模块
-     - :doc:`plugins/first_plugin`
-     - :doc:`plugins/overview`，再读你选的那一层
-   * - 查会话、设备、规则、场景存在哪里
-     - :doc:`on_device_storage`
-     - :doc:`architecture`、:doc:`security`
-   * - 用你自己的 App 或云去驱动 Hub
-     - :doc:`api/host_rest`
-     - :doc:`data_model`、:doc:`rules`、:doc:`data_flow`
-   * - 增加设备类型或换一套控制台外观
-     - :doc:`type_catalog`
-     - :doc:`web_console`、:doc:`data_flow`
-
-本指南固定用法的词（点位、适配器、商店、层级、ABI）收在 :doc:`glossary`；
-仓库目录逐层说明见 :doc:`source_tree`。
-
-上游平台文档此处不重复展开：
-
-* `ESP-IDF 编程指南 <https://docs.espressif.com/projects/esp-idf/zh_CN/latest/esp32/>`_
-* `ESP-Matter 编程指南 <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/>`_
+上游文档：`ESP-IDF 编程指南 <https://docs.espressif.com/projects/esp-idf/zh_CN/latest/|idf_target|/index.html>`_、
+`ESP-Matter 编程指南 <https://docs.espressif.com/projects/esp-matter/en/latest/|idf_target|/index.html>`_。
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: 先读这里
+   :caption: 快速上手
 
    introduction
-   glossary
    getting_started
-   source_tree
+   web_console
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
    :caption: Hub 如何工作
 
    architecture
-   on_device_storage
-   data_flow
-   type_catalog
    data_model
-   rules
-   networking
-   time
-   limits
+   data_flow
+   device_widgets
+   on_device_storage
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: 射频
+   :caption: 设备接入
 
    radios
-   matter
-   thread
    zigbee
    ble_mesh
+   thread
+   matter
+   mqtt
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: 云与隧道
+   :caption: 网络与远程访问
 
+   networking
    rainmaker
    tailscale
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: 产品与现场
+   :caption: 本地自动化
 
-   ota
-   application/index
-   host_customization
-   kconfig
-   tools
-   web_console
-   production
-   versions
-   releases/index
-   security
+   time
+   rules
+   scenes
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
    :caption: 插件与 API
 
    plugins/index
+   vibe_coding
    api/index
 
 .. toctree::
+   :hidden:
+   :maxdepth: 2
+   :caption: 产品与现场
+
+   application/index
+   host_customization
+   kconfig
+   tools
+   security
+   production
+   ota
+   versions
+   releases/index
+
+.. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: 附录
 
-   vibe_coding
-   troubleshooting
+   glossary
+   source_tree
+   devices_catalog
+   parameters_catalog
+   limits
    faq
+   troubleshooting
    contributing

@@ -72,7 +72,7 @@ def run_idf(src_dir: Path, build_dir: Path, args: list[str],
     export_sh = idf / "export.sh"
     prefix = f'source "{export_sh}" >/dev/null 2>&1 && ' if export_sh.is_file() else ""
     # -C / -B keep the nested build under the Host build tree, not in subproject/.
-    cmd = ["idf.py", "--preview", "-C", str(src_dir), "-B", str(build_dir), *args]
+    cmd = ["idf.py", "-C", str(src_dir), "-B", str(build_dir), *args]
     script = (
         prefix
         + f'export IDF_PATH={shlex.quote(str(idf))} && '

@@ -1,87 +1,51 @@
-Vibe coding
-===========
+Developing MiniHub with AI assistants
+=====================================
 
 :link_to_translation:`zh_CN:[中文]`
 
-MiniHub can be worked on with an AI coding assistant: an OEM product under
-``application/``, a Store plugin, or a Hub that is already running and answers
-REST on the LAN. The assistant is an optional accelerator, not a prerequisite;
-confirm the same flow by hand once, then let the agent repeat it. The sections
-below describe how to set that up.
+The plugin MCP on the dev machine scaffolds, validates, and packs plugins; it does not connect to the Hub.
+To query device state or send control commands, use the on-device MCP or the REST API.
 
-Where the agent reads its instructions
---------------------------------------
+Choose a development task
+-------------------------
 
-Open the repository root as the workspace. These are the files the agent works
-from, and any of them can also be handed to it directly:
+Open the repository root as the workspace. Have the assistant read ``AGENTS.md`` first, then the matching ``SKILL.md`` under
+``.agent/skills/`` for the task.
 
-* ``AGENTS.md`` (repository root) — the entry point for every assistant. It
-  holds the docs map, the git rules, the Host constraints and the core data
-  model, and it wins over IDE-only configuration when the two disagree.
-* ``.agent/skills/<name>/SKILL.md`` — one project skill per kind of task. Have
-  the agent read the matching skill before it edits Host code, a Store plugin,
-  or this guide: ``minihub-host`` (product, Kconfig, stacks), ``minihub-docs``
-  (this guide), and one ``minihub-plugin-*`` skill per plugin tier.
-* ``docs/en/`` and ``docs/zh_CN/`` — this guide.
-
-``.cursor/skills`` is a symlink to ``.agent/skills/``, so a tool that looks in
-its own directory still reads the same files.
-
-Point it at the right chapter
------------------------------
-
-Give the agent the chapter for the task. Customization belongs in a product or a
-plugin — start there, not in the Core ``.c`` files:
-
-* Architecture and points: :doc:`architecture`, :doc:`type_catalog`,
-  :doc:`data_model` (one device = one point; catalog CSV for widgets)
-* Radios and access: :doc:`radios`
-* Build and flash: :doc:`getting_started`
-* OEM Host: :doc:`host_customization`, :doc:`production`
-* Store plugins: :doc:`plugins/overview` (pick JSON or JS, then that chapter)
-* REST / MCP tool list: :doc:`api/host_rest`, :doc:`api/mcp`
-* Git and contributions: :doc:`contributing`
-
-What the assistant must follow
-------------------------------
-
-* Keep Host Core ecosystem-agnostic: no vendor cloud tokens, default adapters, or
-  vendor rules in ``components/minihub_*`` or generic ``configs/``
-* Third-party / demo plugins: ``examples/plugins/ID/`` or
-  ``MINIHUB_PLUGIN_DIRS``; pack as ``.mhub``
-
-IDE MCP
--------
-
-Plugin authoring comes with its own MCP server. The repository points Cursor
-(``.cursor/mcp.json``) and VS Code (``.vscode/mcp.json``) at
-``python3 tools/minihub_plugin_mcp.py``, which offers ``plugin_guide``,
-``scaffold_plugin``, ``validate_plugin`` and ``pack_plugin``; the configs
-themselves live in ``.agent/mcp/`` and are symlinked into both directories. That
-server runs on your computer and works against the source tree. The on-device
-server described below is a separate thing: it talks to a Hub over the network.
-
-On-device MCP
--------------
-
-A Hub can serve MCP itself (``CONFIG_MINIHUB_MCP_SERVER`` is on by default).
-Initialize the ``components/esp-claw`` submodule; after IPv4 is up (STA,
-Ethernet, or SoftAP) the Hub starts HTTP MCP. URLs: ``http://HUB_IP:18791/mcp`` or
-``http://esp-minihub.local:18791/mcp`` (mDNS instance ``ESP-MiniHub``, type
-``_mcp._tcp``). Steps and tool list: :doc:`api/mcp`.
-
-A call during boot or ``hub.reload`` may return ``HUB_NOT_READY``;
-``hub.reload`` is limited to one call per 5 s. Without MCP, use
-``http://HUB/api/`` (:doc:`api/host_rest`).
-
-Suggested loop
---------------
-
-Typical loop: the agent reads the matching skill and chapter, edits, then
-verify on the device — serial logs, ``GET /api/modules``, and
-``POST /api/hub/reload`` when the change needs one.
+* **Custom Host product:** Use ``minihub-host``. Specify the product under ``application/``, board, and required protocol stacks; see :doc:`host_customization` and :doc:`radios`.
+* **Extend an existing adapter:** Use ``minihub-plugin-l1`` for JSON configuration packs; see :doc:`plugins/develop_json`.
+* **JavaScript plugin:** Use ``minihub-plugin-l2``; see :doc:`plugins/develop_js` and :doc:`api/js_host`.
+* **Programming guide:** Use ``minihub-docs``; see :doc:`contributing`.
 
 .. only:: not hide_l3
 
-   ELF undefined symbols must be on ``host_export_allowlist.json``; declarations
-   come from ``minihub_plugin_sdk.h`` — :doc:`plugins/develop_elf`.
+   Native ELF modules use ``minihub-plugin-l3``; see :doc:`plugins/develop_elf` and :doc:`api/module_abi`.
+
+Tell the assistant which directories may change and what counts as done. For example, for a lamp plugin, specify the plugin ID and output directory,
+require a single lamp point, and put power and brightness in one ``props.params``; see :doc:`data_model`.
+Where to put vendor integrations and demo plugins is in :doc:`contributing`.
+
+Plugin MCP on the dev machine
+-----------------------------
+
+Cursor uses ``.cursor/mcp.json`` and VS Code uses ``.vscode/mcp.json``; both link to configs under ``.agent/mcp/``.
+The IDE talks to ``python3 tools/minihub_plugin_mcp.py`` over stdio and exposes:
+
+* ``plugin_guide`` — query plugin development notes.
+* ``scaffold_plugin`` — generate plugin skeleton.
+* ``validate_plugin`` — validate a plugin.
+* ``pack_plugin`` — pack locally; by default writes ``ID.mhub`` next to the plugin.
+
+Local packing does not update the deploy server catalog or install plugins on the Hub.
+Publish to a store on the dev machine per :doc:`plugins/first_plugin`, then install from the Web console and verify device state.
+
+Operate a running Hub
+---------------------
+
+On-device MCP is on by default (``CONFIG_MINIHUB_MCP_SERVER``). Point the client at
+``http://HUB:18791/mcp`` with ``HUB`` replaced by the device IPv4 address.
+When on-device MCP is disabled, you can still operate the Hub via :doc:`api/rest_api`.
+
+Start with ``points.list`` to confirm points. After you confirm the target device and allowed actions, have the assistant call
+``command.invoke``. Before ``hub.api``, use ``hub.routes`` to see allowed methods and paths; see :doc:`api/mcp`.
+Do not paste passwords, tokens, or session cookies into prompts.

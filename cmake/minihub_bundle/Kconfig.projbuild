@@ -47,6 +47,7 @@ menu "MiniHub"
 
     rsource "../../components/minihub_core/Kconfig.minihub"
     rsource "../../components/minihub_mcp_server/Kconfig.minihub"
+    rsource "../../components/minihub_device_widget/Kconfig.minihub"
     rsource "../../components/minihub_net/Kconfig.minihub"
     menu "Plugins"
         rsource "../../components/minihub_store/Kconfig.minihub"

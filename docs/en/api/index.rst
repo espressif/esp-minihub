@@ -3,53 +3,34 @@ API Reference
 
 :link_to_translation:`zh_CN:[中文]`
 
-Which API you use depends on where your code runs. This reference splits in two:
-one surface for the Hub and the firmware built into it, another for modules
-installed onto it.
-
-Code that ships inside the firmware — an OEM product, a LAN integration, an
-automation script, or a **statically linked** adapter under ``components/`` —
-talks REST or MCP to the hub, or implements ``minihub_adapter_t`` in Host
-firmware.
-
-A JS (JavaScript) module under ``examples/plugins/`` or ``MINIHUB_PLUGIN_DIRS`` is not
-linked into the firmware. It works through the JS ``host`` object and uses REST for
-install, enable and RPC.
-
-.. only:: not hide_l3
-
-   ELF (native) modules use the host vtable. Out-of-tree C sources should
-   ``#include "minihub_plugin_sdk.h"`` (:doc:`plugin_host`).
+* :doc:`host_c_api` — Manage points, implement adapters, and configure networking in Host firmware.
+* :doc:`rest_api` — Operate the Hub over HTTP via :ref:`rest-host` or :ref:`rest-store`.
+  For the deployment server, see :ref:`rest-deploy-index`. On failure, see :ref:`rest-http-errors`.
+* :doc:`mcp` — Operate the Hub through on-device MCP tools. Allowed operations: :ref:`mcp-allowlist`.
+  On failure, see :ref:`mcp-tool-errors`.
+* :doc:`js_host` — APIs passed to JavaScript plugins in ``setup(host)``.
 
 .. toctree::
    :maxdepth: 2
-   :caption: Host development API
+   :hidden:
+   :caption: Host API
 
-   host_rest
-   deploy_index
+   host_c_api
+   rest_api
    mcp
-   errors
-   net_api
-   minihub_core
-   minihub_adapter
 
 .. toctree::
    :maxdepth: 2
+   :hidden:
    :caption: Store plugin API
 
-   plugin_rest
    js_host
-   js_host_core
-   js_host_net
-   js_host_ble
-   js_host_mdns
-   js_host_mqtt
 
 .. only:: not hide_l3
 
    .. toctree::
       :maxdepth: 2
-      :caption: Store plugin API (native ELF)
+      :caption: Native ELF module API
 
       module_abi
       plugin_host

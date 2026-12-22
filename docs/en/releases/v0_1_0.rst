@@ -3,44 +3,24 @@ MiniHub 0.1.0
 
 :link_to_translation:`zh_CN:[中文]`
 
-First public MiniHub Host release. Chip: **ESP32-S31** (ESP-IDF 6.2 preview).
-Products: ``minihub`` (Ethernet reference) and ``minihub_lcd`` (Korvo-1 display).
+First public MiniHub Host release on ESP-IDF 6.2, targeting ESP32-S31 in preview support.
 
-Supported boards
-----------------
+Reference products
+------------------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 44 18 38
+* :doc:`../application/minihub`: ``ESP32-S31-Function-Coreboard-1``, Ethernet and Wi-Fi STA,
+  no LCD, optional Thread.
+* :doc:`../application/minihub_lcd`: ``ESP32-S31-Korvo-1``, Wi-Fi STA and touch UI; default
+  recipe disables Ethernet and Thread. Local configuration and separate LCD UI updates.
 
-   * - Board id (``CONFIG_MINIHUB_BOARD``)
-     - Product
-     - Notes
-   * - ``ESP32-S31-Function-Coreboard-1``
-     - ``minihub``
-     - Ethernet hardware
-   * - ``ESP32-S31-Korvo-1``
-     - ``minihub_lcd``
-     - LCD touch hardware
+Main features
+-------------
 
-Features
---------
+* Configure the network, manage adapters, and install Store plugins from the Web console.
+  SoftAP provisioning when no Wi-Fi credentials are available.
+* Built-in MQTT Broker, local rules and scenes, optional BLE Mesh, Zigbee, and Matter.
+* REST API, WebSocket events, and on-device MCP; remote device control via RainMaker.
+* Separate updates for firmware, Web console, and device assets. Default firmware upgrade
+  uses external staging and Vibe Mode.
 
-* Ethernet reference board and LCD touch hardware
-* Local setup from the Web console or the LCD
-* Router uplink over Wi-Fi or Ethernet
-* BLE Mesh, Zigbee, Thread, and Matter devices
-* Built-in MQTT broker; Store sample plugins for ESPHome and Tasmota
-* Third-party platforms; Store sample plugin ``miot_js``
-* Separate upgrades for firmware, Web, device icons (assets), and LCD UI
-* On-device rules and scenes
-* Install plugins from MiniHub Store
-* Enable and configure adapters on Web and LCD at run time
-* Scan a QR code on the LCD to continue setup on a phone
-* RainMaker cloud for remote control
-* On-device MCP for PC and other agents
-* LAN REST and WebSocket for scripts and automation
-* SoftAP provisioning when there is no uplink yet
-* Stage firmware on USB storage and finish with Vibe Mode
-
-See also: :doc:`../getting_started`, :doc:`../web_console`.
+Build and flash: :doc:`../getting_started`.

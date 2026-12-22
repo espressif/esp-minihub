@@ -1,20 +1,14 @@
-JS plugin core host API
+JS plugin core Host API
 =======================
 
 :link_to_translation:`zh_CN:[中文]`
 
-These namespaces are built in ``components/minihub_js/minihub_js.c`` (the
-``make_host_object`` core plus the timer globals). The table is read from the C
-bindings at build time.
+.. contents:: Namespaces
+   :local:
+   :depth: 1
 
-.. minihub-JS-api:: core
-
-See :doc:`js_host` for the entry point and :doc:`js_host_net`,
-:doc:`js_host_ble`, :doc:`js_host_mdns`, :doc:`js_host_mqtt` for the namespaces
-that live in the extension translation units.
-
-Methods — host.log
-------------------
+host.log
+--------
 
 host.log.info / warn / error
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -25,7 +19,7 @@ host.log.info / warn / error
    host.log.warn(msg)
    host.log.error(msg)
 
-Write ESP-IDF logs with tag ``minihub_js``.
+Writes to ESP-IDF logs with tag ``minihub_js``.
 
 Parameters
 ^^^^^^^^^^
@@ -38,61 +32,70 @@ Returns
 
 ``undefined``.
 
-Methods — host.point
---------------------
+host.point
+----------
 
 host.point.register(obj)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Register or update a point in the Hub registry.
+Registers a new point and publishes ``point.registered``. If ``point_id`` already
+exists, the full record is replaced and no registration event is published. To
+update state only, use ``set``, ``mergeParams``, or ``mergeProps``.
 
 Parameters
 ^^^^^^^^^^
 
 ``obj.point_id`` (string, required)
-    Max 64 chars.
+    Non-empty unique Hub ID in the form ``protocol.device``. At most 63 UTF-8 bytes
+    are kept at registration.
 
 ``obj.type`` (string, optional)
-    Default ``sensor``.
+    Defaults to ``sensor``. For standard widgets, use a ``device_id`` from
+    :doc:`../device_widgets`.
 
 ``obj.adapter`` (string, optional)
-    Default ``JS``; should match ``module.json`` ``adapter``.
+    Defaults to ``js``; at most 15 UTF-8 bytes. Controllable points should match the
+    adapter name registered with ``host.command.on``.
 
 ``obj.value`` (string, optional)
-    Initial value.
+    Initial summary value; default empty string.
 
 ``obj.online`` (boolean, optional)
-    Default false.
+    Default ``false``.
 
 ``obj.props`` (object, optional)
-    Full props JSON copied into the point (Core duplicates). Prefer
-    ``props.params.<name> = { value, access?, visible?, min?, max?, … }`` for
-    Devices-page widgets. Manufacturer / category are top-level:
-    ``manufacturer``, ``category`` (see :doc:`../data_model`).
+    Full properties object; Core copies it. Instance parameters go in
+    ``props.params``, for example
+    ``{ params: { power: { value: false, access: "RW" } } }``. Use top-level
+    ``manufacturer`` and ``category`` for vendor and product class; see
+    :doc:`../data_model`.
 
 ``obj.params`` (object, optional)
-    Shorthand: Host wraps as ``{ "params": <obj> }`` when ``props`` is omitted.
+    Shorthand for ``obj.props.params``. If ``obj.props`` is passed as an object, the
+    Host ignores ``obj.params``.
 
 Returns
 ^^^^^^^
 
-``undefined``; failures **throw** (QuickJS exception).
+``undefined``; throws on failure.
 
 host.point.get(point_id)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Read point snapshot.
+Reads a point snapshot.
 
 Returns
 ^^^^^^^
 
-``{ point_id, type, value, adapter, online, props }`` or ``null``.
-``props`` is the JSON object (or ``null``).
+An object with ``point_id``, ``type``, ``value``, ``adapter``, ``online``, and
+``props``; ``null`` if the point does not exist. ``props`` is a JSON object or
+``null``.
 
 host.point.set(point_id, value, props?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Update ``value`` (and optional ``props``) and publish ``point.updated``.
+Updates ``value`` and optional ``props``. If neither changes, ``point.updated`` is not
+published. With debouncing enabled, rapid updates may merge into one notification.
 
 Parameters
 ^^^^^^^^^^
@@ -101,36 +104,29 @@ Parameters
     Target point.
 
 ``value`` (string, required)
-    Summary value (e.g. ``on`` / ``off``).
+    Summary value (for example ``on`` / ``off``).
 
 ``props`` (object, optional)
-    When present, **replaces** the point's full props object. Prefer
-    read-modify-write via ``host.point.get`` then ``set``, or keep extras
-    under top-level keys (``ota``, ``ieee``, …) so adapter telemetry that
-    merges only ``props.params`` does not wipe them.
+    Omit to keep existing props; pass an object to replace all of ``props``,
+    including top-level fields such as ``ota`` and ``ieee``.
 
 Returns
 ^^^^^^^
 
-``undefined``.
+``undefined``; throws if the point is missing or the update fails.
 
 host.point.setOnline(point_id, online)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Set only the point's online flag, preserving ``value``, ``props`` and
-``updated_ms``. Needed for MQTT **last will and testament (LWT)** (``Online`` / ``Offline``) on discovered
-devices. Prefer this over re-calling ``register()``, which replaces the whole
-point record.
-
-Returns ``false`` when the point does not exist yet (an LWT message can arrive
-before the discovery message that creates the point); otherwise ``true``.
-Does not throw for a missing point.
+Sets the online flag and refreshes ``updated_ms``, keeping ``value`` and ``props``.
+Does not publish ``point.updated``. For example, mark a device offline after an MQTT
+Last Will. Returns ``true`` on success; ``false`` if the point is not registered yet
+(no exception).
 
 host.point.unregister(point_id)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Remove one point and publish ``point.unregistered``. A missing point is not
-an error.
+Removes one point and publishes ``point.unregistered``. No error if the point is missing.
 
 Parameters
 ^^^^^^^^^^
@@ -146,9 +142,9 @@ Returns
 host.point.mergeProps(point_id, props_patch, value?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Shallow-merge top-level keys from ``props_patch`` into the live point
-(``minihub_point_merge_props``). Use for identity / ``ota`` without wiping
-``props.params``.
+Merges ``props_patch`` by top-level key without deep merge. For example, passing only
+``ota`` replaces all of ``props.ota`` and leaves other top-level keys such as
+``props.params`` unchanged.
 
 Parameters
 ^^^^^^^^^^
@@ -157,49 +153,60 @@ Parameters
     Target point.
 
 ``props_patch`` (object, required)
-    Top-level keys to merge (e.g. ``{ manufacturer: "Espressif", category: "Color Bulb", ota: { available: true } }``).
+    Top-level keys to merge (for example
+    ``{ manufacturer: "Espressif", category: "Color Bulb", ota: { available: true } }``).
 
 ``value`` (string, optional)
-    New summary value; omit to keep the current summary.
+    New summary; omit to keep the current summary.
 
 Returns
 ^^^^^^^
 
-``undefined``; failures **throw**.
+``undefined``; throws on failure.
 
 host.point.mergeParams(point_id, params, value?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Replace ``props.params`` while keeping other top-level keys
-(``minihub_point_merge_params``). Prefer this for telemetry updates.
+Replaces all of ``props.params`` with ``params``, keeping other top-level keys.
+Omitting ``value`` keeps the current summary. To change one parameter, read the full
+set, update the field, then write back so access flags and other parameters are not
+lost:
+
+.. code-block:: javascript
+
+   const point = host.point.get("my_js.lamp");
+   if (point?.props?.params?.power) {
+     point.props.params.power.value = true;
+     host.point.mergeParams(point.point_id, point.props.params, "on");
+   }
 
 Returns
 ^^^^^^^
 
-``undefined``; failures **throw**.
+``undefined``; throws on failure.
 
-Methods — host.event
---------------------
+host.event
+----------
 
 host.event.subscribe(event_type, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Subscribe to Core event-bus notifications (wraps
-``minihub_event_bus_subscribe``). ``event_type`` may be a concrete name or
-``*`` (all events). Host names and payload notes:
-:doc:`host_rest` (``GET /ws/events``). Common examples: ``point.updated``,
-``point.registered``.
+Subscribes to Core events. All JS plugins share eight subscription slots. Event
+names match the WebSocket API in :doc:`rest_api` (``GET /ws/events``), but payload
+shape differs.
 
 Parameters
 ^^^^^^^^^^
 
 ``event_type`` (string, required)
-    Event name, or ``*`` for all events.
+    Event name, or ``*`` for all.
 
 ``handler`` (function, required)
-    Called as ``handler(evt)``. For ``point.updated``, ``evt`` includes
-    ``point_id``, ``value``, ``props``, ``old_value``, ``new_value``.
-    For ``point.registered``, ``evt.data`` carries ``point_id``.
+    Called as ``handler(evt)``. Each event has ``event_type`` and ``timestamp_ms``.
+    For ``point.updated``, ``old_value`` and ``new_value`` reflect the change at event
+    time. If the point can still be resolved at dispatch, ``point_id``, ``value``,
+    and available ``props`` are also on the top level. For ``point.registered`` and
+    ``point.unregistered``, read ``point_id`` from ``evt.data``.
 
 Returns
 ^^^^^^^
@@ -209,22 +216,18 @@ Returns
 .. code-block:: javascript
 
    host.event.subscribe("point.updated", function (evt) {
-     if (evt.point_id === "zigbee.zb_0a1b") {
-       host.point.mergeProps(evt.point_id, {
-         ota: { available: true, version: "1.2.3", url: "https://…" }
-       });
-     }
+     host.log.info(evt.point_id + ": " + evt.old_value + " -> " + evt.new_value);
    });
 
-Methods — host.time
--------------------
+host.time
+---------
 
-The hub timezone is a fixed offset chosen on the System page
-(``UTC``, ``UTC+8``, ``UTC+5:30``) and stored in NVS. The default is UTC.
-``offsetMin`` is minutes east of UTC. There is no daylight-saving shift.
+The timezone chosen on the system page is a fixed offset (``UTC``, ``UTC+8``,
+``UTC+5:30``), stored in NVS; default UTC. ``offsetMin`` is minutes east of UTC,
+without daylight saving.
 
 host.time.offsetMin() / host.time.id()
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: javascript
 
@@ -236,100 +239,84 @@ Returns
 
 ``offsetMin`` returns an integer. ``id`` returns a string such as ``UTC+8``.
 
-Methods — host.timer
---------------------
+host.timer
+----------
 
-Timers run JS callbacks on the Host worker task (QuickJS is single-threaded).
-They are the only way to get periodic/delayed work inside a JS module — use
-them for polling or debounce. The same four functions are also injected as
-globals (``setTimeout`` / ``clearTimeout`` / ``setInterval`` / ``clearInterval``).
+The four functions under ``host.timer`` can also be called as globals. Callbacks share
+the JS worker thread with ``host.adapter.poll``, so they may run later than scheduled.
 
 host.timer.setTimeout(fn, ms) / host.timer.setInterval(fn, ms)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: javascript
 
-   var id = host.timer.setTimeout(function () { host.log.info("fired once"); }, 1000);
-   var poll = host.timer.setInterval(function () { /* read sensor */ }, 5000);
-   host.timer.clearTimeout(id);
-   host.timer.clearInterval(poll);
+   const poll = host.timer.setInterval(function () { /* read sensor */ }, 5000);
+   const stop = host.timer.setTimeout(function () {
+     host.timer.clearInterval(poll);
+   }, 60000);
+   // To cancel auto-stop, call host.timer.clearTimeout(stop).
 
 Parameters
 ^^^^^^^^^^
 
 ``fn`` (function, required)
-    Callback with no arguments. Runs on the JS worker task.
+    Callback with no arguments; runs on the JS worker thread.
 
-``ms`` (number, required)
-    Delay in milliseconds (``setInterval``: period). Values ``<= 0`` become
-    ``1`` ms. Argument order ``(fn, ms)`` or ``(ms, fn)`` is accepted.
+``ms`` (number, optional)
+    Delay or interval in milliseconds. Omitted or not positive is treated as 1 ms.
+    Argument order may be ``(fn, ms)`` or ``(ms, fn)``.
 
 Returns
 ^^^^^^^
 
-Integer id (1-based). Each module can have at most 16 live timers; exceeding
-that **throws**.
+Integer ID starting at 1. Sixteen timer slots are shared across the runtime; creating
+another when full throws.
 
 Notes
 ^^^^^
 
-* ``setup`` may arm timers; they keep running until ``clear*`` or reload.
-* A long-running callback blocks other timers and jobs — keep callbacks short.
-* ``POST /api/hub/reload`` clears all timers and runs ``setup`` again.
+* ``setTimeout`` fires once. ``setInterval`` reschedules after each callback returns;
+  it does not wait for a returned Promise.
+* Cancel with ``clearTimeout(id)`` or ``clearInterval(id)``. A full Hub reload clears
+  all plugin timers.
 
-Methods — host.adapter
-----------------------
-
-.. code-block:: javascript
-
-   host.adapter.poll(function () { /* refresh points from the cloud */ });
-   host.adapter.clearPoll();
+host.adapter
+------------
 
 host.adapter.poll(fn)
 ~~~~~~~~~~~~~~~~~~~~~
 
-Run ``fn`` on the Host adapter poll tick, about every 5 s. The tick only wakes
-the JS worker, so a poll cannot delay adapter polling or a hub reload; the
-callback itself runs on the JS worker task (QuickJS is single-threaded).
+Runs ``fn`` on the Host adapter poll period, about every five seconds. The poll task
+only wakes the JS worker. If the previous callback has not returned, this round is
+skipped (not queued). For a custom period, use ``host.timer.setInterval``.
 
 Parameters
 ^^^^^^^^^^
 
 ``fn`` (function, required)
-    Callback with no arguments. Any other value throws ``TypeError``.
+    Callback with no arguments. Non-functions throw ``TypeError``.
 
 Returns
 ^^^^^^^
 
-``undefined``. The runtime holds at most 8 poll handlers, so a 9th throws. A
-callback that throws is logged and dropped — the tick keeps going.
+``undefined``. At most eight poll callbacks per runtime; the ninth throws. On throw,
+the Host logs and keeps the callback registered.
 
 host.adapter.clearPoll()
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-Removes **every** poll handler registered in the JS runtime, including ones
-armed by another JS module. There is no per-handler unregister: to stop
-polling from one module, keep your own flag and return early in the callback.
+Clears poll callbacks for all JS plugins; returns ``undefined``. You cannot cancel one
+callback alone; use a flag in your callback to no-op when paused.
 
-Notes
-^^^^^
-
-* A tick is skipped while the previous batch is still running; callbacks never
-  pile up.
-* A reload (``POST /api/hub/reload``) drops all handlers and runs ``setup``
-  again.
-* Use this for a cloud or LAN refresh loop on the framework's cadence; pick
-  ``host.timer.setInterval`` when you need another period.
-
-Methods — host.command
-----------------------
+host.command
+------------
 
 host.command.on(adapter, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Register a JS command handler for ``adapter`` (should match ``module.json``
-``adapter`` / point ``adapter``). Core ``minihub_command_invoke`` routes UI/REST
-commands for those points into ``handler``.
+Core routes commands to ``handler`` by the target point's ``adapter``. At most eight
+distinct adapter handlers across all JS plugins. Re-registering the same adapter
+replaces the handler.
 
 Parameters
 ^^^^^^^^^^
@@ -338,8 +325,9 @@ Parameters
     Adapter name.
 
 ``handler`` (function, required)
-    Called as ``handler({ point_id, cmd, params })``. ``params`` is a JS object
-    or ``null``. Return ``false`` to signal failure; throw → Core ``ESP_FAIL``.
+    Called as ``handler({ point_id, cmd, params })``. ``params`` is an object or
+    ``null``. Synchronous ``false`` or an exception yields ``ESP_FAIL`` in Core. The
+    Host does not await a Promise.
 
 Returns
 ^^^^^^^
@@ -349,7 +337,8 @@ Returns
 host.command.invoke({ point_id, cmd, params? })
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Routes via ``minihub_command_invoke``; same as REST ``POST /api/command``.
+Routes through ``minihub_command_invoke``, same path as ``POST /api/command`` in
+:doc:`rest_api`.
 
 Parameters
 ^^^^^^^^^^
@@ -361,25 +350,26 @@ Parameters
     Command name.
 
 ``params`` (object, optional)
-    JSON parameters (e.g. ``{ parameter, value }`` for Devices control).
+    JSON parameters (device control often uses ``{ parameter, value }``).
 
 Returns
 ^^^^^^^
 
-``undefined``.
+``undefined``; throws if the command fails.
 
 See also
 ^^^^^^^^
 
-Demo with three controllable lights: ``examples/plugins/color_bulb_js/``.
+Three controllable lamps demo: :src:`examples/plugins/color_bulb_js`.
 
-Methods — host.http
--------------------
+host.http
+---------
 
 host.http.request(opts)
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-HTTP(S) via ``esp_http_client``.
+Sends HTTP or HTTPS synchronously via ``esp_http_client``. While waiting, other JS
+callbacks cannot run.
 
 Parameters
 ^^^^^^^^^^
@@ -388,96 +378,98 @@ Parameters
     Full URL; ``https://`` uses TLS.
 
 ``opts.method`` (string, optional)
-    ``GET`` (default), ``POST``, ``PUT``.
+    ``GET`` (default), ``POST``, ``PUT``, or ``DELETE``.
 
 ``opts.body`` (string, optional)
-    POST/PUT body.
+    Request body for POST or PUT.
+
+``opts.headers`` (object, optional)
+    Request headers, for example ``{ "Content-Type": "application/json" }``.
 
 ``opts.timeout_ms`` (number, optional)
-    Default 15000.
+    Timeout; default 15000 ms.
+
+``opts.response_b64`` (boolean, optional)
+    Set ``true`` to return the body as a Base64 string for binary data. Default ``false``.
 
 Returns
 ^^^^^^^
 
-``{ status: number, body: string, headers?: { location?: string, "set-cookie"?: string, "extension-pragma"?: string } }``.
+``{ status, body, headers }``. ``status`` is the HTTP status code; ``body`` is a string.
+``headers`` includes only ``location``, ``set-cookie``, and ``extension-pragma`` when
+present.
 
-Attention
-^^^^^^^^^
+Notes
+^^^^^
 
-Response body cap **65536** bytes; ``main.js`` max **1 MiB**. URLs must pass Host
-network policy. Optional ``headers`` object sets request headers (e.g. ``Cookie``,
-``Content-Type``). Auto-redirect is **disabled** so callers can capture
-``Location`` / ``Set-Cookie`` (passport login). ``DELETE`` is accepted in addition
-to GET/POST/PUT.
+Redirects are not followed. Only the first 65536 bytes of the body are kept, then
+encoding applies if requested. Throws on transport failure with no status code. For 4xx
+or 5xx, still check ``status``.
 
 host.http.requestAsync(opts)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Same ``opts`` as ``host.http.request``, but returns a **Promise** and runs the
-blocking socket I/O on a dedicated task instead of the JS worker. Use it for the
-many-request paths (bulk cloud property refresh): device control, the sync state
-machine and the UI keep responding while a cloud request is in flight.
+Same parameters and response shape as ``host.http.request``. Network I/O runs in a
+separate task and does not block the JS worker.
 
 Returns
 ^^^^^^^
 
-``Promise`` that resolves with the same ``{ status, body, headers? }`` object as
-``host.http.request``.
+A Promise resolving to ``{ status, body, headers }``. Rejects on transport failure
+with no status code.
 
-Attention
-^^^^^^^^^
+Notes
+^^^^^
 
-Up to **4** in-flight requests; a 5th Promise **rejects** rather than queueing, so
-handle the rejection. Rejection also covers transport failure — an unsettled
-Promise would leave ``await`` hanging. There is **no synchronous fallback**:
-resuming an ``await`` needs the worker to drain QuickJS pending jobs, so on a Host
-without this API even ``await Promise.resolve(host.http.request(opts))`` never
-continues, and it still blocks the worker. Modules that use it must state the Host
-requirement (see ``examples/plugins/`` and the plugin README **Host requirements**).
+At most four async requests at once across all JS plugins. Over limit rejects
+immediately (no queue). Use ``try`` / ``catch`` with ``await``. Wrapping the sync API
+in a Promise still blocks the worker.
 
-Methods — host.config
----------------------
+host.config
+-----------
 
 host.config.get()
 ~~~~~~~~~~~~~~~~~
 
-Read-only ``adapters.json`` root object.
+Returns a copy of the in-memory full adapter configuration, possibly merged from
+config packs. Changing the copy does not save.
 
 Returns
 ^^^^^^^
 
-JavaScript object or ``null``.
+A JavaScript object, or ``null``.
 
 host.config.save(adaptersRoot)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Persist the full ``adapters.json`` object (``minihub_config_save_adapters``).
+Replaces in-memory adapter configuration and writes ``adapters.json``. This is not a
+per-key patch and does not reload adapters automatically.
 
 Parameters
 ^^^^^^^^^^
 
 ``adaptersRoot`` (object, required)
-    Entire adapters document to write.
+    Full root object including ``adapters``. Fetch latest config first and change only
+    fields owned by this plugin.
 
 Returns
 ^^^^^^^
 
-``undefined``; failures **throw**.
+``undefined``; throws on failure.
 
-Methods — host.module
----------------------
+host.module
+-----------
 
 host.module.rpc(moduleId, method, params?)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Invoke another loaded module's RPC (``minihub_module_invoke_rpc``), e.g. one
-Store module calling into another for shared helpers.
+Calls RPC on a loaded module synchronously.
 
 Parameters
 ^^^^^^^^^^
 
 ``moduleId`` (string, required)
-    Target module id.
+    Target module ID.
 
 ``method`` (string, required)
     RPC method name.
@@ -488,27 +480,31 @@ Parameters
 Returns
 ^^^^^^^
 
-Parsed JSON object (or ``null``). Failures **throw**.
+Parsed JSON value, or ``null`` when there is no return data. Throws on failure.
 
 host.module.registerRpc(method, handler)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Register an RPC handler for **this** module id (only valid inside ``setup``).
-Web UI and ``POST /api/modules/<id>/rpc`` call ``handler(method, params)``.
+Registers RPC for this module during synchronous ``setup``. Web console or
+``POST /api/modules/ID/rpc`` call ``handler(method, params)``. At most four JS
+modules expose RPC, sharing 48 method slots. Re-registering the same method replaces
+the handler.
 
 .. only:: not hide_l3
 
-   On **hybrid** modules, JS handlers become the primary RPC; methods not
-   registered in JS fall through to the native ``minihub_module_rpc``.
+   On a **hybrid** module, the JS handler is primary; methods not registered in JS fall
+   through to native ``minihub_module_rpc``.
 
 Parameters
 ^^^^^^^^^^
 
 ``method`` (string, required)
-    Method name (e.g. ``login``, ``sync``).
+    Method name (for example ``login``, ``sync``).
 
 ``handler`` (function, required)
-    Return a JSON-serializable object. Return ``false`` or throw → RPC failure.
+    ``params`` is ``null`` when omitted. Return a serializable object or array
+    synchronously. A string return is wrapped as ``{ result: string }``. ``false`` or
+    an exception means failure. The Host does not await a Promise.
 
 Returns
 ^^^^^^^

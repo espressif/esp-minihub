@@ -5,128 +5,119 @@ MiniHub Programming Guide
 
 .. image:: ../_static/hero/hero.en.svg
    :align: center
-   :alt: MiniHub — host firmware for a multi-protocol device hub
+   :alt: MiniHub — Host firmware that unifies multi-protocol devices on one Hub
 
-MiniHub is Host firmware that turns an ESP32-class SoC into a hub for devices
-that speak several protocols at once. One firmware build carries the web console, the
-REST API, WebSocket events, the rules engine and the adapters listed in
-:doc:`radios`, so a product needs no separate controller or gateway beside it.
+MiniHub connects devices that use different protocols on a single Hub. Use the Web
+console to manage devices, run local automation with rules and scenes, and integrate
+other apps through the REST API, WebSocket, or MCP.
 
-Vendor clouds and OEM code are not
-compiled into the firmware. They arrive at run time as Store modules, or they
-live in a product tree under ``application/``.
+If you are new, read :doc:`introduction`, build and flash firmware per
+:doc:`getting_started`, then open :doc:`web_console` to finish network setup and verify
+devices.
 
-Automation talks to :ref:`points <point>` rather than to protocols. One device is one point, and
-a rule keeps working after that device moves to a different radio.
+Guide by task
+-------------
 
-Where to start
---------------
+* **Connect devices:** Confirm :doc:`networking` and :doc:`radios`, then provision by
+  protocol. For MQTT devices, see :doc:`mqtt`.
+* **Understand device state:** Start with :doc:`data_model` for points, then
+  :doc:`data_flow` and :doc:`device_widgets`.
+* **Configure automation:** Use :doc:`rules` when conditions match, and call
+  :doc:`scenes` when you need a grouped action.
+* **Develop plugins or external apps:** Start at :doc:`plugins/first_plugin`, or open
+  :doc:`api/index` for the API you call.
+* **Customize and ship a product:** Pick a :doc:`reference product <application/index>`,
+  then read :doc:`host_customization`, :doc:`production`, and :doc:`ota`.
+* **Troubleshoot:** Use :doc:`troubleshooting` by symptom, or check :doc:`limits` and
+  :doc:`on_device_storage`.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 30 34 36
-
-   * - What you want to do
-     - Start here
-     - Then
-   * - Decide whether MiniHub fits your product
-     - :doc:`introduction`
-     - :doc:`architecture`, :doc:`radios`, :doc:`faq`
-   * - Build and flash the default Host
-     - :doc:`getting_started`
-     - :doc:`networking`, :doc:`web_console`, :doc:`ota`
-   * - Ship your own product (board, partitions, config)
-     - :doc:`application/index`
-     - :doc:`host_customization`, :doc:`production`
-   * - Write a Store module
-     - :doc:`plugins/first_plugin`
-     - :doc:`plugins/overview`, then the tier you chose
-   * - See where sessions, devices, rules and scenes are stored
-     - :doc:`on_device_storage`
-     - :doc:`architecture`, :doc:`security`
-   * - Drive a Hub from your own app or cloud
-     - :doc:`api/host_rest`
-     - :doc:`data_model`, :doc:`rules`, :doc:`data_flow`
-   * - Add a device type or reskin the console
-     - :doc:`type_catalog`
-     - :doc:`web_console`, :doc:`data_flow`
-
-Words that this guide uses in a fixed sense (point, adapter, Store, tier, ABI)
-are collected in :doc:`glossary`. The repository layout, directory by
-directory, is in :doc:`source_tree`.
-
-Upstream platform docs are not duplicated here:
-
-* `ESP-IDF Programming Guide <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/>`_
-* `ESP-Matter Programming Guide <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/>`_
+Upstream docs: `ESP-IDF Programming Guide <https://docs.espressif.com/projects/esp-idf/en/latest/|idf_target|/index.html>`_,
+`ESP-Matter Programming Guide <https://docs.espressif.com/projects/esp-matter/en/latest/|idf_target|/index.html>`_.
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: Start here
+   :caption: Quick start
 
    introduction
-   glossary
    getting_started
-   source_tree
+   web_console
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
    :caption: How the Hub works
 
    architecture
-   on_device_storage
-   data_flow
-   type_catalog
    data_model
-   rules
-   networking
-   time
-   limits
+   data_flow
+   device_widgets
+   on_device_storage
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: Radios
+   :caption: Device connectivity
 
    radios
-   matter
-   thread
    zigbee
    ble_mesh
+   thread
+   matter
+   mqtt
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: Cloud and tunnel
+   :caption: Networking and remote access
 
+   networking
    rainmaker
    tailscale
 
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: Product and field
+   :caption: Local automation
 
-   ota
+   time
+   rules
+   scenes
+
+.. toctree::
+   :hidden:
+   :maxdepth: 2
+   :caption: Plugins and API
+
+   plugins/index
+   vibe_coding
+   api/index
+
+.. toctree::
+   :hidden:
+   :maxdepth: 2
+   :caption: Products and field
+
    application/index
    host_customization
    kconfig
    tools
-   web_console
+   security
    production
+   ota
    versions
    releases/index
-   security
 
 .. toctree::
-   :maxdepth: 2
-   :caption: Plugins and APIs
-
-   plugins/index
-   api/index
-
-.. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: Appendix
 
-   vibe_coding
-   troubleshooting
+   glossary
+   source_tree
+   devices_catalog
+   parameters_catalog
+   limits
    faq
+   troubleshooting
    contributing

@@ -6,10 +6,9 @@ Plugin SDK — ESP-IDF
 Overview
 --------
 
-ESP-IDF symbols Host exports to ELF plugins (error codes, logging, HTTP client,
-NVS, heap query, timer, certificate bundle). Full IDF behavior is documented in
-the ESP-IDF programming guide for the Host IDF version; this page is the
-**allowlisted** subset from ``minihub_plugin_sdk/esp_idf.h``.
+``minihub_plugin_sdk/esp_idf.h`` covers errors, logging, HTTP client, NVS, heap queries,
+timers, random numbers, and certificate bundle. Native ELF modules may reference only symbols
+in :ref:`l3-host-export-allowlist`. Behavior follows the ESP-IDF version linked into Host.
 
 .. include-build-file:: inc/esp_idf.inc
 

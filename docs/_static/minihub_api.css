@@ -15,7 +15,7 @@
 
 .mh-api-block > p:first-child,
 .mh-api-block > .rubric:first-child {
-  color: #2980b9;
+  color: #216a98;
   font-weight: 700;
   margin-top: 0;
 }
@@ -70,6 +70,9 @@
 html.writer-html5 .rst-content table.docutils {
   border-collapse: separate;
   border-spacing: 0;
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
 }
 
 html.writer-html5 .rst-content table.docutils td,
@@ -78,6 +81,15 @@ html.writer-html5 .rst-content table.docutils th {
   border-bottom: 1px solid #e1e4e5;
   padding: 0.55em 0.85em;
   vertical-align: top;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Sphinx marks every literal with nowrap. A long path or command then ignores
+   the column width and stretches the table past the page. */
+html.writer-html5 .rst-content table.docutils span.pre {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 html.writer-html5 .rst-content table.docutils thead th {
@@ -115,7 +127,7 @@ img.align-center {
 
 /* Type-catalog tables: bigger, centered icon column; a left accent bar on hover
    so a long table still reads as rows the eye can track. */
-html.writer-html5 .rst-content table.docutils.mh-catalog td:first-child {
+html.writer-html5 .rst-content table.docutils.mh-catalog td:first-child:has(img) {
   width: 92px;
   text-align: center;
   vertical-align: middle;
@@ -146,13 +158,53 @@ html.writer-html5 .rst-content table.docutils.mh-catalog tbody tr:hover {
   white-space: nowrap;
 }
 
-.mh-chip-0 { background: #e8362d; }
+.mh-chip-0 { background: #d73229; }
 .mh-chip-1 { background: #1c8fb8; }
 .mh-chip-2 { background: #0ca678; }
 .mh-chip-3 { background: #c77f0a; }
-.mh-chip-4 { background: #7c5cff; }
+.mh-chip-4 { background: #7150eb; }
 .mh-chip-5 { background: #d6336c; }
 .mh-chip-6 { background: #0a84ff; }
 .mh-chip-7 { background: #30d158; }
 .mh-chip-8 { background: #ff9f0a; }
 .mh-chip-9 { background: #5e5ce6; }
+
+.mh-chip-1,
+.mh-chip-2,
+.mh-chip-3,
+.mh-chip-6,
+.mh-chip-7,
+.mh-chip-8 {
+  color: #101820;
+}
+
+/* RainMaker 自测步骤与交互流程图并排；窄屏改为上下堆叠。 */
+.rainmaker-flow-row {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.rainmaker-flow-row .flow-steps {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rainmaker-flow-row .flow-steps > ol {
+  margin: 0;
+}
+.rainmaker-flow-row .flow-steps > p {
+  margin: 8px 0 0;
+}
+.rainmaker-flow-row .flow-embed {
+  flex: 0 0 262px;
+  width: 262px;
+}
+@media (max-width: 900px) {
+  .rainmaker-flow-row {
+    display: block;
+  }
+  .rainmaker-flow-row .flow-embed {
+    width: 262px;
+    max-width: 100%;
+    margin: 16px auto;
+  }
+}

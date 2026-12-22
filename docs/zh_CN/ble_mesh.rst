@@ -3,247 +3,216 @@ BLE Mesh
 
 :link_to_translation:`en:[English]`
 
-MiniHub 以 **Host 适配器** 运行 BLE Mesh。设备条目在 ``adapters.ble_mesh`` 下。
-JSON 字段（含 ``provision.uuid_filters`` 与 ``provision.bind_models`` ）见
-:doc:`data_model` （ :ref:`adapters-JSON` ）。
+MiniHub 作为 BLE Mesh 配网器（Provisioner）将节点加入 Mesh 网络、绑定模型并同步状态。
+每个可识别的节点对应一个点位。BLE Mesh 配网与通过 BLE 为 Matter 设备配网是不同的操作。
 
-在 ``sdkconfig`` / menuconfig 中打开 ``CONFIG_MINIHUB_BLE_MESH_SDK`` 后直接编译
-（默认协议栈已含 BLE Mesh；若该选项已关掉，脚本会丢掉对应栈）：
+构建
+----
+
+启用 ``CONFIG_MINIHUB_BLE_MESH_SDK``。要显式选择 BLE Mesh 协议栈，执行：
 
 .. code-block:: bash
 
-   ./tools/build_firmware.py -app minihub build
-
-下列 REST 仅在使能 ``CONFIG_MINIHUB_BLE_MESH_SDK`` 时编入固件。启动与 IP 上行见
-:doc:`getting_started`、 :doc:`networking`。
+   ./tools/build_firmware.py --app minihub ble_mesh build
 
 共存
 ----
 
-Zigbee 入网窗口与 BLE Mesh 配网窗口不能同时打开。固件会返回错误字符串（例如
-Zigbee 正在入网，或 BLE Mesh 已在配网）。可用 ``GET /api/radio/provision``
-查询射频 / 配网状态。
+BLE Mesh 可与 Wi-Fi STA 同时运行。若还需运行 Zigbee 或 Thread，须为相应协议栈配置
+外接 UART RCP，见 :doc:`radios`。Zigbee 入网窗口与 BLE Mesh 配网窗口仍然互斥。
 
 运行时配置
 ----------
 
-在 ``/data/config/adapters.json`` 中启用：
+在 Web 控制台的 **配置** → **适配器配置** 中启用 BLE Mesh
+（``adapters.ble_mesh.enabled: true``）。在 **概览** 页的 BLE Mesh 分组中选择
+**允许入网**，让待配网设备进入未配网状态。窗口状态见 :ref:`radios-permit`。
 
-.. code-block:: JSON
-
-   {
-     "adapters": {
-       "ble_mesh": {
-         "enabled": true,
-         "provision": {},
-         "devices": []
-       }
-     }
-   }
-
-设置 ``adapters.ble_mesh.enabled``。配网策略在 ``provision`` （
-``uuid_filters`` / ``bind_models`` ）。已绑定节点在 ``devices[]``。
-条目带 ``models[]`` 时由它决定能力；不带时由 ``type`` 决定 —— 看能力映射表为
-该类型认识哪些参数。最终没有任何已知能力的条目会被跳过并记日志。
-字段见 :ref:`adapters-JSON`。
-JSON 包可 **合并** 额外 bind/过滤默认值（演示
-``examples/plugins/ble_mesh_pack`` ）； **不要** 用 JSON 发明 ``devices[]``。
+设备筛选、模型绑定和已绑定节点的配置见 :ref:`BLE Mesh 适配器配置 <zh-ble-mesh-config>`。
+JSON 配置包可补充设备筛选和模型绑定的默认设置，示例见 :src:`examples/plugins/ble_mesh_pack`。
+不要通过配置包向 ``devices[]`` 添加节点。
 
 能力映射表
 ----------
 
-适配器对节点做的每件事都来自一张表：固件镜像里的
-``components/minihub_ble_mesh/config/ble_mesh_map.json``。它描述
-*model → 能力 → 类型 → 参数 → 命令*：
+构建时，``components/minihub_ble_mesh/config/ble_mesh_map.json`` 会编入固件。
+该文件使用 ``models[]``、``classify[]``、``params[]``、``controls[]`` 和
+``sensors[]`` 描述映射，并使用参数目录中的标准参数名。BLE Mesh 适配器会使用
+上述五个区域完成设备识别、分类、参数初始化、控制和状态解码。
 
-* ``models[]`` — Hub 认识的 Composition 模型，各自带能力位、对应的客户端模型、
-  读回状态用的 ``get`` opcode，以及 ``devices[]`` 条目可以写的名字
-  （``cap`` 与公开的 ``alias`` ）
-* ``classify[]`` — 哪些能力、哪些传感器属性让一个节点成为 ``light`` /
-  ``switch`` 或某个传感器类型
-* ``params[]`` — 节点暴露的参数，含访问权限与默认值
-* ``controls[]`` — 哪个参数由哪条 Mesh 消息驱动
-* ``sensors[]`` — 传感器属性如何解码：字节数、有无符号、缩放、「值未知」
-  哨兵与目录上下界
+适配器先从节点的组成数据（Composition Data）取得模型列表，
+并将模型 ID 转换为能力；再根据能力及 Sensor Property ID 选择设备类型并建立
+``props.params``。控制和上报沿同一组标准参数反向或正向转换。
 
-这张表决定绑定名单、AppKey 绑定的客户端模型、种子参数与下发命令。新增一种设备
-类型是改 JSON，不是改固件。``provision.bind_models`` 里的策略 **不会** 替换这份
-绑定名单：Host 绑定表里已知的全部模型，**再加上** 策略点名的模型 —— 所以 JSON
-包可以追加厂商模型，而不会挤掉内置那些。
+.. list-table:: BLE Mesh 运行时使用的映射字段
+   :header-rows: 1
+   :widths: 14 23 41 22
+
+   * - JSON 区域
+     - 当前生效的字段
+     - 字段如何组合并产生结果
+     - 当前限制或补充
+   * - ``models[]``
+     - ``id``、``cap``、``also``、``client``、``get``、``alias``
+     - ``id`` 是节点组成数据中的 Model ID，``cap`` 是该模型对应的能力。
+       ``also`` 补充同时具备的能力；``client`` 和 ``get`` 指定绑定及读取状态所需的
+       客户端模型和 Get 操作；``alias`` 是 ``devices[].models[]`` 可使用的公开名称。
+     - 未出现在表中的模型不会产生能力，也不会自动进入绑定和读取流程。
+   * - ``classify[]``
+     - ``type``、``priority``、``any_caps``、``all_props``、``any_props``
+     - 规则把 ``models[]`` 得到的能力和节点公布的 Sensor Property ID 组合成点位
+       ``type``。规则同时匹配时，``priority`` 较高者优先。
+     - 没有任何规则匹配时，只记录日志并增加未分类节点计数，不注册点位。
+   * - ``params[]``
+     - ``cap``、``prop``、``param``、``access``、``init``
+     - ``cap`` 或 ``prop`` 将设备能力或 Sensor Property ID 对应到标准参数
+       ``param``。参数还必须属于所选 ``type`` 的参数目录，才会以 ``init`` 初值和
+       ``access`` 访问属性加入 ``props.params``。
+     - 映射表不能凭空增加节点没有提供的模型或传感器属性。
+   * - ``controls[]``
+     - ``param``、``kind``、``model``、``fallback``、``field``
+     - ``param`` 选择 MiniHub 参数；其余字段选择写入函数、目标服务端模型和协议
+       字段。首选 ``model`` 不可用时可使用 ``fallback``，例如在 Lightness 与
+       Generic Level 之间回退。
+     - 只能使用适配器已实现的写入函数。
+   * - ``sensors[]``
+     - ``property``、``param``、``size``、``signed``、``scale``、``unknown``、
+       ``bool_threshold``、``min``、``max``
+     - ``property`` 是 Sensor Property ID，``param`` 是目标标准参数。其余字段定义
+       原始字节长度、符号、缩放、未知值、布尔阈值和取值范围，解码结果写入
+       ``props.params``。
+     - 字节长度和特殊值必须符合对应的 Bluetooth SIG Sensor Property 定义。
+   * - ``report``
+     - ``group``、``period_s``、``retransmit_count``、``retransmit_ms``、``ttl``
+     - 配置节点 Publication 和 Hub 本地客户端模型订阅，用于主动状态上报。
+     - 只有加载了有效配置后，Hub 才会配置 Publication 和订阅状态组。
+
+映射表决定要绑定的模型、需要绑定应用密钥（AppKey）的客户端模型、参数初始值和控制命令。
+对于适配器已有读写实现且参数目录已定义的模型，可通过修改 JSON 增加设备类型，无需修改固件代码。
+``provision.bind_models`` 指定的是额外的绑定项。配置包可通过该字段追加厂商模型，不会替换内置模型。
 
 OEM 不重编也能覆盖这张表：把同样结构的文件放在
 ``/store/preinstall/ble_mesh_map.json`` （modstore 镜像）或
-``/data/config/ble_mesh_map.json`` （storage 分区）。靠后的文件替换它点名的行，
-没点名的行保留内置值。
+``/data/config/ble_mesh_map.json`` （storage 分区）。按上述顺序加载时，后加载的文件仅覆盖其中列出的条目。
+有效的 ``report`` 配置会替换原有上报设置；省略该配置或配置无效时保留原设置。
 
-``tools/test_ble_mesh_map.py`` 在这张表与组件目录（widget catalog）、适配器查找
-的控制字段、仓库公开的模型名字，或它引用的蓝牙 SIG 特性尺寸发生漂移时报错。
-
-Composition 没有命中任何 ``classify[]`` 规则的节点 **不会** 获得点位：它只被
-记日志并计入未分类计数，绝不冒充成可控开关。
+``tools/test_ble_mesh_map.py`` 检查映射表与控件目录、适配器使用的控制字段、公开的模型名称
+以及蓝牙 SIG 规定的特征值长度是否一致。发现不一致时，脚本会报错。
+``tools/test_capability_map.py`` 还检查 JSON 结构及标准参数名；它不代替 BLE Mesh
+专用的运行时一致性检查。
 
 设备类型
 --------
 
-``light``
-   OnOff / Level / Lightness / CTL / HSL。
+内置 ``classify[]`` 按优先级匹配节点：
 
-``switch``
-   仅 OnOff。
+* **传感器**：按 Sensor Property ID 匹配 ``sensor_temp_humidity``、``sensor_air_quality``、
+  ``sensor_illuminance``、``sensor_occupancy`` 或 ``sensor_motion``。例如，温湿度传感器
+  须同时提供湿度（``0x0076``）和温度（``0x004F`` 或 ``0x0075``）。
+* **灯** （``light``）：具有 Lightness、CTL、HSL 或 Level 能力之一。
+* **开关** （``switch``）：具有 OnOff 能力且未匹配更高优先级的规则。
 
-BLE Mesh 上做不到的：
+以下参数或设备类型不受当前 BLE Mesh 适配器支持：
 
-* ``intensity`` —— Mesh 灯光模型没有强度通路。类型目录给 ``light`` 列了它，
-  但 Mesh 适配器从不种子它，写入它返回 ``ESP_ERR_NOT_SUPPORTED``。
-* ``sensor_contact`` / ``sensor_smoke`` / ``sensor_tamper`` / ``sensor_water`` /
-  ``pm25`` / ``speaker`` —— 蓝牙 SIG 没有对应的传感器属性，也没有音频模型。
-  只能靠厂商模型承载，映射表变不出来。
-* ``battery`` —— Generic Battery 模型尚未进表。
+* ``intensity`` — 类型目录中的 ``light`` 包含此参数，但 Mesh 照明模型没有对应的控制命令。
+  适配器不会初始化此参数，写入时返回 ``ESP_ERR_NOT_SUPPORTED``。
+* ``sensor_contact``、``sensor_smoke``、``sensor_tamper``、``sensor_water``、
+  ``pm25`` 和 ``speaker`` — 内置映射未定义这些类型或参数的处理规则。
+* ``battery`` — 映射表尚未包含 Generic Battery 模型。
 
 状态同步
 --------
 
-出厂的 ``ble_mesh_map.json`` 带有 ``report`` 块。绑定完成后，每个本地 client model
-会订阅该 group，节点上每个被绑定的 Server model 都会收到一条 Config Model
-Publication Set。于是发布的 Status 与 Get 的回复走同一套解码：generic 与 light
-回调以 publish 事件为门（ ``ESP_BLE_MESH_GENERIC_CLIENT_PUBLISH_EVT`` 、
-``ESP_BLE_MESH_LIGHT_CLIENT_PUBLISH_EVT`` ），sensor 回调不看事件、只按 opcode
-分派。墙面开关或插座发布 OnOff Status 时，Hub 点位不必再发一次 Get 就会更新。
+Hub 不会周期性查询 BLE Mesh 节点的状态。收到节点响应或主动上报前，界面可能显示映射表中的
+``init`` 初始值，不能据此判断设备的实际状态。
 
-Get 路径（绑定完成、Set 回复、Hub 重启时的读回；无 ``report`` 时状态同步也只靠它）：
+* **首次绑定后**：Hub 根据映射表中的 ``client`` 和 ``get`` 向已绑定的模型发送 Get 请求。对于 Sensor Server，
+  Hub 先请求传感器描述符，再发送 Sensor Get 读取所有传感器属性。
+* **Hub 重启后**：Hub 根据 NVS 中保存的模型绑定记录重新读取状态。
+  已保存传感器属性 ID 时，Hub 直接发送 Sensor Get，不再请求描述符。
+* **运行期间**：Hub 根据 Set 响应或节点主动上报的状态更新点位。例如，用户按下墙面开关后，
+  Hub 收到 OnOff Status 消息即可更新开关状态，无需另发 Get 请求。
 
-* model 绑定完成时：每个已绑定且 ``models[]`` 行声明了 ``get`` opcode 的模型各取
-  一次，带 Sensor Server 的节点还要取 Sensor Descriptor。
-* descriptor 回答之后再取一次：它给出 property id，一条不带 property 操作数的
-  Sensor Get 就把全部属性取回。
-* 每次 Set 的回复。
-* Hub 重启时：按 NVS 里随设备保存的 ``(model, elem)`` 绑定列表再 Get 一遍（已存过的
-  Sensor Server 只发 Sensor Get，不再 Descriptor）。
+主动上报配置
+^^^^^^^^^^^^
 
-``ble_mesh_adapter_poll()`` 直接返回：适配器轮询任务不会去取 Mesh 状态。映射表
-标为可读的参数背后都有一条 Get。在 Get 或发布的 Status 到来之前，参数显示的是映射表
-里的 ``init`` 值。在绑定列表出现之前配过网的设备仍能控制，但会停在 ``init``，直到有
-命令或重新配网。``report`` 首次启用时已经在网上的节点，需要重新配网（或补一条
-Publication Set）才会向 Hub 的 group 发布。
+Hub 的客户端模型订阅 ``report.group`` 指定的组地址。节点完成模型绑定后，Hub 发送
+Config Model Publication Set，配置节点向该组地址发布状态。
+首次启用 ``report`` 时，请对已入网的节点重新配网，或向这些节点补发该消息。
+仅重启 Hub 不会更新节点的发布配置。
 
-默认 ``report`` 块：
+``ble_mesh_map.json`` 中的默认配置如下：
 
 .. code-block:: json
 
-   "report": { "group": "0xC001", "period_s": 30, "retransmit_count": 2,
-               "retransmit_ms": 200, "ttl": 3 }
+   {
+     "report": { "group": "0xC001", "period_s": 30, "retransmit_count": 2,
+                 "retransmit_ms": 200, "ttl": 3 }
+   }
 
-去掉该块，或用一份不含它的 overlay：Hub 不向节点写 Publication，本地 client
-model 也不订阅状态 group；状态同步只靠上面的 Get 路径。
+如果各配置层均未提供有效的 ``report``，Hub 不配置节点发布，也不订阅状态组，仅通过 Get 和 Set 的响应同步状态。
 
 字段取值：
 
-* ``period_s`` —— 必须能被 Model Publication Period 那个字节精确编码。63 秒以内按
-  1 秒步进，之后按 10 秒、再按 10 分钟步进。编码不出的值只记日志并拒绝，不会就近
-  取整。
-* ``group`` —— 必须是 group 地址。``ESP_BLE_MESH_ADDR_IS_GROUP`` 拒绝的值会让上报
-  保持关闭，只留一行日志。
-* ``ttl`` —— 取 0–127；255 表示沿用节点自己的默认值。
+* ``period_s`` — ``0`` 关闭周期发布。非零值必须能用 1–63 个步长精确表示，
+  步长为 1 秒、10 秒或 600 秒。例如，70 秒有效，64 秒无效。
+* ``group`` — 必须是组地址。
+* ``retransmit_count`` — 重传次数，取 0–7。启用重传时，``retransmit_ms`` 须为 50 的正整数倍。
+* ``ttl`` — 取 0–127；255 表示沿用节点自己的默认值。
 
-节点拒绝该周期时，Hub 会不带周期再配一次，该节点此后只在状态变化时发布。
+若模型返回“发布参数无效”，Hub 会将周期设为 0 后重试一次。重试成功后，该模型仍可在状态变化时发布消息。
 
-REST 接口
----------
-
-总览见 :doc:`api/host_rest`。
-
-* ``POST /api/ble_mesh/permit_provision`` — 打开或关闭配网窗口
-* ``POST /api/ble_mesh/devices`` — 删除设备（遗留接口；适配器 ``ble_mesh`` ）
-* ``GET /api/radio/provision`` — 射频 / 配网共存状态。这一条 **不** 受
-  ``CONFIG_MINIHUB_BLE_MESH_SDK`` 门控：它始终注册，没编进去的栈就回 ``false``
+REST 接口（自动化时）
+---------------------
 
 配网窗口
 ^^^^^^^^
 
-请求体 JSON 可选。 ``seconds`` 缺省 60。 ``0`` 关闭窗口。
-LCD 概览在 BLE Mesh 适配器启用时也有「允许入网」按钮，与 Web 调用同一
-``permit_provision`` 路径；开窗 / 关窗会发 ``radio.permit_opened`` /
-``radio.permit_closed``，屏与 Web 都会刷新状态。
+``POST /api/ble_mesh/permit_provision`` 仅在编入 BLE Mesh 时可用。
+若协议栈尚未运行，打开窗口会尝试启动协议栈。设置 ``seconds: 0`` 会关闭窗口并中止正在进行的配网。
 
-窗口实际长度并不等于 ``seconds``：到期时若仍有配网进行中，Hub 会把它 **延长一次**
-30 秒，第二次到期就中止卡住的配网并关窗。所以 60 秒的请求最长会占用射频约 90 秒。
-另请注意 BLE Mesh 属于 Wi-Fi 那一组：使能 Zigbee 时，启用 Wi-Fi 与 BLE Mesh，不启用 Zigbee。
-日志为 ``adapter 'zigbee' not started (radio mutex)`` （见 :doc:`radios`）。
+若窗口到期时仍有设备正在配网，Hub 会将窗口延长 30 秒，且只延长一次。
+若延长后配网仍未完成，Hub 将中止配网并关闭窗口。例如，``seconds`` 为 60 时，窗口最长可保持打开约 90 秒。
+
+运行示例前，按 :ref:`rest-login` 设置 ``HUB`` 并取得 ``cookies.txt``。
 
 .. code-block:: bash
 
-   curl -s -X POST http://HUB/api/ble_mesh/permit_provision \
+   curl -fsS -b cookies.txt -X POST "$HUB/api/ble_mesh/permit_provision" \
      -H 'Content-Type: application/json' \
      -d '{"seconds":60}'
 
-移除设备（遗留）
-^^^^^^^^^^^^^^^^
+移除设备
+^^^^^^^^
 
-``POST /api/ble_mesh/devices`` 用于移除设备。若请求体未写 ``adapter``，
-处理函数会注入 ``ble_mesh``。语义与 Hub 点位移除相同。
-
-.. code-block:: JSON
-
-   { "point_id": "mesh.light.1" }
+按 :ref:`radios-remove` 删除节点。Hub 会尝试清理本地配网数据库，成功响应不代表
+远端节点已复位。若要将节点加入其他 Mesh 网络，请按设备说明复位节点。
 
 射频 / 配网状态
 ^^^^^^^^^^^^^^^^
 
-``GET /api/radio/provision`` 返回 JSON，包括 Zigbee / BLE Mesh / Matter 是否编入、
-Zigbee 入网或 BLE Mesh 配网是否进行中，以及表示射频关键窗口的 ``busy`` 标志。
-再开另一个入网/配网窗口前先查此接口。
+即使未编入 BLE Mesh，也可查询 ``GET /api/radio/provision``。
+``ble_mesh_available`` 表示固件是否包含 BLE Mesh，``ble_mesh_running`` 表示协议栈是否运行。
+``ble_mesh_provisioning`` 在配网窗口打开期间也为 ``true``，不能据此判断已有节点开始配网。
 
 控制
 ----
 
 节点绑定后，用 ``POST /api/command`` 与 Hub ``point_id`` 控制（OnOff 模型：
-``turn_on`` / ``turn_off`` / ``toggle`` ）。见 :doc:`api/host_rest`。
+``turn_on`` / ``turn_off`` / ``toggle`` ）。见 :doc:`api/rest_api`。
 
-点位身份与插件扩展
+.. _ble-mesh-device-info:
+
+设备信息与插件关联
 ------------------
 
-每台 BLE Mesh 节点对应 **一条** Host 点（``ble_mesh.bm_XXXX``，与 Zigbee 相同的
-``<protocol>.<device>`` 约定）。旧版 ``{type}/bm_XXXX`` 在 NVS 加载时迁移。登记时
-适配器写入顶层身份字段（不是类型目录参数 / 概览页滑条）：
+每个 BLE Mesh 节点对应一个点位。注册点位时，若已获取设备 UUID，适配器将其写入
+``props.uuid``，格式为 32 位十六进制字符串，不含 ``0x`` 前缀。
 
-* ``props.uuid`` — 节点 Device UUID 十六进制（Mesh 没有 Zigbee ``ieee``）
-* ``props.manufacturer`` — Composition Page 0 **Company ID** （Bluetooth CID）。
-  ``0x02E5`` 写成 ``Espressif``，其余写成 ``0xNNNN``。**不是** ZCL Basic 字符串
-* ``props.model`` / ``props.sw_version`` — Product ID / Version ID 的 ``0xNNNN``
-* ``props.category`` — BLE Mesh Host **不** 填写。缺省时 UI 用类型目录标签
-  （``light`` →「灯」）。插件可 merge 产品名作为品类
+节点组成数据（Composition Data Page 0）中的厂商标识（CID）非零时，适配器还会写入以下字段：
 
-运行参数（``props.params.<name>.value``）登记时按节点能力种子 —— 已配网节点看
-Composition，``devices[]`` 条目看声明的 ``type`` —— 默认值取 ``params[]`` 里写的
-（``power`` / ``brightness`` / ``cct`` / ``hue`` / ``saturation``），遥测与 ``set``
-命令按读-改-写更新（``brightness`` → Lightness/Level，``hue``/``saturation`` → HSL Set，
-``cct`` → CTL）。**不得** ``minihub_point_set`` 整份替换 ``props``，否则会冲掉
-uuid / 厂商 / ``owner`` / ``ota`` / 其他参数。
+* ``props.manufacturer``：CID 为 ``0x02E5`` 时写入 ``Espressif``，其他非零值写为 ``0xNNNN``。
+* ``props.model``：产品标识（PID），格式为 ``0xNNNN``。
+* ``props.sw_version``：版本标识（VID），格式为 ``0xNNNN``。
 
-插件（JS）按 ``props.manufacturer`` 匹配（本地过滤，如打包的
-``catalog.json``），写在同一 ``point_id`` 上：
-
-* **关联** — 写入 ``props.owner`` = 插件 ``adapter`` 名。该槽在
-  ``adapters.json`` 为 ``enabled`` 时，总览把卡片挪到厂商分组（文案见
-  ``meta.json`` ``filter_label``）。**不需要** 云端目录。
-* **OTA 标记** — 由插件在自己的检查判定有固件可升时 merge ``props.ota``
-  （``available``、``version``，可选 ``url`` / ``file`` / ``size``）；其中 Hub
-  只会用 ``file`` / ``url`` / ``version``。示例::
-
-     {
-       "ota": {
-         "available": true,
-         "version": "1.2.3",
-         "url": "https://vendor.example/fw.bin",
-         "file": "/data/ota/aabbccddeeff0011.bin",
-         "size": 524288
-       }
-     }
-
-启动终端 OTA（Mesh Firmware Update / BLOB）可用适配器命令 ``ota`` /
-``start_ota`` （``params`` 中可选 ``path`` / ``file_path`` / ``url``），或 Host
-``minihub_ble_mesh_ota_offer(point_id, file_path)``。空中传图未接通前，这些
-接口返回 ``ESP_ERR_NOT_SUPPORTED`` 并打清晰日志 — 插件现在仍可发布
-``props.ota``。
-
-``MINIHUB_PLUGIN_DIRS`` 含该插件目录时才会打包 ``.mhub``。
+插件可根据设备 UUID 或厂商和产品标识 :ref:`关联设备 <radios-owner>`。

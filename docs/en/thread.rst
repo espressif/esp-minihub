@@ -3,67 +3,80 @@ Thread
 
 :link_to_translation:`zh_CN:[中文]`
 
-MiniHub's ``thread`` adapter runs an OpenThread Border Router. On-chip Thread
-and on-chip Zigbee are not started together; UART RCP Thread can start beside
-Zigbee (if Zigbee also uses UART RCP on the same UART port, Zigbee starts and
-Thread does not). Summary table: :doc:`radios`.
+Thread is an IPv6 mesh over IEEE 802.15.4. MiniHub runs an OpenThread Border Router
+that forwards IPv6 between the Thread network and Ethernet or Wi-Fi LAN. The
+``thread`` adapter does not register device points. Device commissioning steps are in
+:ref:`matter-over-thread`.
 
-Radio path
-----------
+Build
+-----
 
-Choose under *MiniHub → Thread*:
+Open ``menuconfig`` per the :ref:`Matter build steps <matter-build>`.
 
-* **Native** (``CONFIG_MINIHUB_THREAD_RADIO_NATIVE``) — Host SoC IEEE 802.15.4.
-  On-chip Thread is not started when Wi-Fi or BLE Mesh is also ``enabled``.
-* **UART Spinel RCP** (``CONFIG_MINIHUB_THREAD_RADIO_UART_RCP``) — Host talks to
-  an external radio (ESP32-C6 or ESP32-H2) over UART Spinel. Host Wi-Fi and
-  Thread then use separate radios. Defaults: UART port 1, 460800 baud, Host
-  RX GPIO4 / TX GPIO5 (``CONFIG_MINIHUB_THREAD_RCP_*``).
+Under **MiniHub → Builtin Adapters → Thread**, enable **Enable Thread radio**
+(``CONFIG_MINIHUB_THREAD_ADAPTER``). That option also selects
+``CONFIG_MINIHUB_MATTER_ADAPTER``.
 
-Bring-up: ``MINIHUB_THREAD_UART_RCP=1 ./tools/build_firmware.py --app minihub thread build``
-(applies ``configs/sdkconfig/feature/thread_uart_rcp.defaults``). Wire common GND,
-Host TX→RCP RX and Host RX→RCP TX; flash ESP-IDF ``examples/openthread/ot_rcp`` at
-the same baud. Enable ``adapters.wifi`` and ``adapters.thread``, then check
-``GET /api/thread/status``.
+Choose the radio under **Thread IEEE 802.15.4 radio**:
 
-External RCP probe
-------------------
+* **Native** (``CONFIG_MINIHUB_THREAD_RADIO_NATIVE``, default) — on-chip radio and
+  Ethernet uplink. Do not enable Wi-Fi STA, BLE Mesh, or on-chip Zigbee at the same time.
+* **UART Spinel RCP** (``CONFIG_MINIHUB_THREAD_RADIO_UART_RCP``) — external
+  co-processor; uplink over Ethernet or Wi-Fi STA. Set port and pins under **UART
+  Spinel RCP** to match wiring.
 
-``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND`` (default on) checks that
-the external RCP answers before the border router starts. With no reply the
-border router stays down and the Host keeps running. The probe runs only when
-Thread is enabled.
+If you previously set ``MINIHUB_THREAD_UART_RCP=1``, clear it before switching back to
+**Native**. Clearing the variable alone does not reset a saved radio mode.
 
-The two options under *UART RCP probe method* may both be on, or both off:
+.. _thread-rcp:
 
-* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL`` — retry every
+UART RCP wiring and probe
+-------------------------
+
+Wiring, default pins, and dual-RCP rules are in :ref:`radios-rcp`. Thread uses:
+
+``CONFIG_MINIHUB_THREAD_RCP_UART_PORT``,
+``CONFIG_MINIHUB_THREAD_RCP_UART_BAUD``,
+``CONFIG_MINIHUB_THREAD_RCP_UART_RX_GPIO``, and
+``CONFIG_MINIHUB_THREAD_RCP_UART_TX_GPIO``.
+
+``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_WORKAROUND`` is on by default. The two retry
+modes are independent:
+
+* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL`` (default on) — retry every
   ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_POLL_INTERVAL_SEC`` seconds (default 60).
-* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ`` — off by default. When on, a level
-  interrupt wakes the retry. ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO``
-  must be a dedicated detect pin, not UART RX or TX. ``-1`` leaves the
-  interrupt unarmed. The trigger is low (default) or high.
+* ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ`` (default off) — dedicated sense pin,
+  not UART RX or TX. Pin from ``CONFIG_MINIHUB_THREAD_UART_RCP_PROBE_IRQ_GPIO``
+  (``-1`` disables interrupt). Default active low; active high is supported.
 
-Adapter behaviour
------------------
+Starting and stopping the Border Router
+---------------------------------------
 
-A border router registers no Hub points and has no ``devices[]``.
+1. Check radio combinations in :doc:`radios` and connect Ethernet or Wi-Fi. Wi-Fi
+   uplink requires Wi-Fi STA enabled.
+2. In the Web console under **Config** → **Adapters**, enable Thread and save. To stop,
+   clear the checkbox and save.
+3. Confirm startup through the :ref:`Border Router status API <rest-thread-status>`.
+   If the Hub is still waiting for an external RCP, check :ref:`wiring, baud, and RCP
+   firmware <radios-rcp>`.
 
-Enable ``CONFIG_MINIHUB_THREAD_ADAPTER`` (also ``select``s ``MINIHUB_MATTER_ADAPTER``).
-Keep CHIP ``CONFIG_ENABLE_WIFI_STATION`` off so MiniHub owns STA. Dataset:
-``GET`` / ``POST /api/thread/dataset``; live role/channel from ``GET /api/thread/status``.
-Fields: :doc:`data_model` (:ref:`adapters-JSON`).
+Automation can call the :ref:`start/stop APIs <rest-thread-start-stop>`. Stopping the
+Border Router does not delete the network dataset.
 
-Start or stop the border router (no body; same login as other writes). These
-routes exist only with that option:
+Creating or joining a Thread network
+------------------------------------
 
-* ``POST /api/thread/start`` — JSON ``status`` is ``ok``, or an ``esp_err``
-  name plus optional ``message``
-* ``POST /api/thread/stop`` — same ``status`` field; ``ok`` when the stack was
-  already down
+The operational dataset holds network key, channel, and related parameters. The Hub
+keeps it in ``adapters.thread.dataset`` and reuses it on later starts. Setting
+``adapters.thread.channel`` alone does not change the channel.
 
-A JSON pack that injects a Thread ``devices[]`` creates paper devices nothing can
-talk to, and a ``thread_ota`` plugin would have nothing to update, so do not
-ship one. That is a convention, not an enforced limit: the validator lists
-``thread`` as an injectable Host adapter and the Host pack loader merges the
-devices into ``adapters.thread``, where the border router ignores them. Such a
-pack loads normally and simply has nothing to talk to.
+* **New network** — On first start, if no dataset is configured, the Hub creates a
+  network and saves the dataset.
+* **Join existing** — Obtain the operational dataset from the target network and write
+  it through the :ref:`dataset API <rest-thread-dataset>`. Do not leak the dataset in
+  logs, screenshots, or public configuration.
+
+.. warning::
+
+   Writing an empty dataset attempts to form a new network. Devices on the previous
+   network do not migrate automatically.

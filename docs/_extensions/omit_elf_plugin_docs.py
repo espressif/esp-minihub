@@ -2,16 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Hide L3 native ELF plugin material from the HTML build.
 
-``HIDE_L3`` adds the Sphinx tag ``hide_l3`` and drops the L3 chapter files.
-RST keeps the text inside ``.. only:: not hide_l3``. Set ``HIDE_L3 = False``
-to publish those chapters and passages again.
+Public builds add the Sphinx tag ``hide_l3`` and omit L3 chapter files.
+Set ``MINIHUB_DOCS_INCLUDE_L3=1`` and use a separate build directory to
+build the native SDK and ``.. only:: not hide_l3`` content.
 """
 
 from __future__ import annotations
 
+import os
 from posixpath import normpath
+import re
 
 from docutils import nodes
+from sphinx.errors import ConfigError
 
 # Docnames relative to docs/en or docs/zh_CN (no .rst).
 _DOCNAMES = {
@@ -49,9 +52,8 @@ _TITLES = {
     "api/plugin_sdk_freertos": "Plugin SDK — FreeRTOS",
 }
 
-# Deployed HTML omits L3. Flip to False to publish the chapters and the
-# ``.. only:: not hide_l3`` passages.
-HIDE_L3 = True
+# Deployed HTML omits L3 unless the native profile is explicitly selected.
+HIDE_L3 = os.environ.get("MINIHUB_DOCS_INCLUDE_L3") != "1"
 
 
 def _on_config(app, config) -> None:
@@ -85,7 +87,7 @@ def _title(docname: str, language: str, fallback: str) -> str:
 
 
 def _on_missing(app, env, node, contnode):
-    if node.get("reftype") != "doc":
+    if "hide_l3" not in app.tags or node.get("reftype") != "doc":
         return None
     docname = _resolve(node.get("refdoc") or "", node.get("reftarget") or "")
     if docname not in _DOCNAMES:
@@ -110,25 +112,46 @@ _L3_MARKERS = (
     "dlclose",
     "MINIHUB_MODULE_ABI",
 )
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
 
 
 def _drop(node: nodes.Node) -> None:
     """Remove ``node``, and its list too if that list became empty."""
     parent = node.parent
-    if parent is None:
+    if parent is None or node not in parent:
         return
     parent.remove(node)
     if isinstance(parent, (nodes.bullet_list, nodes.enumerated_list)) and not parent.children:
         _drop(parent)
 
 
-def _strip_generated(app, doctree, docname) -> None:
-    """Drop L3 material from a build that publishes no L3 chapters.
+def _slice_inline(node: nodes.Node, start: int, end: int) -> nodes.Node | None:
+    """Copy the marked-up inline text within a plain-text character range."""
+    length = len(node.astext())
+    if end <= 0 or start >= length:
+        return None
+    if start <= 0 and end >= length:
+        return node.deepcopy()
+    if isinstance(node, nodes.Text):
+        return nodes.Text(node.astext()[max(0, start):end])
+    if isinstance(node, nodes.Element):
+        copy = node.copy()
+        offset = 0
+        for child in node.children:
+            kept = _slice_inline(child, start - offset, end - offset)
+            if kept is not None:
+                copy.append(kept)
+            offset += len(child.astext())
+        if copy.children:
+            return copy
+    return None
 
-    Filtering sentence by sentence is right for a paragraph and wrong for a bullet:
-    cutting the sentence that carries the tier label leaves a bullet with no label,
-    or an empty ``<li>`` when the paragraph is one sentence (Chinese has no ". ").
-    A bullet goes whole.
+
+def _strip_generated(app, doctree, docname) -> None:
+    """Legacy fallback for matches outside explicit ``only`` blocks.
+
+    Mixed paragraphs keep the inline structure of the surrounding sentences.
+    A bullet goes whole because its first sentence may label the entire item.
     """
     if "hide_l3" not in app.tags:
         return
@@ -139,24 +162,35 @@ def _strip_generated(app, doctree, docname) -> None:
         if isinstance(node.parent, nodes.list_item):
             _drop(node.parent)
             continue
-        kept = []
-        for sentence in text.split(". "):
-            sentence = sentence.strip()
-            if not sentence or any(marker in sentence for marker in _L3_MARKERS):
-                continue
-            if not sentence.endswith("."):
-                sentence += "."
-            kept.append(sentence)
+        kept: list[tuple[int, int]] = []
+        start = 0
+        for boundary in (*_SENTENCE_BREAK.finditer(text), None):
+            end = boundary.start() if boundary is not None else len(text)
+            sentence = text[start:end]
+            if sentence.strip() and not any(marker in sentence for marker in _L3_MARKERS):
+                kept.append((start, end))
+            if boundary is not None:
+                start = boundary.end()
         if not kept:
             _drop(node)
             continue
+        children = []
+        for start, end in kept:
+            part = _slice_inline(node, start, end)
+            if part is None:
+                continue
+            if children and children[-1].astext()[-1:] not in ("。", "！", "？"):
+                children.append(nodes.Text(" "))
+            children.extend(part.children)
         node.clear()
-        node += nodes.Text(" ".join(kept))
+        node.extend(children)
 
 
 def setup(app):
     if HIDE_L3:
         app.tags.add("hide_l3")
+    elif "hide_l3" in app.tags:
+        raise ConfigError("MINIHUB_DOCS_INCLUDE_L3=1 conflicts with the hide_l3 tag")
     app.connect("config-inited", _on_config)
     app.connect("missing-reference", _on_missing)
     app.connect("doctree-resolved", _strip_generated)

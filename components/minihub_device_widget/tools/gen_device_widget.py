@@ -12,7 +12,7 @@ git-diffable, meant to be extended by developers):
   model/ui_elements.csv  closed UI enum          (id, label_zh, label_en, description_zh, description_en, binds_zh, binds_en)
 
 They mirror the MiniHub device model layers Device -> Service -> Parameter ->
-UI Element (see docs/en/type_catalog.rst):
+UI Element (see docs/en/device_widgets.rst):
 
   - Upstream lists a device type's parameters ON THE DEVICE
     (`esp.device.lightbulb` -> Name, Power*, Brightness, ...), so a device
@@ -35,13 +35,12 @@ add a device.
 Name-based binding in `parameters.csv`:
   - The catalog is keyed by parameter NAME only - there is no `device` column,
     so no per-device override table and nothing to inherit.
-  - `visible`, `properties`, `min`, `max`, `step` and `unit` are all **defaults
-    for the type**. A registered point (a plugin's `devices.json`) may override
-    them per instance: `props.visible = false` hides a control, a plugin's
-    `min`/`max` wins over the catalog's. The catalog only says what to do when
-    the instance says nothing.
-  - `image` is a repo-relative path (`./images/parameters/<name>.svg`), checked
-    at generation time so a broken link fails the build, not the UI.
+  - `properties`, `min`, `max`, `step` and `unit` are all **defaults for the
+    type**. A registered point (a plugin's `devices.json`) may override them
+    per instance: `props.params.NAME.visible = false` hides a control, a
+    plugin's `min`/`max` wins over the catalog's. The catalog only says what to
+    do when the instance says nothing; visibility is purely an instance field,
+    never a catalog column.
 
 Generated output (never edit by hand; written under --out-dir, normally the
 CMake binary dir — not committed under the component source tree):
@@ -49,18 +48,20 @@ CMake binary dir — not committed under the component source tree):
   - ui_controls.json              structured output (devices/services/
                                   parameters/parameter_catalog/ui_elements/registry)
   - devices.csv                   FLAT runtime registry (device,parameter,
-                                  style,image,device_image,primary_param) -
+                                  style,device_image,primary_param) -
                                   protocol-agnostic: device DISPLAY is
                                   protocol-independent, so the transport
                                   prefix lives in the device registration,
                                   not in this catalog. `device_image` is the
                                   device-class icon override repeated on
                                   every row of that device; `primary_param`
-                                  is repeated the same way. Firmware seeds
-                                  /data/config/devices.csv from the embedded
-                                  C string at boot (not by flashing this file).
+                                  is repeated the same way. The firmware
+                                  stages the source tables; this flat file
+                                  is the generator's join result, used by
+                                  host tests and the optional fallback.
   - minihub_device_widget_gen.c   the same flat registry as an embedded
-                                  fallback CSV for firmware
+                                  fallback CSV, compiled in only when
+                                  CONFIG_MINIHUB_DW_EMBEDDED_CSV is enabled
 
 Usage:
     python3 tools/gen_device_widget.py --out-dir DIR   # model/ -> DIR
@@ -82,20 +83,22 @@ M_SERVICES = "services"
 M_PARAMS = "parameters"
 M_UI = "ui_elements"
 
-# Column order of each model CSV (row 1 header).
-DEVICE_COLS = ["device_id", "parameters", "primary_param", "mandatory_params", "image"]
+# Minimum columns a model CSV must have. Every other column is optional: it is
+# looked up by name at use time (row.get(...)) and an absent column reads as
+# empty, so adding/removing a column needs no change here. This mirrors the
+# runtime loader in minihub_device_widget_model.c (dw_col_index / dw_cell).
+DEVICE_REQ_COLS = ["device_id", "parameters"]
 # RainMaker system services, re-declared for MiniHub (see the module docstring):
 # reference data, NOT part of the generated control registry.
-SERVICE_COLS = ["service_id", "parameters"]
+SERVICE_REQ_COLS = ["service_id", "parameters"]
 # The catalog is keyed by parameter NAME only: it says how a parameter is
-# rendered, not whether a given device shows it. `visible` is an INSTANCE
-# property (a registered point's props.visible), so it is deliberately not a
-# column here - and there is no `device` column either, so the catalog stays a
-# single global lookup instead of a per-device override table.
-PARAM_COLS = ["parameter", "label_zh", "label_en", "data_type", "properties", "min",
-              "max", "step", "unit", "ui_element", "options", "description",
-              "visible", "css", "image", "requires"]
-UI_COLS = ["id", "label_zh", "description_zh", "binds_zh"]
+# rendered, not whether a given device shows it. Visibility is an INSTANCE
+# property (props.params.NAME.visible), so there is no `visible` column here,
+# and no `device` column either - the catalog stays a single global lookup.
+# label_zh is required because it is the fallback language; every other column
+# beyond `parameter` is optional.
+PARAM_REQ_COLS = ["parameter", "label_zh"]
+UI_REQ_COLS = ["id"]
 
 # CSV label column -> language code used in style_json.labels and in the
 # ?lang= query of /api/device_widgets. This is the list for the Python side
@@ -106,15 +109,16 @@ UI_COLS = ["id", "label_zh", "description_zh", "binds_zh"]
 LABEL_COLS = {"label_zh": "zh", "label_en": "en"}
 
 MODEL_FILES = {
-    M_DEVICES: (os.path.join(MODEL_DIR, "devices.csv"), DEVICE_COLS),
-    M_SERVICES: (os.path.join(MODEL_DIR, "services.csv"), SERVICE_COLS),
-    M_PARAMS: (os.path.join(MODEL_DIR, "parameters.csv"), PARAM_COLS),
-    M_UI: (os.path.join(MODEL_DIR, "ui_elements.csv"), UI_COLS),
+    M_DEVICES: (os.path.join(MODEL_DIR, "devices.csv"), DEVICE_REQ_COLS),
+    M_SERVICES: (os.path.join(MODEL_DIR, "services.csv"), SERVICE_REQ_COLS),
+    M_PARAMS: (os.path.join(MODEL_DIR, "parameters.csv"), PARAM_REQ_COLS),
+    M_UI: (os.path.join(MODEL_DIR, "ui_elements.csv"), UI_REQ_COLS),
 }
 
 # Flat columns of the emitted runtime registry (MUST match the C loader, which
 # resolves columns by header name and has NO `visible` column: visibility is an
-# INSTANCE property of the registered point (props.visible), never of the type).
+# INSTANCE property of the registered point (props.params.NAME.visible), never of
+# the type).
 # No `protocol` either: the catalog describes how a device TYPE is rendered,
 # which is protocol-independent. The transport prefix (thread/zigbee/...) is a
 # property of the device REGISTRATION (see minihub_point_resolve_by_type_param).
@@ -122,7 +126,7 @@ MODEL_FILES = {
 # of a device because the registry is flat. `primary_param` is repeated the same
 # way: rows are sorted by parameter name at load time, so position cannot say
 # which param summarises the type.
-CSV_COLS = ["device", "parameter", "style", "image", "device_image", "primary_param"]
+CSV_COLS = ["device", "parameter", "style", "device_image", "primary_param"]
 
 # Closed web-widget set. Spectrum look (hue rainbow, sat, cct) is CSS tone from
 # the parameter name — not extra ui.* types.
@@ -154,10 +158,6 @@ def ui_to_widget(ui):
     return "text"
 
 
-def _uv(x):
-    return str(x).strip().lower() in ("", "true", "1", "yes", "y", "是")
-
-
 def _s(v):
     """Cell value -> stripped string. Empty cells (None) become "" and NOT the
     literal "None" (a plain str(None) would silently corrupt keys)."""
@@ -174,15 +174,20 @@ def _s(v):
 #   ui_rows   : list[dict]                    raw ui_elements.csv rows
 # --------------------------------------------------------------------------
 
-def _read_model_csv(path, cols):
+def _read_model_csv(path, required):
+    """Read a model CSV. Only `required` columns must exist; every other column
+    is read by name at use time via row.get(...) and an absent one reads as "".
+    Keeping all header columns (not just `required`) is what lets callers do
+    pd.get("label_en") / pd.get("requires") / ... without declaring them here."""
     if not os.path.exists(path):
         raise SystemExit(f"model file not found: {path}")
     with open(path, newline="", encoding="utf-8") as f:
         rdr = csv.DictReader(f)
-        missing = [c for c in cols if c not in (rdr.fieldnames or [])]
+        fields = rdr.fieldnames or []
+        missing = [c for c in required if c not in fields]
         if missing:
             raise SystemExit(f"{path}: missing column(s): {', '.join(missing)}")
-        return [{c: ("" if r.get(c) is None else r.get(c)) for c in cols}
+        return [{k: ("" if v is None else v) for k, v in r.items() if k is not None}
                 for r in rdr]
 
 
@@ -192,7 +197,6 @@ def read_model():
     par_rows = _read_model_csv(*MODEL_FILES[M_PARAMS])
     ui_rows = _read_model_csv(*MODEL_FILES[M_UI])
     _check_image_links(dev_rows, "devices.csv")
-    _check_image_links(par_rows, "parameters.csv")
     return _finish(dev_rows, svc_rows, par_rows, ui_rows)
 
 
@@ -246,18 +250,29 @@ def _finish(dev_rows, svc_rows, par_rows, ui_rows):
     return dev_rows, services, param_defs, ui_rows
 
 
+def _image_relpath(img):
+    """Accept `light.svg`, `images/devices/light.svg`, or `./images/devices/light.svg`."""
+    rel = img[2:] if img.startswith("./") else img
+    if "/" not in rel and "\\" not in rel:
+        rel = os.path.join("images", "devices", rel)
+    return rel.replace("\\", "/")
+
+
 def _check_image_links(rows, where):
-    """`image` holds a repo-relative path (./images/...). Fail the build on a
-    broken link instead of shipping a registry that points at nothing."""
+    """`image` is a file under images/devices/, or a path to that file.
+    Fail the build on a broken link instead of shipping a registry that
+    points at nothing."""
     for r in rows:
         img = _s(r.get("image"))
         if not img:
             continue
-        if not img.startswith("./images/"):
-            raise SystemExit(f"{where}: image '{img}' must start with './images/'")
-        if not os.path.isfile(os.path.join(COMP, img[2:])):
+        rel = _image_relpath(img)
+        if rel.startswith("/") or ".." in rel.split("/"):
+            raise SystemExit(f"{where}: image '{img}' is not a catalog icon path")
+        path = os.path.join(COMP, rel)
+        if not os.path.isfile(path):
             raise SystemExit(f"{where}: image '{img}' does not exist "
-                             f"(looked at {os.path.join(COMP, img[2:])})")
+                             f"(looked at {path})")
 
 
 # --------------------------------------------------------------------------
@@ -420,7 +435,7 @@ def device_parameters(dev_row):
 
 def build_runtime_entries(dev_rows, param_defs):
     """Flatten Device->Parameter into the flat runtime registry
-    (device, parameter, style, image, device_image, primary_param).
+    (device, parameter, style, device_image, primary_param).
 
     Upstream lists a device type's parameters ON THE DEVICE, so `devices.csv`
     carries them and services are the orthogonal SYSTEM services (ota /
@@ -446,9 +461,7 @@ def build_runtime_entries(dev_rows, param_defs):
             entries.append({
                 "device": dev,
                 "parameter": p,
-                "visible": _uv(pd.get("visible")),
                 "style": build_style(pd),
-                "image": _s(pd.get("image")),
                 "device_image": dev_img,
                 "primary_param": primary,
             })
@@ -473,7 +486,6 @@ def _spec(pd):
         "options": (json.loads(pd["options"]) if _s(pd.get("options")) else None),
         "description": _s(pd.get("description")) or None,
         "css": _s(pd.get("css")) or None,
-        "image": _s(pd.get("image")) or None,
         "requires": parse_requires_value(pd.get("requires")),
     }
 
@@ -519,7 +531,7 @@ def _flat_rows(entries):
     for e in entries:
         yield [e["device"], e["parameter"],
                json.dumps(e["style"], ensure_ascii=False),
-               e["image"], e["device_image"], e["primary_param"]]
+               e["device_image"], e["primary_param"]]
 
 
 def emit_csv(entries, path):

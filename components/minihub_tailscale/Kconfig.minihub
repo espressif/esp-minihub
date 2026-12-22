@@ -2,6 +2,7 @@ menu "Tailscale"
 
     config MINIHUB_TAILSCALE
         bool "Enable Tailscale (Hub joins tailnet as one node)"
+        select LWIP_PPP_SUPPORT
         default n
         help
             Wrap MicroLink so the Hub can join a Tailscale tailnet with its own

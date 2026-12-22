@@ -1,0 +1,14 @@
+menu "Device catalog"
+
+    config MINIHUB_DW_EMBEDDED_CSV
+        bool "Embed device catalog CSV in firmware"
+        default n
+        help
+            Also compile the joined catalog into the app binary as a fallback.
+            By default the source tables are staged into the storage image at
+            /data/config/devices.csv and /data/config/parameters.csv, and
+            load() joins them. Turn this on to keep an in-firmware copy as a
+            fallback when the join fails. init() does not write the embedded
+            copy over the source tables.
+
+endmenu

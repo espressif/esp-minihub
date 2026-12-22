@@ -1,205 +1,123 @@
-Develop ELF (Native) Plugins
-============================
+ELF (native) plugins
+====================
 
 :link_to_translation:`zh_CN:[中文]`
 
-An ELF module is a ``.mhub`` package whose payload is a native ELF ``.so``. Host
-calls ``dlopen`` on that image and then ``minihub_module_entry``, so the binary
-must be built for the exact Host that will load it — nothing translates between
-ABIs at install time. Before packing, wrap the ``.so`` with an **MHMD** header
-(``tools/pack_store_module.py mhmd``); the loader recognises the image by that
-header.
+Native plugins (L3) must be built for the target chip and Host ABI. The Host checks the MHMD header on ``.so``,
+then loads the ELF and calls ``minihub_module_entry``. The ABI is not converted at install time.
 
-End-to-end workflow
--------------------
+End-to-end flow
+---------------
 
-Packing a native module takes two steps more than packing a JS one: the ``.so``
-must be compiled and wrapped before there is anything to zip.
+1. **Prepare sources:** Use a standalone CMake project outside the repo, or the L3 scaffold inside it. The two layouts are not interchangeable.
+2. **Build:** Use one of the paths below to produce an MHMD-wrapped ``.so``. The raw ELF is an intermediate artifact only.
+3. **Deploy:** Deploy the manifest and image to the device, or pack with the IDE and publish manually. The usual ``pack`` command skips native plugins.
+4. **Verify:** On a target Host with ``CONFIG_MINIHUB_DYNAMIC_MODULES`` enabled, check load status and adapter behavior.
 
-1. **Scaffold** — ``module.json``, sources, optional ``meta.json``
-2. **Compile** the ``.so`` — pick one of the two methods below
-3. **Pack** — there is no such step for a native module:
-   ``tools/pack_store_module.py pack ID`` skips ``runtime: native`` and produces
-   no ``.mhub`` at all (``pack_store_module.py:236-239``). The MHMD wrap itself is
-   ``tools/pack_store_module.py mhmd in.so out.so``.
-4. **Publish** — ``tools/sync_store_catalog.py`` gives a native module no
-   ``Stores/`` folder, and ``all`` (repacking from source) deletes one left over
-   from an earlier build; ``--from-store`` leaves it alone, so a hand-written entry
-   survives. To install from the Store you place ``ID.mhub`` in
-   ``Stores/Common/ID/`` and write that directory's ``catalog.json`` yourself —
-   the device does install native packages, the tooling just refuses to publish
-   them.
-5. **Onto the device** — production uses factory ``store_preinstall``:
-   ``module.json`` and the MHMD ``.so`` are staged into the ``modstore`` image,
-   and boot's ``scan_manifests`` loads them — no reload to press. If you place the
-   files under ``/store/modules/ID/`` yourself (``PUT /api/dev/fs/`` cannot write
-   there, so this means reflashing ``modstore`` or a shell on the device), nothing
-   watches that directory: you need ``POST /api/hub/reload``. Installing from the
-   Store reloads as it goes.
-6. **Verify** — ``module 'ID' load ok`` on serial, and ``loaded`` /
-   ``load_blocked`` / ``binary_stale`` / ``abi_version`` in ``GET /api/modules``.
-   A bare ``.so`` is not enough: a directory without ``module.json`` is skipped by
-   the scan, silently.
+Two build paths
+---------------
 
-Two ways to compile
---------------------
+Standalone (outside the repo)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Which one you use depends on whether the MiniHub tree is available to you.
+Standalone projects use
+:download:`module_sdk.zip <../../_static/module_sdk.zip>` from :doc:`../api/plugin_host` and a cross compiler for the target chip,
+without ESP-IDF or the MiniHub source tree. Mixing SDK and ESP-IDF headers in one translation unit causes conflicting definitions.
 
-Out-of-tree (standalone)
+Standalone CMake setup
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-This path needs no ESP-IDF and no MiniHub source tree. A developer can build against
-the Plugin SDK headers alone (``#include "minihub_plugin_sdk.h"``) with a cross
-compiler that matches the Host (ESP32-S31: ``riscv32-esp-elf-gcc``). Those
-headers describe the Host as it is
-exported, so mixing them with IDF headers in one translation unit gives two
-conflicting pictures of the same symbols — do not. Header reference:
-:doc:`../api/plugin_host`
-(:download:`module_sdk.zip <../../_static/module_sdk.zip>`).
+Keep the extracted SDK tree intact. The L3 scaffold is an ESP-IDF component and cannot be configured as a standalone project directly.
+To verify a standalone build, create a ``my_native`` directory and save the following as ``module_entry.c``:
 
-.. code-block:: bash
+.. code-block:: c
 
-   # 1. Compile the raw ELF (intermediate)
-   mkdir -p build/lib
-   riscv32-esp-elf-gcc -std=gnu17 -shared -fPIC \
-     -nostdlib -nostartfiles \
-     -fdata-sections -ffunction-sections -fvisibility=hidden \
-     -Wl,-z,max-page-size=4 -Wl,-z,common-page-size=4 \
-     -Wl,--gc-sections -Wl,--allow-shlib-undefined \
-     -Wl,-u,minihub_module_entry \
-     -I /path/to/module_sdk/include \
-     -o build/lib/my_native.so module_entry.c my_native_adapter.c
+   #include "minihub_plugin_sdk.h"
 
-   # 2. MHMD header — final .so stays in this plugin's build/
-   #    pack_store_module.py and store_paths.py ship inside module_sdk.zip
-   python3 /path/to/module_sdk/pack_store_module.py mhmd \
-     build/lib/my_native.so build/my_native.so
+   static const minihub_adapter_t adapter = { .name = "my_native" };
 
-   # 3. MHMD stays in this plugin's build/. pack does not create a store folder.
-   export MINIHUB_PLUGIN_DIRS="$PWD"
-   python3 /path/to/module_sdk/pack_store_module.py pack my_native
+   esp_err_t minihub_module_entry(const minihub_module_host_api_t *host,
+                                 const cJSON *config,
+                                 const minihub_adapter_t **out_adapter)
+   {
+       (void)host;
+       (void)config;
+       if (!out_adapter) {
+           return ESP_ERR_INVALID_ARG;
+       }
+       *out_adapter = &adapter;
+       return ESP_OK;
+   }
 
-``-shared -fPIC`` and ``-Wl,-z,max-page-size=4`` are required for ``dlopen`` on
-ESP32-S31. With ``-fvisibility=hidden`` and ``--gc-sections``, also pass
-``-Wl,-u,minihub_module_entry`` (and compile ``module_entry.c`` with default
-visibility) so the loader entry is not discarded. Do not link the Host ELF.
-Undefined symbols in the ``.so`` must be
-in ``docs/module_sdk/host_export_allowlist.json``; Host resolves them at load.
-Declarations come from ``minihub_plugin_sdk.h``; do not write ``extern`` by
-hand. **Excluded:** radio-stack APIs and httpd URI registration. See
-:ref:`l3-host-export-allowlist`.
+Save the ``CMakeLists.txt`` below in the same directory. The CMake snippet needs an explicit source list;
+add new sources to the list when you extend the example.
 
-Standalone CMake fragment (copy into your project)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code-block:: cmake
 
-Prefer CMake over a raw ``gcc`` one-liner when you have several sources or
-``devices.json``. Take ``minihub_plugin_standalone.cmake`` from
-:download:`module_sdk.zip <../../_static/module_sdk.zip>`, put it **inside** the
-plugin directory (same folder as ``CMakeLists.txt``, or ``cmake/`` under that
-directory — not beside the plugin folder). Defaults: ``MINIHUB_MODULE_ID`` is
-the plugin directory name; ``MINIHUB_MODULE_SRCS`` is every ``*.c`` and
-``*.cpp`` in that directory (not subfolders). Override either variable before
-``include()`` if needed. Third-party trees also set ``MINIHUB_SDK_INCLUDE``.
-Then:
+   cmake_minimum_required(VERSION 3.16)
+   project(my_native C)
+   set(MINIHUB_MODULE_ID my_native)
+   set(MINIHUB_MODULE_SRCS module_entry.c)
+   include("${MINIHUB_MODULE_SDK_PATH}/minihub_plugin_standalone.cmake")
+
+Run the following inside ``my_native``. Ensure ``PATH`` includes CMake, Python 3, and the cross compiler,
+and set the SDK path to the extracted ``module_sdk`` directory:
 
 .. code-block:: bash
 
    cmake -S . -B build \
+     -DMINIHUB_MODULE_SDK_PATH=/path/to/module_sdk \
      -DCMAKE_C_COMPILER=riscv32-esp-elf-gcc \
      -DCMAKE_SYSTEM_NAME=Generic \
      -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
    cmake --build build
 
-The first command configures (required once, and again if ``CMakeLists.txt``
-changes). The second compiles. After the first configure, source edits only
-need ``cmake --build build``. The MHMD file is ``build/<id>.so``.
+``build/lib/my_native.so`` is the raw ELF; ``build/my_native.so`` is the MHMD image.
+Neither the CMake ``pack`` target nor ``build_plugin_standalone.py --pack`` produces a native
+``.mhub``. For a real plugin, supply your own adapter implementation and the manifest shown below.
 
-Pack that file into ``.mhub`` (plugin directory as the current directory; the
-pack script lives in a MiniHub checkout):
+In-tree with the Host
+^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: bash
-
-   export MINIHUB_PLUGIN_DIRS="$PWD"
-   python3 /path/to/module_sdk/pack_store_module.py pack "$(basename "$PWD")"
-   python3 /path/to/module_sdk/sync_store_catalog.py --from-store \
-     --deploy ~/workspace/minihub_store
-
-Prefer ``-B build`` inside the plugin directory.
-``build_plugin_standalone.py`` (in this tree: ``tools/`` or
-``docs/module_sdk/``; in ``module_sdk.zip`` next to the cmake fragment) does
-configure, build, and can ``--pack``. Host in-tree builds still write
-``application/minihub/build/<id>.so``.
-
-A scaffolded ELF plugin (dual path)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Splitting the source with ``if(ESP_PLATFORM)`` / a standalone ``include()`` of
-the fragment above is what lets one tree build both ways. Without IDF:
+The in-repo scaffold registers as an ESP-IDF component via ``idf_component_register``. List only public libraries you actually use in ``REQUIRES``.
+With ``CONFIG_MINIHUB_DYNAMIC_MODULES`` enabled, the scaffold builds with ``-fPIC``.
+Set ``MINIHUB_PLUGIN_DIRS`` before CMake, including when using repository examples:
 
 .. code-block:: bash
 
    python3 tools/new_store_module.py --tier l3 --id my_native
-   python3 tools/build_plugin_standalone.py my_native
    export MINIHUB_PLUGIN_DIRS="$PWD/examples/plugins"
-   python3 tools/pack_store_module.py pack my_native
-   python3 tools/sync_store_catalog.py --from-store
+   ./tools/build_firmware.py -app minihub module my_native
 
-In-tree with the Host
-^^^^^^^^^^^^^^^^^^^^^^^
+``module my_native`` produces the raw ELF ``application/minihub/build/modules/libadapter_my_native.so``
+and the MHMD-wrapped ``application/minihub/build/my_native.so``. ``modules`` builds all native plugins;
+a normal firmware ``build`` does not compile those targets.
 
-Sources live in ``examples/plugins/ID/`` (demos) or a tree listed in
-``MINIHUB_PLUGIN_DIRS`` (export **before** CMake) with ``idf_component_register``.
-``REQUIRES`` only the public libs you call. With
-``CONFIG_MINIHUB_DYNAMIC_MODULES``, add ``-fPIC``.
-``cmake/minihub_module_so.cmake`` produces
-``application/minihub/build/modules/libadapter_ID.so``, then MHMD + pack,
-when you build the module target. A Host firmware ``build`` does not.
+``python3 tools/pack_store_module.py mhmd in.so out.so`` adds an MHMD header to a raw ELF only;
+it does not compile sources. Do not wrap an image that already has an MHMD header.
 
-.. code-block:: bash
+Common ELF helper scripts
+^^^^^^^^^^^^^^^^^^^^^^^^^
 
-   export MINIHUB_PLUGIN_DIRS="$PWD/examples/plugins"   # demos only
-   ./tools/build_firmware.py -app minihub modules
+* ``tools/generate_devices_property_from_json.py`` — generate ``device_desc.gen.h`` from ``devices.json``.
+* ``tools/build_plugin_standalone.py ID`` — build a plugin that already supports standalone CMake.
+* ``tools/check_plugin_sdk.py`` — check SDK declarations, partial ABI types and layout, and the symbol allowlist.
 
-With an MHMD ``.so`` already built there is nothing to recompile:
-``python3 tools/pack_store_module.py mhmd in.so out.so`` only wraps the header.
-``pack`` publishes JSON and JS — a native package either goes into the store folder
-yourself (steps 3-5 above) or rides in the factory image.
-
-ELF developer scripts
-^^^^^^^^^^^^^^^^^^^^^^
-
-* ``tools/new_store_module.py --tier l3 --id ID`` — scaffold
-* ``tools/generate_devices_property_from_json.py`` — ``devices.json`` →
-  ``device_desc.gen.h`` (when used)
-* ``tools/build_plugin_standalone.py ID`` — no-IDF CMake build for example demos
-* ``tools/pack_store_module.py mhmd`` — the MHMD wrap ( ``pack`` skips a native
-  module and emits no ``.mhub``)
-* ``tools/sync_store_catalog.py --from-store`` — rewrite ``catalog.json`` for the
-  ``.mhub`` files already in the store directory (also in ``module_sdk.zip``); a
-  native module gets no folder unless you write the entry yourself
-* ``tools/build_firmware.py … modules`` — compile every in-tree native ``.so`` and
-  wrap it; nothing is published to ``Stores/``
-* ``tools/check_plugin_sdk.py`` — Host-side SDK vs allowlist check
-* IDE MCP: ``python3 tools/minihub_plugin_mcp.py`` (scaffold / validate / pack;
-  does not cross-compile ``.so``)
-
-See also :doc:`pack_and_catalog` and :doc:`overview`.
-
-Directory layout (scaffold ``my_native``)
------------------------------------------
+Scaffold layout (``my_native``)
+-------------------------------
 
 .. code-block:: text
 
    examples/plugins/my_native/
      module.json
-     module_entry.c       # exports minihub_module_entry (+ optional minihub_module_rpc)
-     my_native_adapter.c  # minihub_adapter_t implementation
+     module_entry.c       # exports minihub_module_entry (optional minihub_module_rpc)
+     hello_adapter.c      # minihub_adapter_t implementation
      CMakeLists.txt
-     meta.json            # optional ui + capabilities
+
+Add ``meta.json`` or ``devices.json`` yourself when you need UI or device descriptions.
 
 ``module.json`` (ELF)
-----------------------
+---------------------
 
 .. code-block:: JSON
 
@@ -208,6 +126,7 @@ Directory layout (scaffold ``my_native``)
      "name": "Example native adapter",
      "version": "0.1.0",
      "enabled": true,
+     "runtime": "native",
      "adapter": "my_native",
      "binary": "my_native.so",
      "requires": [],
@@ -216,17 +135,9 @@ Directory layout (scaffold ``my_native``)
      "core_api_max": 1
    }
 
-Set ``requires`` the same way as for JS: list every Host capability token the
-native adapter needs (``WiFi``, ``WiFi_SoftAP``, ``Zigbee``, ``BLE``, ``BLE_mesh``, ``Thread_Matter``,
-``Matter``, ``MQTT_Broker``, ``Modbus``), or ``[]`` when it needs none. ``BLE``
-and ``BLE_mesh`` both follow the ``ble_mesh`` adapter. Pack copies the list
-onto ``catalog.json`` for ``caps=`` filtering.
-
-``ui`` and ``capabilities`` now live in ``meta.json`` (a sibling file); module.json
-keeps only runtime/environment info.
-
-``binary`` is the filename **inside** the unpacked module directory on device
-(for example ``/store/modules/my_native/my_native.so``).
+``adapter`` must match ``minihub_adapter_t.name`` returned from the entry point. ``binary`` is the file name inside the on-device unpack directory.
+The sample pins Core API to version 1; omit ``core_api_max`` or set it to 0 for no upper bound.
+``requires`` lists Host capabilities; values are in :doc:`overview`.
 
 ``module_entry.c`` pattern
 --------------------------
@@ -235,10 +146,10 @@ keeps only runtime/environment info.
 
    #include "minihub_plugin_sdk.h"
 
-   extern const minihub_adapter_t my_adapter;
+   extern const minihub_adapter_t my_native_adapter;
 
-   /* The vtable belongs to Host and is only valid while the module is loaded:
-    * keep it in a file static and call through it from init / start / poll. */
+   /* The vtable is owned by the Host and is valid only while the module is loaded:
+      store it in file-level static and call through it from init / start / poll. */
    static const minihub_module_host_api_t *s_host;
 
    esp_err_t minihub_module_entry(
@@ -249,9 +160,9 @@ keeps only runtime/environment info.
        if (!out_adapter) {
            return ESP_ERR_INVALID_ARG;
        }
-       s_host = host;   /* save vtable for points/commands */
+       s_host = host;
        (void)config;
-       *out_adapter = &my_adapter;
+       *out_adapter = &my_native_adapter;
        return ESP_OK;
    }
 
@@ -264,76 +175,86 @@ Optional RPC (``POST /api/modules/ID/rpc``):
 Host vtable (``minihub_module_host_api_t``)
 -------------------------------------------
 
-Prefer the table handed to ``minihub_module_entry`` for Core services: the vtable
-is the versioned contract. Symbols on the export allowlist may be linked directly;
-only symbols outside the allowlist fail to link. The table covers:
+Call Core services through the vtable passed to ``minihub_module_entry``. Before using fields appended in later versions,
+check that ``host->struct_size`` covers the field and that the function pointer is non-null. The vtable provides:
 
-* ``point_register`` / ``point_unregister`` / ``point_get`` / ``point_set`` —
-  one device one point; put live params in ``props`` (``params.NAME``).
-  Prefer ``minihub_point_merge_params`` / ``minihub_point_merge_props``
-  (allowlisted) when updating telemetry or extras so other top-level keys
-  (``ota``, ``ieee``, …) are preserved
+* ``point_register`` / ``point_unregister`` / ``point_get`` / ``point_set`` — manage points.
+* ``point_merge_params`` — replace all of ``props.params`` while keeping other top-level fields.
+  ``point_merge_props`` — merge top-level ``props`` keys.
 * ``command_register_adapter``
-* ``event_publish`` / ``event_subscribe`` — subscribe at least to
-  ``point.updated`` / ``point.registered`` to enrich the same Host
-  ``point_id`` (do not register a second point for the same lamp)
+* ``event_publish`` / ``event_subscribe`` — when extending existing devices, subscribe to ``point.registered``
+  and ``point.updated`` and keep the Host ``point_id``.
 * ``config_get_adapters`` / ``config_save_adapters``
 * ``hub_reload`` / ``adapter_soft_reload``
+* ``module_read_file`` — read files under the module install directory.
 
 Headers: ``#include "minihub_plugin_sdk.h"`` — :doc:`../api/plugin_host`.
-Vtable types are in that SDK header (and :doc:`../api/module_abi`).
+Vtable types live in that SDK header (also :doc:`../api/module_abi`).
 
 Symbol allowlist
 ----------------
 
-A module runs inside a process it does not control, so it may call only what the
-Host publishes. Every undefined symbol in the ``.so`` has to resolve against the
-Host exports listed in ``docs/module_sdk/host_export_allowlist.json``, and the
-Host refuses to load the image when one does not. Declarations come from
-``minihub_plugin_sdk.h``; do not write ``extern`` by hand. **Excluded:**
-Wi-Fi / Zigbee / BLE Mesh / Matter radio APIs and httpd URI registration.
+Do not link the Host ELF. External symbols referenced from ``.so`` are resolved by the Host at load time and must appear in
+``docs/module_sdk/host_export_allowlist.json``. Radio stack APIs and httpd URI registration are not on the allowlist.
+Standalone projects use declarations from ``minihub_plugin_sdk.h``; do not hand-write Host function prototypes.
 Full list: :ref:`l3-host-export-allowlist`.
 
-After changing Host exports:
+After Host export changes:
 
 .. code-block:: bash
 
-   python3 tools/gen_host_export_symbols.py
+   python3 tools/gen_host_export_symbols.py \
+     --modules-dir application/minihub/build/modules \
+     --out components/minihub_module/host_elf_symbols_generated.c
 
-Host build also runs ``tools/check_plugin_sdk.py`` so ``minihub_plugin_sdk.h``
-cannot drift from IDF/MiniHub layouts or the allowlist.
+Run from the repository root; input is adapters built for the target product. The command rewrites
+``docs/module_sdk/host_export_allowlist.json`` by default; add ``--skip-allowlist`` to emit only the C file.
+Verify native plugins on firmware for the actual product.
+
+Manual publication
+------------------
+
+1. Place ``.so`` where ``binary`` in the source tree expects it. IDE MCP ``pack_plugin`` can add an MHMD header to a raw ELF
+   or use an already wrapped image. It produces a local ``.mhub`` only; it does not compile sources or generate store catalog entries.
+2. Use a separate deploy root for a local store. For ESP32-S31, place ``my_native.mhub`` and a hand-maintained
+   ``catalog.json`` under ``Stores/esp32s31/my_native/``. Do not run ``sync_store_catalog.py`` on that root;
+   scanning existing packages deletes native plugin directories.
+3. Set the directory entry ``type`` to ``module``, ``runtime`` to ``native``, and match ``id``, ``adapter``, ``version``, ``targets``, and ``requires``.
+   Set ``url`` to ``/files/Stores/esp32s31/my_native/my_native.mhub`` and ``size`` to the package byte length.
+   When the Hub also reports ABI version and aggregate hash, supply a matching ``abi`` object with ``abi_version``
+   and per-symbol hashes in ``symbols``.
 
 Install and debug
 -----------------
 
-If ``my_native`` is in the store folder because you placed it there yourself
-(step 4), open ``Store`` in the Web UI at ``http://HUB/``, refresh the catalog and
-install it: the install reloads the Hub as it goes (send ``"reload": false`` to
-skip that). A module that comes in disabled is switched on with **Enable**, which
-reloads the same way. Factory ``store_preinstall`` modules are already loaded at
-boot, so there the console only has to show the card.
+After manual publication, start a separate store server per :doc:`pack_and_catalog`, refresh the catalog in **MiniHub Store** on the Web console, and install.
+Or deploy ``module.json`` and the MHMD-wrapped ``my_native.so`` under ``/store/modules/my_native/`` and send ``POST /api/hub/reload``.
+``PUT /api/dev/fs/`` cannot write ``/store``.
 
-A module that crashes while loading would otherwise crash the Hub on every
-restart, so Host writes ``/store/modules/my_native/.load_guard`` = ``loading``
-and skips that module on the next boot. Clear it once the bug is fixed:
+Reference product CMake does not copy native build artifacts into ``modstore`` automatically.
+``store_preinstall`` alone does not preinstall native plugins. Before flashing a custom product, check the manifest and image in the image staging directory.
+
+Check serial ``module 'my_native' load ok`` and ``GET /api/modules`` for ``loaded``,
+``load_blocked``, ``binary_stale``, and ``abi_version``. If the module is missing, check for a missing ``module.json`` first.
+
+The Host sets ``/store/modules/my_native/.load_guard`` to ``loading`` while loading.
+If loading crashes and the marker remains, the next boot skips the module. Clear the marker after fixing the module and retry.
+
+Establish a session per :ref:`plugin-store-rest-session`, then in the same terminal run:
 
 .. code-block:: bash
 
-   export HUB=<hub-ip>          # from the eth got IP log line; log in once with -c/-b
-   curl -s -b /tmp/mh -X POST http://$HUB/api/modules \
+   curl -fsS -b "$HUB_COOKIE" -X POST "$HUB_URL/api/modules" \
      -H 'Content-Type: application/json' \
      -d '{"id":"my_native","clear_load_guard":true,"reload":true}'
 
-Common failures:
+Common errors:
 
-* ``abi_version`` mismatch — align with ``MINIHUB_MODULE_ABI_VERSION`` in header
-* Relocation / undefined symbol — check allowlist; do not call ``esp_wifi_*`` from module
-* ``binary_size`` mismatch after OTA — repack ``.mhub`` after rebuild
+* ``abi_version`` mismatch — align ``MINIHUB_MODULE_ABI_VERSION``
+* Relocation / undefined symbol — check the allowlist; do not call ``esp_wifi_*`` etc. from the module
+* ``binary_stale`` is ``true`` when on-disk image size does not match ``binary_size`` in the manifest; confirm image and manifest match.
 
-Device types, ``devices.json``, and widgets: :doc:`../type_catalog`
-(scaffold with ``tools/new_store_module.py --tier l3``).
-Point identity (manufacturer, category, OTA, ``owner``) and adapters JSON:
-:doc:`../data_model`.
+Device types and controls: :doc:`../device_widgets`; point identity and adapter configuration: :doc:`../data_model`.
 
 Header reference: :doc:`../api/plugin_host`, :doc:`../api/module_abi`,
-:doc:`../api/minihub_core`, :doc:`../api/minihub_adapter`.
+:ref:`host-c-core`, :ref:`host-c-adapter`.

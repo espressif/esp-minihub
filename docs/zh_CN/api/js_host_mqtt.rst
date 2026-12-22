@@ -3,125 +3,83 @@ JS 插件 MQTT Host API
 
 :link_to_translation:`en:[English]`
 
-此命名空间实现在 ``components/minihub_js/minihub_js_mqtt.c``，底层为
-``components/minihub_mqtt_broker`` 里的 loopback 客户端（``mqtt_adapter.c`` /
-``minihub_mqtt.h``）。下表在构建时从 C 绑定读出。
+``host.mqtt`` 只连接 Hub 内置的 MQTT Broker，不支持连接外部 Broker。
+所有 JS 插件共享 Host 通过 ``127.0.0.1`` 建立的环回连接。``host.mqtt.client(id)``
+按 ID 隔离订阅、消息队列和回调，不会新建网络连接。
 
-.. minihub-JS-api:: mqtt
+* 编译时启用 ``CONFIG_MINIHUB_JS_MQTT``。该选项依赖 ``CONFIG_MINIHUB_MQTT_ADAPTER``，
+  后者依赖 ``CONFIG_MINIHUB_MQTT_BROKER``。未启用时，仅保留 ``subscribe`` 和 ``client``，
+  调用任一方法都会抛出异常。
+* 运行时将 ``adapters.mqtt_broker.enabled`` 设为 ``true``，同时启动 Broker 和环回客户端。
+  端口和认证配置见 :doc:`../mqtt`。
 
-命名空间入口见 :doc:`js_host`。
-
-方法 — host.mqtt
-----------------
-
-用于**动态设备发现**的通配 MQTT 订阅：JS 插件订阅 discovery 主题、用
-``client.onMessage()`` 注册处理回调，为看到的每个设备调用 ``host.point.register()``，
-不再需要静态的
-``inject.devices[]``。
-
-需启用 ``CONFIG_MINIHUB_JS_MQTT``
-（``menuconfig → JS plugins``），该项依赖 ``CONFIG_MINIHUB_MQTT_ADAPTER`` ，
-后者又依赖 ``CONFIG_MINIHUB_MQTT_BROKER``。运行时还要
-``adapters.mqtt_broker.enabled`` —— 同一个开关既启动 broker，也启动承载这些
-订阅的 Hub 环回客户端；broker 不启用时 ``host.mqtt`` 保持未连接。
-未启用时下面的方法抛出 ``host.mqtt disabled``，``setup(host)`` 可据此优雅降级。
-
-所有插件共享适配器的**唯一** ``esp_mqtt_client``，但每个插件有自己的过滤器集合
-与自己的队列。到达的消息会投递到该插件的处理回调（运行在 JS worker 上），一个
-插件不会消耗掉另一个插件的消息。过滤器支持 MQTT ``+`` （单层）与 ``#`` （剩余多层）
-通配符，并在 broker 重连后自动重新订阅。
-
-若 Hub 上同时运行多个发现插件，请给每个插件都通过 ``host.mqtt.client(id)``
-（见下）拿到各自的客户端并注册 ``onMessage``，否则两个插件会共用默认客户端而
-互相消费消息。
+要动态发现设备，可订阅设备发现主题，在 ``client.onMessage()`` 回调中为每台设备调用
+``host.point.register()``。过滤器支持 MQTT 通配符 ``+`` （单层）和 ``#`` （剩余多层），
+连接恢复后自动重新订阅。
 
 host.mqtt.client(id)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--------------------
 
-返回一个归属于某个**所有者**（0 … 7）的客户端对象。``id`` 为任意非空字符串；
-同一个 ``id`` 返回同一个对象，因此两次 ``"tasmota"`` 调用共享同一过滤器集合与
-队列。新的 ``id`` 会分配一个新的所有者，直到 8 个上限（第 9 个会抛异常）。返回
-对象提供：
+返回逻辑客户端对象。``id`` 是 Hub 内部标识，不是连接 Broker 时使用的 MQTT Client ID。
+``id`` 必须为非空字符串。请将长度限制在 31 个 UTF-8 字节以内，超出部分会被截断。
+用相同 ID 多次调用会返回不同对象，但这些对象共用过滤器、队列和回调。
+不同插件应使用不同的 ID。
 
-* ``subscribe(filter, opts?)``、``unsubscribe(filter)`` —— 注册该所有者的过滤器。
-  两个客户端订阅同一过滤器只占用一条 broker 订阅。
-* ``onMessage(handler)`` —— 注册 ``handler(topic, payload)``。当命中该所有者过滤器的
-  消息到达时，Host 会在 JS worker 上调用 ``handler`` （无需轮询）。每个客户端只有一个
-  处理回调，重复调用会替换它。
-* ``publish(topic, payload, opts?)`` —— 与顶层 ``publish`` 一致。
+默认客户端 ``"*default*"`` 占用 8 个槽位中的 1 个，供顶层 ``host.mqtt.subscribe``、
+``unsubscribe`` 和 ``onMessage`` 使用。最多还可创建 7 个命名客户端，超出上限会抛出异常。
 
-  客户端没有 ``close()``：底层连接与整个 MQTT 运行时由 Host 拥有，而非插件；
-  所有者的过滤器与队列会在运行时卸载时（``minihub_js_mqtt_reset()``）一并释放。
-
-顶层 ``host.mqtt.subscribe`` / ``unsubscribe`` / ``onMessage`` 是内建
-``"*default*"`` 客户端的薄封装，供单插件脚本使用。
-
-.. code-block:: javascript
-
-   var bus = host.mqtt.client("tasmota_esphome");
-   bus.subscribe("tasmota/discovery/#");
-   bus.subscribe("tele/+/LWT");
-   bus.onMessage(function (topic, payload) {
-     // 解析 topic / payload，随后注册点位
-   });
+返回对象提供 ``subscribe``、``unsubscribe``、``onMessage`` 和 ``publish``，用法与下文的
+同名方法一致。Host 管理底层连接，客户端不提供 ``close()``。Host 在卸载 JS 运行时的同时
+释放所有客户端的过滤器和队列。
 
 host.mqtt.subscribe(filter, opts?)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+----------------------------------
 
-``opts.qos`` 为 0–2（默认 0），返回 ``true``。整个 JS 运行时共享最多 **32** 个
-过滤器条目，最多 **8** 个插件可以持有条目；第 33 个条目、或第 9 个插件调用
-``subscribe()`` 会抛异常。同一过滤器被两个插件订阅时，broker 侧只有一次订阅，
-表里占两个条目。请跨插件规划过滤器预算：发现类插件会用掉几个通配过滤器，再加上
-每个运行时学到的设备状态主题各一个。
+``filter`` 为非空字符串，最长 95 个 UTF-8 字节。``opts.qos`` 为 0–2（默认 0）。
+返回 ``true`` 表示 Host 已登记过滤器，不表示 Broker 已确认订阅。
+所有客户端共享 32 个过滤器条目，超出上限时抛出异常。相同 ID 重复订阅同一过滤器
+不额外占用条目；不同 ID 订阅同一过滤器时，各占一个条目，Host 只向 Broker 订阅一次。
 
 host.mqtt.unsubscribe(filter)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-----------------------------
 
-本插件确实持有该过滤器时返回 ``true``。其他插件的同名过滤器不受影响，broker
-侧只在最后一个插件取消后才取消订阅。
+当前客户端持有该过滤器时返回 ``true``。最后一个客户端取消订阅后，Host 才向
+Broker 取消订阅。
 
 host.mqtt.onMessage(handler)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+----------------------------
 
-为本客户端注册 ``handler(topic, payload)``。当命中本客户端某个过滤器的消息到达时，
-Host 会在 JS worker 上调用 ``handler``——无需 ``host.adapter.poll`` 或 ``host.timer``。
-每个客户端只保留一个处理回调，再次调用 ``onMessage`` 会替换它。若消息在 ``onMessage``
-注册前到达，它会留在环形缓冲中，待下一次派发时投递；因此请在订阅前（或订阅后立刻）
-注册 ``onMessage``，避免与保留消息竞态。
+为本客户端注册 ``handler(topic, payload)``，成功时返回 ``true``。匹配的消息由 JS 工作线程
+派发，无需轮询。每个客户端只保留一个回调，再次注册会替换原回调。建议先注册回调再订阅，
+以便及时处理保留消息。注册前到达的消息会暂存在队列中，等待下次派发。
 
-处理回调背后的队列是有界的 **24 槽环形缓冲**，单条负载上限 **2 KB**，一条消息只
-存一份，交给所有关心它的客户端各自读取。环形缓冲绕回尚未派发的消息时，那条消息
-对该客户端而言被丢弃并计入 ``stats()``。超长或分配失败的消息同样丢弃。
+每个客户端 ID 有独立的 24 槽环形缓冲区，最多暂存 23 条消息。队列满时丢弃最早的消息。
+主题超过 127 字节、载荷超过 2047 字节或内存分配失败时，丢弃新消息。
+``stats()`` 不提供每个客户端的积压或丢弃计数。
 
 .. code-block:: javascript
 
-   host.mqtt.subscribe("tasmota/discovery/#");
-   host.mqtt.subscribe("tele/+/LWT");
-   host.mqtt.onMessage(function (topic, payload) {
-     // 解析 topic / payload，然后注册点位
-     var st = host.mqtt.stats();
-     if (st.dropped) { host.log.warn("mqtt queue dropped " + st.dropped); }
+   const client = host.mqtt.client("device_discovery");
+   client.onMessage(function (topic, payload) {
+     host.log.info(topic + ": " + payload);
    });
-
-.. note::
-   字节以普通 C 回调（绝不持有跨 esp-mqtt 任务边界的 ``JSValue``）写入按所有者划分的
-   环形缓冲，再由 Host 在 JS worker 上调用 JS 处理回调，因此回调完全运行在 JS 任务上；
-   Store 安装/升级销毁运行时时，处理回调会在 ``JS_FreeContext`` 之前被释放，不会悬空。
+   client.subscribe("tasmota/discovery/#");
+   client.subscribe("tele/+/LWT");
 
 host.mqtt.publish(topic, payload, opts?)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+----------------------------------------
 
-``opts.qos``（0–2，默认 0）与 ``opts.retain``（默认 0）。broker 未连接时返回
-``false``，入队成功返回 ``true``。可在 ``host.command.on`` 处理器里控制已发现设备。
+向 ``topic`` 发布文本载荷 ``payload``。``opts.qos`` 为 0–2，``opts.retain`` 为 0 或 1，
+均默认为 0。未连接到本机 Broker 或发布失败时返回 ``false``。返回 ``true`` 表示底层客户端
+已接受发布请求，不表示设备已执行命令。
 
 host.mqtt.isConnected()
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-----------------------
 
-返回当前 broker 连接状态的布尔值。
+Host 已连接本机 Broker 时返回 ``true``，否则返回 ``false``。
 
 host.mqtt.stats()
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-----------------
 
-返回 ``{ queued, dropped, filters, connected, capacity }``。``queued`` 与
-``dropped`` 只统计本插件自己的积压和丢失，``filters`` 是所有插件合计占用的条目数。
-``dropped`` 是自上次运行时重载以来的累计值。
+返回 ``{ connected, filters, capacity, owners }``。依次为共享客户端的连接状态、
+共享过滤器条目数、环形缓冲槽数和逻辑客户端槽位上限。

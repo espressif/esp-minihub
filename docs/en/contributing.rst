@@ -3,117 +3,93 @@ Contributing
 
 :link_to_translation:`zh_CN:[中文]`
 
-Thank you for improving MiniHub. This project is intended to be **open and
-document-driven**: secondary developers should rely on the Programming Guide
-and public headers, not on reading Core internals.
+Contributions use the same Apache License 2.0 as the repository; see ``LICENSE`` at the repository root.
+Before you submit, check the scope of your change, run verification for the change type, and list verification results in the review description.
 
-License
--------
-
-Contributions are accepted under the same **Apache License 2.0** as the
-repository (see ``LICENSE`` at the repo root).
-
-What belongs where
-------------------
+Where changes belong
+--------------------
 
 .. list-table::
    :header-rows: 1
    :widths: 35 65
 
    * - Change type
-     - Location / policy
-   * - OEM Host product (board, partitions, factory JSON)
-     - ``application/APP/`` — see :doc:`application/index` then :doc:`host_customization`
+     - Where to edit
+   * - OEM Host product (board, partitions, factory config)
+     - ``application/APP/`` — see :doc:`application/index` and :doc:`host_customization`.
    * - Vendor cloud / ecosystem logic
-     - ``examples/plugins/ID/`` or ``MINIHUB_PLUGIN_DIRS`` as Store
-       ``.mhub`` — **not** Host Core
+     - Put Store plugin sources in directories listed in ``MINIHUB_PLUGIN_DIRS``. In-tree demo plugins live in
+       ``examples/plugins/ID/``; see :doc:`plugins/overview`.
    * - Shared Host Core fix
-     - ``components/`` ``minihub_``-prefixed libs, ``adapters/`` — keep ecosystem-agnostic
-   * - Device type catalog (labels / widgets)
-     - ``components/minihub_device_widget/model/*.csv`` — one device = one
-       point; no per-type C structs. See :doc:`type_catalog`
+     - Shared components under ``components/minihub_*``; built-in protocol adapters under
+       ``components/minihub_protocol_adapters/``.
+   * - Device type catalog (labels / controls)
+     - ``components/minihub_device_widget/model/*.csv``. One device is one point;
+       do not add a C struct per type. See :doc:`device_widgets`.
    * - User-facing documentation
-     - ``docs/en/`` and matching ``docs/zh_CN/`` (same tree)
+     - Matching ``.rst`` files under ``docs/en/`` and ``docs/zh_CN/`` at the same relative paths.
 
 .. only:: not hide_l3
 
-   .. list-table::
-      :header-rows: 0
-      :widths: 34 66
+   Module ABI and export symbol definitions are in ``docs/module_sdk/`` and :doc:`api/module_abi`.
 
-      * - Module ABI / export list
-        - ``docs/module_sdk/``, :doc:`api/module_abi`
-
-Do **not** add vendor cloud tokens, default OEM secrets, or vendor-only rules to
-generic Host ``configs/`` factory JSON.
+Do not commit Wi-Fi passwords, tokens, or OEM secrets. Do not put vendor-specific rules in generic Host factory configuration.
 
 Git workflow
 ------------
 
-* **Commits:** conventional commits (``feat:``, ``fix:``, ``docs:``, …)
-* **Branches:** use underscores, not hyphens — e.g. ``feature/modbus_tcp_client``
-  (see repository ``AGENTS.md`` and :doc:`vibe_coding`)
-* **Author:** human ``user.name`` / ``user.email``; no AI co-author trailers in commits
+* **Commit messages**: Use conventional commits, for example ``feat:``, ``fix:``, ``docs:``.
+* **Branch names**: Separate words with underscores, not hyphens, for example ``feature/modbus_tcp_client``.
+* **Author**: Use the contributor's Git ``user.name`` and ``user.email``. Do not add AI tool attribution in commit messages.
 
-Documentation contributions
----------------------------
+Verifying documentation
+-----------------------
 
-This repository ships a project skill for guide work:
-``.agent/skills/minihub-docs/SKILL.md``. An AI assistant editing these pages
-should read it first; see :doc:`vibe_coding` for the full list.
-
-1. Edit RST under ``docs/en/`` **and** ``docs/zh_CN/`` (paths must stay in sync;
-   CI compares both trees)
-2. Build locally (output ``docs/_build/``):
+1. Update Chinese and English pages together. When using an AI assistant, pick the documentation development task per :doc:`vibe_coding`.
+2. Check RST markup. Chinese title underlines must be at least as wide as the displayed title.
+   Use ``APP`` or ``ID`` for placeholders in inline code, not angle brackets.
+3. Prepare the build environment per ``docs/README.md``, then run from the repository root:
 
    .. code-block:: bash
 
       ./tools/build_docs.sh
 
-   Or ``cd docs`` then ``build-docs -bs html -t esp32s31 -l en`` (and ``zh_CN``).
-   Do not run ``build-docs --source-dir docs`` from the repo root.
-   GitLab job ``docs:html`` (``pre_check``) builds English and Chinese and fails on
-   Sphinx warnings.
+   To preview Chinese only, run ``./tools/build_docs.sh zh_CN``. A single-language build still checks
+   that ``.rst`` paths match in both language trees.
+4. Inspect generated pages under ``docs/_build/en/html/`` and ``docs/_build/zh_CN/html/``.
 
-3. Sphinx warnings fail the build — avoid angle-bracket placeholders inside backtick
-   literals; use ``APP`` or ``ID`` instead
-4. CJK titles need underlines at least as wide as the title (East-Asian width)
+GitLab job ``docs:html`` builds both languages with the same script. Sphinx warnings fail the build.
 
-See ``docs/README.md`` for layout. Internal notes live in ``docs/superpowers/`` and
-are not part of the published toctree.
+Verifying code and firmware
+---------------------------
 
-Code and firmware
------------------
-
-* Build reference Host: ``./tools/build_firmware.py -app minihub build``
-* After ``manifest.yml`` edits, just build (``build_firmware.py`` merges)
-* CI: ``.gitlab-ci.yml``
+* Build the reference Host: ``./tools/build_firmware.py -app minihub build``. The script syncs the product manifest automatically.
+* Verify plugins: pack per :doc:`plugins/pack_and_catalog`, then install and check runtime behavior per :doc:`plugins/first_plugin`.
+* Continuous integration (CI) entry point is ``.gitlab-ci.yml``; the documentation build job is defined in ``.gitlab/ci/build_docs.yml``.
 
 .. only:: not hide_l3
 
-   * ELF modules: ``./tools/build_firmware.py -app minihub modules`` (compile every native ``.so``; pack with ``pack``)
-   * Standalone ELF demos (no IDF project): ``python3 tools/test_build_plugin_standalone.py -v``
-     (GitLab job ``build:plugin_standalone``; needs ``riscv32-esp-elf-gcc`` and ``cmake``)
-   * When changing Host symbols visible to ELF modules, update
-     ``docs/module_sdk/host_export_allowlist.json`` and run
-     ``python3 tools/gen_host_export_symbols.py`` as documented in
-     :doc:`plugins/develop_elf`.
+   * Build native modules: point ``MINIHUB_PLUGIN_DIRS`` at a plugin tree that contains native modules,
+     then run ``./tools/build_firmware.py -app minihub modules``. Native modules are not published as Store packages.
+   * GitLab job ``build:plugin_standalone`` runs
+     ``python3 tools/build_plugin_standalone.py --all --no-demos --pack`` and does not compile the Host project.
+   * If you change Host symbols visible to ELF modules, update
+     ``docs/module_sdk/host_export_allowlist.json`` and regenerate the export list using the steps in
+     :doc:`api/module_abi`.
 
-Review expectations
--------------------
+Review checklist
+----------------
 
-* Host Core changes should not introduce vendor-specific defaults
-* Plugin changes should document new ``module.json`` fields or REST RPC in the
-  Programming Guide or :doc:`api/plugin_rest`
+* When changing public interfaces, update headers and the Programming Guide together.
+* When adding ``module.json`` fields or module RPC, update the relevant plugin development chapter or :ref:`rest-store`.
+* State which products, boards, and steps you verified, and separate compile success from on-device testing.
 
 .. only:: not hide_l3
 
-   * ABI bumps must update ``abi_version`` / ``core_api_*`` docs and pack notes in
-     :doc:`production`
+   * On an ABI upgrade, update documentation for ``abi_version``, ``core_api_min``, and ``core_api_max``,
+     and check compatibility requirements in :doc:`api/module_abi`.
 
-Questions
----------
+Reporting issues
+----------------
 
-Use the project issue tracker for bugs and feature requests. For architecture
-questions, start with :doc:`introduction` and :doc:`architecture` — if the guide
-is unclear, a documentation fix is often the right contribution.
+When filing an issue in the project, provide reproduction details and redacted logs per the :ref:`trouble report checklist <trouble-report>`.

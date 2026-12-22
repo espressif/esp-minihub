@@ -29,7 +29,7 @@ esp_err_t minihub_auth_init(void);
 bool minihub_auth_web_login_enabled(void);
 
 /**
- * @brief Bearer token from Kconfig/NVS, or web login is on and a password is stored.
+ * @brief Bearer token from Kconfig, or web login is on and a password is stored.
  */
 bool minihub_auth_enabled(void);
 

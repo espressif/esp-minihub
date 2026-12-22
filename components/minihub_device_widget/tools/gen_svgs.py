@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Generate device-class avatar SVGs (images/devices/).
 
-Interactive controls are CSS widgets in minihub_web (device_widgets.css),
-not static parameter mockups. Parameter preview SVGs under images/parameters/
-are retired — do not regenerate them.
+Interactive controls are CSS widgets in minihub_web (device_widgets.css)
+and LVGL widgets on the LCD - not static parameter mockups.
 
 Usage:
     python3 tools/gen_svgs.py          # write device avatars only

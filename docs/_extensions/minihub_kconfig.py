@@ -30,6 +30,7 @@ from docutils.statemachine import StringList
 from sphinx.errors import ExtensionError
 
 from minihub_catalog_tables import _table
+from minihub_doc_inputs import note_inputs, note_inventory, reset_cache_on_read, watch_inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJBUILD = ROOT / "cmake" / "minihub_bundle" / "Kconfig.projbuild"
@@ -44,10 +45,24 @@ _REF_NAMES = {"CMakeLists.txt"}
 _SKIP = ("esp-idf/", "/build/", "managed_components", "/_build/", ".venv",
          "sdkconfig", "/xml/", "docs/_static")
 
-_CONFIG_RE = re.compile(r"^(\s*)config\s+(\w+)\s*$", re.M)
+_CONFIG_RE = re.compile(r"^[ \t]*(?:menuconfig|config)\s+(\w+)[ \t]*$", re.M)
+_STRUCTURE = re.compile(
+    r"^[ \t]*(?:(if)[ \t]+(.+)|(endif)\b|"
+    r"(?:menuconfig|config|menu|endmenu|choice|endchoice|comment|[or]*source)\b)",
+    re.M,
+)
 _TYPE_RE = re.compile(r"^\s*(bool|string|int|hex|tristate)(?:\s+\"([^\"]*)\")?")
 _ATTR_RE = re.compile(
     r"^\s*(depends on|select|imply|default|range|prompt|help)\b(.*)$")
+# A URL with a placeholder authority (``rtsp://<hub-ip>:<port>/cam0``) is not a
+# target RST can build: it reads the scheme colon as the end of the reference and
+# emits ``href="rtsp:/"``. Escaping that colon leaves the text as written.
+_PLACEHOLDER_URL_RE = re.compile(r"([a-z][a-z0-9+.\-]*)://(?=[^\s/]*<)")
+
+
+def help_rst(text: str) -> str:
+    """Kconfig help verbatim, except a placeholder URL loses its link."""
+    return _PLACEHOLDER_URL_RE.sub(r"\1\\://", text)
 
 
 def _fragment_paths() -> list[Path]:
@@ -60,7 +75,7 @@ def _fragment_paths() -> list[Path]:
         while stack:
             cur = stack.pop()
             text = _read(cur)
-            for rel in re.findall(r'rsource\s+"([^"]+)"', text):
+            for rel in re.findall(r'^[ \t]*rsource\s+"([^"]+)"', text, re.M):
                 path = (cur.parent / rel).resolve()
                 if not path.is_file():
                     raise ExtensionError(
@@ -71,7 +86,7 @@ def _fragment_paths() -> list[Path]:
                 seen.add(path)
                 out.append(path)
                 stack.append(path)
-        on_disk = {p.resolve() for p in (ROOT / "components").rglob("Kconfig.minihub")}
+        on_disk = set(_component_fragments())
         strays = sorted(str(p.relative_to(ROOT)) for p in on_disk - seen)
         if strays:
             raise ExtensionError(
@@ -81,6 +96,11 @@ def _fragment_paths() -> list[Path]:
     return _CACHE["fragments"]  # type: ignore[return-value]
 
 
+def _component_fragments():
+    return (p.resolve() for p in (ROOT / "components").rglob("Kconfig.minihub")
+            if p.is_file())
+
+
 def _read(path: Path) -> str:
     if not path.is_file():
         raise ExtensionError(f"minihub-kconfig: {path} not found")
@@ -88,32 +108,53 @@ def _read(path: Path) -> str:
 
 
 def _parse(text: str, menu: str, source: str) -> list[dict]:
-    """Every ``config`` block in one fragment, with the conditions that gate it."""
+    """Extract declarations and their local textual ``if`` conditions."""
     blocks = []
-    matches = list(_CONFIG_RE.finditer(text))
-    # ``if SYMBOL`` ... ``endif`` blocks that enclose configs, by indent.
-    guards = [(m.start(), m.group(1))
-              for m in re.finditer(r"^\s*if\s+([A-Za-z_]\w*)\s*$", text, re.M)]
-    ends = [m.start() for m in re.finditer(r"^\s*endif\s*$", text, re.M)]
-    for i, m in enumerate(matches):
-        start = m.end()
-        stop = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        body = text[start:stop]
-        indent = len(m.group(1))
-        guard = next((g for pos, g in guards
-                      if pos < m.start() and all(e > m.start() for e in ends)), None)
-        entry = {"name": m.group(2), "menu": menu, "source": source,
+    # Mask help text (including blank lines) before scanning structural keywords.
+    # A help paragraph is allowed to start with "if", "config", etc.
+    masked = []
+    help_indent = None
+    for line in text.splitlines(keepends=True):
+        prefix = line[:len(line) - len(line.lstrip(" \t"))]
+        indent = len(prefix.expandtabs(8))
+        if help_indent is not None and (not line.strip() or indent > help_indent):
+            masked.append(" " * len(line.rstrip("\n")) + ("\n" if line.endswith("\n") else ""))
+            continue
+        help_indent = indent if line.strip() in ("help", "---help---") else None
+        masked.append(line)
+    structure = list(_STRUCTURE.finditer("".join(masked)))
+    guards = []
+    for i, m in enumerate(structure):
+        if m.group(1):
+            guards.append(m.group(2).split("#", 1)[0].strip())
+            continue
+        if m.group(3):
+            if not guards:
+                raise ExtensionError(f"minihub-kconfig: unmatched endif in {source}")
+            guards.pop()
+            continue
+        config = _CONFIG_RE.match(text, m.start())
+        if config is None:
+            continue
+        stop = structure[i + 1].start() if i + 1 < len(structure) else len(text)
+        body = text[config.end():stop]
+        entry = {"name": config.group(1), "menu": menu, "source": source,
                  "type": "", "prompt": "", "defaults": [], "ranges": [],
-                 "depends": [], "help": [], "guard": guard}
-        in_help = False
+                 "depends": [], "help": [], "guards": tuple(guards)}
+        help_indent = None
         for line in body.splitlines():
-            if in_help:
-                if line.strip() and len(line) - len(line.lstrip()) >= indent + 8:
-                    entry["help"].append(line.strip())
-                    continue
-                in_help = False
             stripped = line.strip()
+            indent = len(line[:len(line) - len(line.lstrip(" \t"))].expandtabs(8))
+            if help_indent is not None:
+                if not stripped or indent > help_indent:
+                    if stripped:
+                        entry["help"].append(stripped)
+                    continue
+                help_indent = None
             if not stripped:
+                continue
+            if stripped in ("help", "---help---"):
+                help_indent = indent
                 continue
             tm = _TYPE_RE.match(line)
             if tm and not entry["type"]:
@@ -124,9 +165,7 @@ def _parse(text: str, menu: str, source: str) -> list[dict]:
             if not am:
                 continue
             key, rest = am.group(1), am.group(2).strip()
-            if key == "help":
-                in_help = True
-            elif key == "default":
+            if key == "default":
                 entry["defaults"].append(rest)
             elif key == "range":
                 entry["ranges"].append(rest)
@@ -135,6 +174,8 @@ def _parse(text: str, menu: str, source: str) -> list[dict]:
             elif key == "prompt" and not entry["prompt"]:
                 entry["prompt"] = rest.strip('"')
         blocks.append(entry)
+    if guards:
+        raise ExtensionError(f"minihub-kconfig: unterminated if in {source}")
     return blocks
 
 
@@ -250,16 +291,14 @@ def _rows(menu: str, lang: str, refs: dict[str, set[str]]) -> list[str]:
         raise ExtensionError(
             f"minihub-kconfig: no such menu {menu!r}; the fragments declare "
             + ", ".join(sorted({r['menu'] for r in symbols()})))
-    header = (["符号", "类型 / 缺省", "生效条件",
-               "作用（Kconfig help 原文）与读取处"] if zh
-              else ["Symbol", "Type / default", "Gated by",
-                    "Purpose (Kconfig help, else the prompt) and who reads it"])
+    header = (["符号", "类型 / 缺省", "片段内 if / depends on",
+               "作用（Kconfig help 原文）与引用处"] if zh
+              else ["Symbol", "Type / default", "Local if / depends on",
+                    "Purpose (Kconfig help, else the prompt) and source references"])
     widths = [22, 15, 15, 48]
     table_rows = []
     for r in rows:
-        gates = list(r["depends"])
-        if r["guard"]:
-            gates.insert(0, f"``{r['guard']}``")
+        gates = [f"``{gate}``" for gate in (*r["guards"], *r["depends"])]
         kind = r["type"] or "?"
         default = _default_of(r)
         # An empty string default is a real value here (it means "no compiled-in
@@ -270,15 +309,14 @@ def _rows(menu: str, lang: str, refs: dict[str, set[str]]) -> list[str]:
         col2 = [f"{kind}： {second}" if zh else f"{kind}: {second}"]
         if r["ranges"]:
             col2.append(("范围 " if zh else "range ") + " / ".join(r["ranges"]))
-        what = " ".join(r["help"]) or r["prompt"] or "—"
+        what = help_rst(" ".join(r["help"]) or r["prompt"] or "—")
         read_by = sorted({_short(p) for p in refs.get(r["name"], [])})
-        tail = ("没有文件读它" if zh else "no file reads it") if not read_by else \
-            ("读取：" if zh else "read by: ") + ", ".join(
+        tail = ("扫描范围内无引用" if zh else "no references found in scanned files") if not read_by else \
+            ("引用：" if zh else "mentioned in: ") + ", ".join(
                 f"``{p}``" for p in read_by[:3]) + (" …" if len(read_by) > 3 else "")
         col4 = [what, tail]
         table_rows.append([f"``{r['name']}``", col2,
-                           " / ".join(gates) if gates else
-                           ("始终可见" if zh else "always visible"),
+                           ", ".join(gates) if gates else "—",
                            col4])
     out = _table(header, widths, table_rows)
     out[0] = f".. list-table:: {menu}"
@@ -295,6 +333,9 @@ class KconfigTable(Directive):
 
     def run(self):
         env = self.state.document.settings.env
+        note_inputs(env, [PROJBUILD, *_fragment_paths()])
+        note_inventory(env, "kconfig-fragments", _component_fragments())
+        note_inventory(env, "kconfig-references", _candidate_files())
         menu = self.arguments[0].strip()
         names = [r["name"] for r in symbols()]
         refs = _ref_index(names)
@@ -317,6 +358,19 @@ def _compose():
         spec.loader.exec_module(module)
         _CACHE["compose"] = module
     return _CACHE["compose"]  # type: ignore[return-value]
+
+
+def _feature_inputs():
+    compose = _compose()
+    dirs = [ROOT / compose.SHARED_DIR]
+    dirs.extend(path / compose.APP_SDK_REL for path in (ROOT / "application").iterdir()
+                if path.is_dir())
+    paths = [path for directory in dirs for path in directory.rglob("*.defaults")
+             if path.is_file()]
+    generated = ROOT / compose.STACKS_GEN_REL
+    if generated.is_file():
+        paths.append(generated)
+    return paths
 
 
 def features(app: str) -> list[dict]:
@@ -347,7 +401,7 @@ def _feature_rows(app: str, lang: str) -> list[str]:
     zh = lang.startswith("zh")
     header = (["顺序", "特性", "文件", "它为 MiniHub 设置了什么"] if zh
               else ["#", "Feature", "File", "What it sets for MiniHub"])
-    widths = [5, 18, 40, 37]
+    widths = [8, 18, 40, 34]
     rows = []
     for i, f in enumerate(features(app), 1):
         note = ("构建时由 ``tools/build_firmware.py`` 写出" if zh
@@ -370,13 +424,21 @@ class KconfigFeatures(Directive):
 
     def run(self):
         env = self.state.document.settings.env
+        app_name = self.arguments[0].strip()
+        note_inputs(env, [ROOT / "tools" / "compose_sdkconfig.py",
+                          _compose().app_sdk_dir(ROOT, app_name) / "app.yml"])
+        note_inventory(env, "kconfig-features", _feature_inputs())
         node = nodes.Element()
         self.state.nested_parse(StringList(
-            _feature_rows(self.arguments[0].strip(), env.config.language)), 0, node)
+            _feature_rows(app_name, env.config.language)), 0, node)
         return node.children
 
 
 def setup(app):
     app.add_directive("minihub-kconfig", KconfigTable)
     app.add_directive("minihub-features", KconfigFeatures)
+    reset_cache_on_read(app, _CACHE)
+    watch_inventory(app, "kconfig-fragments", lambda app: _component_fragments())
+    watch_inventory(app, "kconfig-references", lambda app: _candidate_files())
+    watch_inventory(app, "kconfig-features", lambda app: _feature_inputs())
     return {"parallel_read_safe": True, "version": "1.0"}

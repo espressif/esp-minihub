@@ -6,31 +6,26 @@ Plugin SDK — MiniHub
 概述
 ----
 
-商店 ELF 插件使用的 MiniHub Host 导出：**点位**、**模块 ABI**、**配置 / hub 重载**、
-**HTTP worker**、**网络探测**、**BLE GATT 客户端**。
+原生 ELF 模块包含 ``minihub_plugin_sdk.h`` 后即可使用
+``minihub_plugin_sdk/minihub.h`` 中的声明。调用 Core 服务时优先使用
+:doc:`module_abi` 中的 Host 虚表。直接引用的外部符号须在 :ref:`l3-host-export-allowlist` 中。
 
-仓库外插件通过 ``minihub_plugin_sdk/minihub.h`` （``#include "minihub_plugin_sdk.h"``）
-获得相同声明。
-
-Core 服务优先用 :doc:`module_abi` 中的 Host 虚表。点位类型与注册：:doc:`minihub_core`。
-适配器虚表：:doc:`minihub_adapter`。网络：:doc:`net_api`。
-
-HTTP worker
------------
+HTTP 工作任务
+--------------
 
 .. include-build-file:: inc/minihub_http_worker.inc
 
 BLE GATT 客户端
 ---------------
 
-GATT **客户端**，不是 BLE Mesh 射频。
+以下接口用于 BLE GATT 客户端，不提供 BLE Mesh 射频控制。
 
 .. include-build-file:: inc/minihub_ble_gatt.inc
 
 相关
 ----
 
-* 模块入口 / ``minihub_module_host_api_t``：:doc:`module_abi`
-* 点位 / 命令 / 事件：:doc:`minihub_core`
-* ``minihub_net_has_ip`` / ``minihub_net_dns_probe``：:doc:`net_api`
-* 白名单与 ABI 校验：:doc:`plugin_host`
+* 点位、命令和事件：:ref:`host-c-core`
+* 适配器虚表和生命周期：:ref:`host-c-adapter`
+* ``minihub_net_has_ip`` 和 ``minihub_net_dns_probe``：:ref:`host-c-net`
+* 独立构建和 ABI 校验：:doc:`plugin_host`

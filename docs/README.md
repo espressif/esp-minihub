@@ -5,7 +5,8 @@ RST sources for the MiniHub Programming Guide, built with
 [esp-idf/docs](https://github.com/espressif/esp-idf/tree/master/docs) and
 [esp-matter/docs](https://github.com/espressif/esp-matter/tree/main/docs)).
 
-Scripts under `tools/`: [tools/README.md](../tools/README.md).
+For build and preview commands, see the [repository tools](../tools/README.md).
+`docs/tools/` contains one-off maintenance scripts for the RST sources.
 
 Agent policy: root [AGENTS.md](../AGENTS.md).
 
@@ -16,7 +17,7 @@ without reading Core C sources.
 * English: [docs/en/](en/index.rst)
 * Chinese: [docs/zh_CN/](zh_CN/index.rst)
 
-## Audience (where to start)
+## Guide by task
 
 | Goal | First chapters |
 |------|------------------|
@@ -24,7 +25,7 @@ without reading Core C sources.
 | Build and flash | [getting_started.rst](en/getting_started.rst) |
 | OEM Host product | [application/](en/application/index.rst) → [host_customization.rst](en/host_customization.rst) → [production.rst](en/production.rst) |
 | Store plugin (JSON/JS) | [plugins/overview.rst](en/plugins/overview.rst) |
-| REST / automation only | [type_catalog.rst](en/type_catalog.rst) → [data_model.rst](en/data_model.rst) → [api/](en/api/index.rst) |
+| REST / automation only | [device_widgets.rst](en/device_widgets.rst) → [data_model.rst](en/data_model.rst) → [api/](en/api/index.rst) |
 | Contribute | [contributing.rst](en/contributing.rst) |
 
 ## Building
@@ -33,21 +34,21 @@ Output is always **`docs/_build/`** (run `build-docs` with `docs/` as the workin
 directory). Do **not** use ``--source-dir docs`` from the repository root — that
 creates a stray ``/_build/`` at the repo root.
 
-From the repository root (recommended):
+Install Doxygen and ensure `doxygen` is available on `PATH`. Doxygen generates
+the C API reference from header comments. Run the wrapper from the repository root:
 
 ```bash
 python3 -m venv .venv-docs
 source .venv-docs/bin/activate
 pip install -r docs/requirements.txt
-# C API pages are generated from header Doxygen comments (requires doxygen on PATH)
-brew install doxygen   # macOS; or apt install doxygen
 ./tools/build_docs.sh          # en + zh_CN
 ./tools/build_docs.sh zh_CN    # Chinese only
 ```
 
-``./tools/build_docs.sh`` uses ``.venv-docs`` automatically if that directory exists.
+The wrapper uses `.venv-docs` if present and builds the `generic` target.
+Open `docs/_build/en/html/index.html` or `docs/_build/zh_CN/html/index.html`.
 
-Or manually inside ``docs/``:
+To select a target explicitly, run `build-docs` from `docs/`, for example:
 
 ```bash
 cd docs
@@ -56,7 +57,8 @@ build-docs -bs html -t esp32s31 -l en
 build-docs -bs html -t esp32s31 -l zh_CN
 ```
 
-HTML output: `docs/_build/en/esp32s31/html/` and `docs/_build/zh_CN/esp32s31/html/`.
+For these manual commands, open `docs/_build/en/esp32s31/html/index.html` or
+`docs/_build/zh_CN/esp32s31/html/index.html`.
 
 HTML builds include a downloadable type-catalog snapshot under
 `_static/catalog/` (CSV, device icons) and `_static/catalog.zip`, copied from
@@ -66,8 +68,6 @@ build omits ELF chapters and any passage wrapped in `.. only:: not hide_l3`,
 drops the raw `_sources/` copies (they would repeat the hidden passages), and
 stages figures that leave out the native band. Set `HIDE_L3 = False` to publish
 them again; the `.rst` sources stay in the tree either way.
-
-Open locally, for example: `docs/_build/zh_CN/esp32s31/html/index.html`.
 
 HTTP preview (after a successful build):
 
@@ -83,10 +83,10 @@ language switch resolves exactly as it does on the docs host; flat
 ``/zh_CN/<page>.html`` URLs still work. Override with ``--docs-version``.
 Rebuild after RST or Doxygen header changes.
 
-`build-docs` treats Sphinx warnings as failures (same as CI). Avoid `` ``
-literals that contain `<...>` (Sphinx treats them as roles). Prefer `APP` /
-`ID` placeholders. CJK titles need underlines at least as wide as the title
-(East-Asian width).
+`build-docs` treats Sphinx warnings as failures, as does CI. Use double
+backticks for RST inline code. Inside inline code, use placeholders such as
+`APP` or `ID` without angle brackets. CJK title underlines must be at least as
+wide as the title's display width.
 
 Homebrew Doxygen 1.18 on macOS sometimes exits with SIGBUS before it writes
 XML or a warning log. That is the Doxygen binary, not an RST error.

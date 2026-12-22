@@ -3,50 +3,34 @@ API 参考
 
 :link_to_translation:`en:[English]`
 
-用哪套 API 取决于代码跑在哪里。本参考一分为二：一套给 Hub 和编进 Hub 的固件，
-一套给装到 Hub 上的模块。
-
-编进固件的代码 —— OEM 产品、局域网集成、自动化脚本，或 ``components/`` 内
-**静态链接** 的适配器 —— 用 REST/MCP 操作 Hub，或在 Host 固件中实现
-``minihub_adapter_t``。
-
-``examples/plugins/`` 或 ``MINIHUB_PLUGIN_DIRS`` 下的 JS（JavaScript）模块没有链进固件。
-它通过 JS ``host`` 对象工作；安装、启用与 RPC 走 REST。
-
-.. only:: not hide_l3
-
-   ELF（原生）模块使用 Host 虚表。仓库外 C 源文件应
-   ``#include "minihub_plugin_sdk.h"`` （ :doc:`plugin_host` ）。
+* :doc:`host_c_api`：在 Host 固件中管理点位、实现适配器和配置网络。
+* :doc:`rest_api`：通过 HTTP :ref:`操作 Hub <rest-host>` 或 :ref:`管理插件 <rest-store>`。
+  实现部署服务器见 :ref:`rest-deploy-index`。请求失败时查阅 :ref:`rest-http-errors`。
+* :doc:`mcp`：通过设备端 MCP 工具操作 Hub。网关支持的操作见 :ref:`mcp-allowlist`，
+  调用失败时查阅 :ref:`mcp-tool-errors`。
+* :doc:`js_host`：在 JavaScript 插件中使用 ``setup(host)`` 接收的接口。
 
 .. toctree::
    :maxdepth: 2
-   :caption: Host 开发 API
+   :hidden:
+   :caption: Host API
 
-   host_rest
-   deploy_index
+   host_c_api
+   rest_api
    mcp
-   errors
-   net_api
-   minihub_core
-   minihub_adapter
 
 .. toctree::
    :maxdepth: 2
+   :hidden:
    :caption: 商店插件 API
 
-   plugin_rest
    js_host
-   js_host_core
-   js_host_net
-   js_host_ble
-   js_host_mdns
-   js_host_mqtt
 
 .. only:: not hide_l3
 
    .. toctree::
       :maxdepth: 2
-      :caption: 商店插件 API（原生 ELF）
+      :caption: 原生 ELF 模块 API
 
       module_abi
       plugin_host

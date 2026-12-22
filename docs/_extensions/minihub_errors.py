@@ -30,10 +30,10 @@ from docutils.statemachine import StringList
 from sphinx.errors import ExtensionError
 
 from minihub_catalog_tables import _table
-from minihub_routes import routes
+from minihub_doc_inputs import note_inputs, note_inventory, reset_cache_on_read, watch_inventory
+from minihub_routes import _MACRO_FILES, routes
 
 ROOT = Path(__file__).resolve().parents[2]
-WEB = ROOT / "components" / "minihub_web" / "minihub_web.c"
 MCP_DIR = ROOT / "components" / "minihub_mcp_server"
 
 _SEND = re.compile(
@@ -47,51 +47,51 @@ _CODE_ARG = re.compile(r"\"([A-Z][A-Z_0-9]{2,})\"")
 
 STATUS_GLOSS = {
     "400": ("bad or missing body, an unknown parameter, or a path the handler rejects",
-            "请求体缺失或不合法、参数不认识、或处理函数拒绝的路径"),
+            "请求体缺失或无效、参数未知或路径不受支持"),
     "401": ("no session cookie and no accepted Bearer token",
-            "既没有会话 cookie，也没有被接受的 Bearer token"),
-    "403": ("authenticated, but not allowed to do this", "已登录但不允许做这件事"),
-    "404": ("no route, no file, no such point or module", "没有这条路由、没有这个文件、点位或模块不存在"),
+            "会话或令牌无效，或登录凭据、旧密码校验失败"),
+    "403": ("authenticated, but not allowed to do this", "不允许执行该操作"),
+    "404": ("no route, no file, no such point or module", "路由、文件、点位或模块不存在"),
     "406": ("the file on storage is gzip-only and the request has no "
             "``Accept-Encoding: gzip`` (body ``gzip required``)",
             "存储上只有 gzip 文件，且请求未带 ``Accept-Encoding: gzip`` （正文 ``gzip required``）"),
     "409": ("something already occupies the slot: an OTA is in progress, or the "
-            "password has already been set", "位置已经被占了：正在跑一次 OTA，或密码早已设置过"),
+            "password has already been set", "请求与当前状态冲突，例如 OTA 正在进行或初始密码已设置"),
     "500": ("the request reached its handler and the handler failed; the detail is "
             "the failure it hit (``oom`` is memory, otherwise an ``esp_err`` name)",
-            "请求进到处理函数后失败了；正文就是失败原因（``oom`` 是内存不足，其余是 ``esp_err`` 名）"),
+            "Hub 处理请求失败，具体原因见响应正文"),
     "502": ("an upstream the Hub proxies for failed (deploy server, cloud)",
-            "Hub 代为请求的上游失败了（部署服务器、云）"),
+            "Hub 请求部署服务器或云服务失败"),
 }
 
 MCP_GLOSS = {
-    "HUB_NOT_READY": ("a Hub reload is in flight; retry", "Hub 正在重载；稍后重试"),
-    "MODULE_NOT_READY": ("the adapter or module is not up yet", "适配器或模块还没起来"),
-    "CONFIG_NOT_READY": ("the config document has not been read yet", "配置文档还没读进来"),
-    "RATE_LIMITED": ("called too often; the tool is throttled", "调用过频；该工具有节流"),
-    "NOT_IMPLEMENTED": ("the path is not served by the gateway", "该路径不由网关处理"),
+    "HUB_NOT_READY": ("a Hub reload is in flight; retry", "Hub 尚未就绪"),
+    "MODULE_NOT_READY": ("the adapter or module is not up yet", "适配器或模块尚未就绪"),
+    "CONFIG_NOT_READY": ("the config document has not been read yet", "尚未读取配置"),
+    "RATE_LIMITED": ("called too often; the tool is throttled", "调用频率超过限制"),
+    "NOT_IMPLEMENTED": ("the path is not served by the gateway", "网关未实现该操作"),
     "DENIED": ("the path or method is outside the ``hub.api`` allowlist",
                "该路径或方法不在 ``hub.api`` 白名单内"),
-    "INVALID_BODY": ("the request had no JSON body", "请求没有 JSON body"),
-    "INVALID_JSON": ("the body is present but does not parse", "body 有内容但解析不了"),
-    "INVALID_PARAMS": ("arguments do not match the tool's schema", "参数不符合该工具的 schema"),
-    "INVALID_ARG": ("one argument is unusable as given", "某个参数按给定值不可用"),
+    "INVALID_BODY": ("the request had no JSON body", "缺少有效的 JSON 请求体"),
+    "INVALID_JSON": ("the body is present but does not parse", "无法解析 JSON"),
+    "INVALID_PARAMS": ("arguments do not match the tool's schema", "参数不符合工具要求的格式"),
+    "INVALID_ARG": ("one argument is unusable as given", "参数缺失或无效"),
     "VALIDATION_FAILED": ("parsed, but the document shape is wrong",
-                          "解析成功，但文档结构不对"),
+                          "文档结构校验失败"),
     "NOT_FOUND": ("no such point, module or file", "点位、模块或文件不存在"),
-    "SET_FAILED": ("a point write did not land", "写点位没落下去"),
-    "SAVE_FAILED": ("the document could not be written to storage", "文档没能写入存储"),
-    "RELOAD_FAILED": ("saved, but the Hub could not reload it", "已保存，但 Hub 没能重载它"),
-    "LIST_FAILED": ("the list could not be assembled", "列表拼不出来"),
-    "INVOKE_FAILED": ("the command was routed and failed", "命令已路由但失败"),
-    "STORE_ERROR": ("the Store (catalog, install) failed", "商店侧（目录、安装）失败"),
+    "SET_FAILED": ("a point write did not land", "写入点位失败"),
+    "SAVE_FAILED": ("the document could not be written to storage", "保存配置失败"),
+    "RELOAD_FAILED": ("saved, but the Hub could not reload it", "提交重载请求或执行重载失败"),
+    "LIST_FAILED": ("the list could not be assembled", "生成列表失败"),
+    "INVOKE_FAILED": ("the command was routed and failed", "执行命令失败"),
+    "STORE_ERROR": ("the Store (catalog, install) failed", "商店操作失败"),
     "STORE_CONFIG_FAILED": ("the Store configuration could not be read or written",
-                            "商店配置读不到或写不进"),
+                            "读写商店配置失败"),
     "MODULE_ERROR": ("a module call failed", "模块调用失败"),
     "NO_MEM": ("could not allocate memory or create a task",
                "分配内存或创建任务失败"),
     "INTERNAL": ("an unexpected internal failure; the detail names it",
-                 "意料之外的内部失败，detail 会写明是哪一个"),
+                 "内部错误"),
 }
 
 
@@ -114,19 +114,12 @@ def _handler_uris() -> dict[str, list[str]]:
     return {k: sorted(set(v)) for k, v in out.items()}
 
 
-def _sources() -> list[Path]:
-    """Every file that can answer a request, found by what it calls.
-
-    ``minihub_web.c`` registers most URIs, but the WebSocket, camera and Matter OTA
-    handlers answer errors too, so the list is derived rather than hardcoded: a new
-    component that reports an error joins the table by itself.
-    """
-    out = [WEB]
+def _http_inputs() -> list[Path]:
+    """Include files that could gain a matching error call on a later build."""
+    out = []
     claw = (ROOT / "components" / "esp-claw").resolve()
     for path in sorted((ROOT / "components").rglob("*")):
         if path.suffix not in (".c", ".cpp") or not path.is_file():
-            continue
-        if path == WEB:
             continue
         # Host docs list MiniHub HTTP answers only; skip the optional esp-claw
         # submodule tree (its edge_agent / lua HTTP servers are not Host REST).
@@ -135,15 +128,19 @@ def _sources() -> list[Path]:
             continue
         except ValueError:
             pass
-        if "httpd_resp_send_err" in _text(path):
-            out.append(path)
+        out.append(path)
     return out
+
+
+def _mcp_inputs() -> list[Path]:
+    return [path for path in sorted(MCP_DIR.rglob("*"))
+            if path.suffix in (".c", ".h") and path.is_file()]
 
 
 def _sites() -> list[tuple[str, int, str, str | None, str]]:
     """(file, line, status, literal message or None, enclosing handler)."""
     out = []
-    for path in _sources():
+    for path in _http_inputs():
         text = _text(path)
         starts = [(m.start(), m.group(1)) for m in _HANDLER.finditer(text)]
         for m in _SEND.finditer(text):
@@ -161,7 +158,7 @@ def _sites() -> list[tuple[str, int, str, str | None, str]]:
 
 
 def statuses() -> list[tuple[str, int, str]]:
-    """(status, places, first line) for every status the server can emit."""
+    """(status, places, first line) for statuses identified by the scanner."""
     agg: dict[str, list[int]] = {}
     for _f, line, status, _msg, _h in _sites():
         agg.setdefault(status, []).append(line)
@@ -208,9 +205,7 @@ def mcp_codes() -> list[tuple[str, int, int]]:
     gateway can also return a bare ``ESP_*`` name that no source spells out.
     """
     agg: dict[str, list[int]] = {}
-    for path in sorted(MCP_DIR.rglob("*")):
-        if path.suffix not in (".c", ".h") or not path.is_file():
-            continue
+    for path in _mcp_inputs():
         text = _text(path)
         for opener in (_ERR_OBJ, _MCP_ERR):
             for m in opener.finditer(text):
@@ -225,14 +220,14 @@ def verify() -> list[str]:
     problems = []
     live = {status for status, _n, _line in statuses()}
     for status in sorted(live - set(STATUS_GLOSS)):
-        problems.append(f"HTTP {status} is returned but has no glossary row")
+        problems.append(f"matched HTTP {status} has no glossary row")
     for status in sorted(set(STATUS_GLOSS) - live):
-        problems.append(f"glossary keeps HTTP {status}, which nothing returns any more")
+        problems.append(f"glossary HTTP {status} no longer matches the source scan")
     codes = {code for code, _n, _line in mcp_codes()}
     for code in sorted(codes - set(MCP_GLOSS)):
-        problems.append(f"MCP code {code} is returned but has no glossary row")
+        problems.append(f"matched MCP code {code} has no glossary row")
     for code in sorted(set(MCP_GLOSS) - codes):
-        problems.append(f"MCP glossary keeps {code}, which nothing returns any more")
+        problems.append(f"MCP glossary code {code} no longer matches the source scan")
     return problems
 
 
@@ -259,7 +254,7 @@ def _rows(kind: str, lang: str) -> list[str]:
         widths = [25, 9, 6, 60]
         caption = "错误正文" if zh else "Error bodies"
     elif kind == "mcp":
-        header = (["``code``", "出现处数", "含义"] if zh
+        header = (["``error``", "出现处数", "含义"] if zh
                   else ["``code``", "Sites", "Meaning"])
         rows = [[f"``{c}``", str(n), (MCP_GLOSS[c][1] if zh else MCP_GLOSS[c][0])]
                 for c, n, _line in mcp_codes()]
@@ -267,8 +262,13 @@ def _rows(kind: str, lang: str) -> list[str]:
         caption = "MCP 错误码" if zh else "MCP error codes"
     else:
         raise ExtensionError(f"minihub-errors: unknown table {kind!r}")
+    if zh:
+        # Source occurrence counts are not part of the API contract.
+        for row in (header, widths, *rows):
+            del row[-2]
     out = _table(header, widths, rows)
-    out[0] = f".. list-table:: {caption}"
+    qualifier = "（部分源码索引）" if zh else " (partial source index)"
+    out[0] = f".. list-table:: {caption}{qualifier}"
     return out
 
 
@@ -279,6 +279,10 @@ class ErrorsTable(Directive):
 
     def run(self):
         env = self.state.document.settings.env
+        note_inventory(env, "error-http", _http_inputs())
+        note_inventory(env, "error-mcp", _mcp_inputs())
+        if self.arguments[0].strip().lower() == "messages":
+            note_inputs(env, _MACRO_FILES)
         node = nodes.Element()
         self.state.nested_parse(StringList(
             _rows(self.arguments[0].strip().lower(), env.config.language)), 0, node)
@@ -287,4 +291,7 @@ class ErrorsTable(Directive):
 
 def setup(app):
     app.add_directive("minihub-errors", ErrorsTable)
+    reset_cache_on_read(app, _CACHE)
+    watch_inventory(app, "error-http", lambda app: _http_inputs())
+    watch_inventory(app, "error-mcp", lambda app: _mcp_inputs())
     return {"parallel_read_safe": True, "version": "1.0"}

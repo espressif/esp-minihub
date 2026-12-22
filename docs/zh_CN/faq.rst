@@ -3,117 +3,70 @@
 
 :link_to_translation:`en:[English]`
 
+哪些改动需要重新编译 Host？
+---------------------------
+
+更换开发板、调整分区或添加未编入固件的协议栈时，需要重新构建 :doc:`Host 产品 <host_customization>`。
+如果固件已具备所需能力，可直接在 :ref:`控制台 <zh-web-adapters>` 启用适配器或安装插件。
+仅替换网页时，按 :ref:`zh-web-update` 操作。
+
+修改出厂配置会影响已部署的设备吗？
+----------------------------------
+
+不会自动生效。例如，构建时优先选用 ``application/APP/configs/adapters.json``，
+没有该文件时使用 ``configs/adapters.json``。设备运行时读取 ``/data/config/adapters.json``，
+仅烧录应用程序镜像不会替换该文件。可在控制台修改适配器开关；自动化脚本应先读取完整配置，
+再整体写回，见 :ref:`rest-adapter-config`。
+
+如何只修改一台设备的参数范围？
+------------------------------
+
+在该设备的 ``props.params`` 中覆盖参数的 ``min``、``max``、``step`` 或 ``unit``。
+要修改该参数在各类设备上的默认值，请修改 ``parameters.csv``。
+新增类型或调整控件见 :doc:`device_widgets`。
+
 厂商云集成应放在哪？
 --------------------
 
-作为商店插件（ ``.mhub`` ），不要写进 Host Core。见 :doc:`plugins/overview`。
+将厂商云接口封装为 :doc:`JavaScript 插件 <plugins/develop_js>`，打包为 ``.mhub``。
+JSON 配置包只能向已有适配器注入配置，不能直接调用云接口。不要把厂商逻辑写入 Host Core。
 
-如何添加自有 Host 产品？
-------------------------
+.. _faq-store-install:
 
-见 :doc:`application/index` 再 :doc:`host_customization`。复制 ``application/minihub`` 后用 ``-app APP``
-（或 ``MINIHUB_APP`` ）编译。``build_firmware.py`` 会同步 manifest，不必再单独跑
-``sync_host_manifest.py``。
+能直接上传 .mhub 文件安装插件吗？
+---------------------------------
 
-商店插件装上了却什么都没出现
-----------------------------
+不能通过 ``POST /api/store/install`` 直接上传文件。Hub 按商店目录条目中的 ``url`` 下载插件。
+调试本地插件时，可按 :doc:`plugins/first_plugin` 启动商店服务器，再从控制台安装。
+安装失败时，见 :ref:`商店刷新与安装错误码 <zh-trouble-store>`。
 
-安装成功不等于加载成功。开机日志里找模块 id，``components/minihub_module/module_loader.c``
-里这几行各自就是一个答案：
+.. _faq-plugin-load:
 
-* ``JS module 'X' missing main.js`` （ :file:`module_loader.c:901` ）—— 包里没有
-  ``main.js`` ，检查 ``module.json`` 的 ``runtime`` 是不是字面量 ``JS`` 。
-* ``module 'X' has no binary or builtin`` （ :file:`module_loader.c:906` ）—— Host 没有可入口的东西。
-* ``skip module 'X' — adapter 'Y' already registered`` （ :file:`module_loader.c:912` ）——
-  那个 ``adapter`` 名已被内置适配器占用。
-* ``module table full, skip …`` （ :file:`module_loader.c:549` ）或 ``duplicate module id``
-  （ :file:`module_loader.c:559` ）—— 容量已满或 id 重复。
-* ``invalid module manifest`` （ :file:`module_loader.c:599` ）—— ``module.json`` 没解析成功，
-  打包前先校验。
-* ``main.js`` 里没有 ``setup`` —— 模块会被跳过并留下警告（ :doc:`api/js_host` ）。
+插件已安装，为什么没有新增设备？
+--------------------------------
 
-再确认编译配置：JS 模块同时需要 ``CONFIG_MINIHUB_JS_PLUGINS`` 与
-``CONFIG_MINIHUB_DYNAMIC_MODULES`` 。完整排查顺序见 :doc:`troubleshooting` 。
-
-商店安装返回 400 / 404 / 409
-------------------------------
-
-* **400** — 缺少 ``type`` / ``id``。``type`` 只能是 ``module`` 或 ``pack``
-  （不是 ``adapter`` ）。不支持 multipart ``file=@*.mhub``。
-* **404** — 目录或制品缺失；正文只会写 ``ESP_ERR_NOT_FOUND``，不说原因，所以先设
-  ``custom_url`` 再 ``POST /api/store/refresh``
-* **409** — 已安装；用 ``POST /api/store/upgrade`` 或先卸载
-* 检查 ``GET /api/store/config`` 中的商店基址 URL
-
-这个端点能回的状态码与正文，全部见 :doc:`api/errors`。
+安装插件不等于注册设备。JSON 配置包由目标适配器处理，JavaScript 模块也可以只提供服务。
+如果插件应当添加设备，请先检查 :ref:`插件加载日志 <zh-trouble-plugin>`，
+再检查 :ref:`点位和卡片 <zh-trouble-cards>`。
 
 .. only:: not hide_l3
 
    模块加载失败 (load_guard)
    -------------------------
 
-   原生模块在 ``dlopen`` 时崩溃，Host 会写入 ``/store/modules/ID/.load_guard``，
-   下次启动跳过。用 ``POST /api/modules`` 清除：
+   Host 在加载原生模块前将 ``/store/modules/ID/.load_guard`` 标记为 ``loading``。
+   若加载中断且标记未清除，下次启动会跳过该模块。确认并修复加载问题后，
+   用 ``POST /api/modules`` 清除标记并重载：
 
    .. code-block:: JSON
 
       { "id": "my_native", "clear_load_guard": true, "reload": true }
 
-   串口查 ABI。ELF 须让 ``module.json`` 的 ``abi_version`` 与 ``core_api_*`` 覆盖
-   当前 Host（头文件 ``MINIHUB_MODULE_ABI_VERSION`` ）。见 :doc:`api/module_abi`。
+   检查 ``module.json`` 中的 ``abi_version`` 是否与 Host 匹配，以及模块声明的兼容范围
+   是否包含当前 Core API 版本。见 :doc:`api/module_abi`。
 
-Hub 重载循环或 MCP 报 HUB_NOT_READY
------------------------------------
+合并镜像能否用于 OTA？
+----------------------
 
-MCP ``hub.reload`` 限速 5 秒；REST ``POST /api/hub/reload`` 无此限速。重载期间
-MCP 可能返回 ``HUB_NOT_READY``。Matter + Thread 构建在 CHIP 重新挂接时可能更久。
-
-REST 返回 401 unauthorized
---------------------------
-
-打开 ``CONFIG_MINIHUB_WEB_LOGIN_AUTH`` （默认）时，REST 需要有效 ``mh_sess``
-Cookie 或 ``Authorization: Bearer``。可选 token 用
-``CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN`` 决定（缺省为空，所以设备之间不共用同一个串），
-非空时以它为准，只有编进来的串为空才读 NVS 键 ``api_token`` （命名空间 ``minihub`` ）。
-关掉该选项则
-局域网 REST 不鉴权。登录页见 :doc:`web_console`。
-
-adapters.json 在哪？
----------------------
-
-设备运行时： ``/data/config/adapters.json``。出厂配置：
-``application/minihub/configs/adapters.json`` 或产品专用树。此文件是 ``/data/config``
-下的运行时配置，不在在线更新范围内（在线更新含固件、Web 控制台、LCD UI、设备资源）；它随
-出厂 / storage 镜像下发，否则用 REST 编辑： ``PUT /api/config/adapters``，必要时
-``POST /api/hub/reload``。
-完整 JSON 字段： :doc:`data_model`。
-
-如何新增设备类型或改控件？
---------------------------
-
-改 Host ``components/minihub_device_widget/model/*.csv`` （封闭
-``ui_element``）后重编，**或** 在已运行 Hub 上上传两份 CSV
-（``PUT /api/dev/catalog/devices.csv`` 与 ``parameters.csv``；仅 REST，Web 控制台无对应页面）。
-适配器仍 **一台设备登记一条点**，并把实时值写入 ``props.params``。
-不要按类型加 C 结构。见 :doc:`type_catalog`。
-
-如何替换 Web 控制台？
-------------------------
-
-改 ``components/minihub_web/web/`` 后 ``storage-flash``，或配置自定义插件服务器后在
-界面里更新（``系统`` > ``检查更新`` > 更新网页）；已运行 Hub 上的 ``PUT /api/dev/web/``
-是开发用 REST 手动写入。``app-flash`` 不会更新 ``/data/web``。见 :doc:`web_console`。
-
-如何烧工厂镜像 / 做 OTA？
---------------------------
-
-工厂镜像见 :doc:`production` （工装用 ``flash`` 或 ``build merge``；
-``app-flash`` 会保留 ``/data`` 与 ``/store`` ）。现场 OTA 见 :doc:`ota`。
-
-开源二次开发从哪里读起？
-------------------------
-
-左侧目录即完整结构。先读 :doc:`introduction` 与 :doc:`architecture`，用 AI
-开发见 :doc:`vibe_coding`，再按交付物进入对应章节（OEM Host、商店插件或 API
-集成）。贡献规范见 :doc:`contributing`。
-本地构建 HTML 见 ``docs/README.md``。
+不能。工装烧录使用 ``build merge`` 生成的合并镜像；
+固件 OTA 使用应用程序镜像。分别见 :doc:`production` 和 :doc:`ota`。

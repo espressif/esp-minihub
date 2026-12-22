@@ -1,13 +1,13 @@
-Store Plugin Development
-=========================
+Store plugins
+=============
 
 :link_to_translation:`zh_CN:[中文]`
 
-Develop and pack installable modules for MiniHub Store.
+Use a JSON configuration pack to supply default parameters for an existing adapter; use a
+JavaScript plugin to handle commands or call external services.
+For a first pass, follow :doc:`first_plugin` to create a simulated lamp, install it from the Web console, and control it.
 
-For standard Devices-page widgets, plugin ``type`` / ``devices.json`` must match
-the Host type catalog; see :doc:`../type_catalog`. Point contract and
-``adapters.json``: :doc:`../data_model`.
+Field lists and capability requirements are in :doc:`overview`. Both kinds share the release flow in :doc:`pack_and_catalog`.
 
 .. toctree::
    :maxdepth: 2

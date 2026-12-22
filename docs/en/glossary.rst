@@ -3,181 +3,158 @@ Glossary
 
 :link_to_translation:`zh_CN:[中文]`
 
-The device model
-----------------
+Product and firmware
+--------------------
 
 Host
-    The firmware image you flash, and the device running it. Used to separate
-    the device side from a PC or a cloud service.
-
-Firmware and image
-    Two words for one thing, used apart on purpose. **Firmware** is the software a
-    device runs; an **image** is the artifact that gets flashed, verified or sized —
-    the app binary sitting in an OTA slot, a LittleFS image, a merged flash image.
-    So a slot holds an image and a device runs firmware: "the update failed" is
-    about the image, "it will not boot" is about the firmware.
-
-HUB
-    Placeholder for the Hub's LAN address in URLs such as ``http://HUB/``. It is
-    the address the device prints as ``eth got IP`` or ``wifi got IP``, not a
-    hostname the firmware registers.
+    MiniHub firmware made of Core, built-in adapters, and supporting services. The hub
+    device that runs it is the Hub.
 
 Core
-    The shared, protocol-neutral code under ``components/minihub_core`` and its
-    neighbours. Core knows the *shape* of a device, not its *kind*. The *shape*
-    is the device's structure or skeleton; the *kind* is its concrete category
-    (a light, a switch, and so on). Core is a protocol- and type-agnostic engine:
-    it treats every device uniformly as a *point*, so adding a new device category
-    only needs an adapter that writes points and one catalog row — Core itself
-    stays untouched.
+    Shared components across products. Core owns points, commands, and events without
+    tying them to a protocol or device type.
 
 Product
-    One folder under ``application/``, named by its folder (``minihub`` is the
-    generic Host). A product carries board, partition table, sdkconfig, and
-    factory JSON. See :doc:`application/index`.
+    A standalone build under ``application/``; the directory name is the product name (for
+    example ``minihub``). A product defines board settings, the partition table, build
+    options, and factory configuration; see :doc:`application/index`.
 
 SKU (stock keeping unit)
-    A concrete, shippable variant of a Product: one ``application/<sku>/`` folder
-    that keeps the board, partition table, sdkconfig, and factory JSON differences
-    while sharing the same Core. One Core serves every SKU; see
-    :doc:`application/index`.
+    A product variant you can ship on its own. Different SKUs may use separate product
+    trees while sharing the same Core.
+
+Firmware and image
+    **Firmware** is the software the device runs. An **image** is a binary artifact used
+    for flashing or verification, such as the application image in an OTA slot, a LittleFS
+    image, or a merged flash image.
+
+``HUB``
+    A placeholder in ``http://HUB/``, not a hostname. Replace it with the IPv4 address from
+    :doc:`getting_started`. In shell examples, ``$HUB`` is a variable set to the base URL
+    including ``http://``.
+
+Device model and automation
+---------------------------
+
+Adapter
+    A component that connects a protocol or service, registers points, and handles device
+    commands. Supplied by the Host or a plugin. Configuration: :ref:`adapters-JSON`.
 
 .. _point:
 
 Point
-    One device, as Core sees it: a ``minihub_point_t`` with an id, a type name,
-    a summary value, a JSON block of parameters, the adapter that owns it, and
-    an online flag. One physical device is exactly one point; do not register more than one point for the same device. See :doc:`data_model`.
+    Core represents one logical device as one point: ID, type name, summary value,
+    parameters, owning adapter, online flag, and related fields. One physical device may
+    contain several logical devices. See :doc:`data_model`.
 
 ``point_id``
-    The point's address, spelled ``<protocol>.<device>``: ``zigbee.zb_7d4b``,
-    ``thread.matter_n2_ep1``, ``sim.js_kitchen``. The prefix names the transport
-    that registered the point, not the device type — for a radio adapter it is
-    the adapter's own name (``zigbee.``, ``ble_mesh.``), and for Matter it is the
-    **commissioning** transport (``wifi.`` / ``ethernet.`` / ``thread.``).
+    The unique ID of a point, often ``prefix.device_name`` (for example ``sim.js_kitchen``).
+    Core requires a non-empty ID but does not mandate two segments. The prefix is chosen
+    by whoever registers the point and need not match the adapter name. Rules, scenes, and
+    control commands must use the registered ID.
 
 Type
-    The category of a device, for example ``light`` or ``switch``, which determines what icon is used to render the device.
+    A string that selects the device type catalog, such as ``light`` or ``switch``; not a
+    transport protocol.
 
 Parameter
-    One live setting of a device, held at ``props.params.<name>`` with an
-    optional ``access``, ``visible``, ``min``, ``max``, ``step``, ``unit``.
-    Example: ``power``, ``brightness``, ``cct``.
+    One attribute of a logical device. For example ``props.params.brightness.value`` is
+    the brightness value. Instances may set access, visibility, range, step, and unit.
 
-Type catalog (device widget)
-    The table that says how a type and each of its parameters are rendered:
-    label, widget, icon, bounds. Its source of truth is
-    ``components/minihub_device_widget/model/*.csv``, and the device reads a
-    flattened copy from ``/data/config/devices.csv`` at boot. See
-    :doc:`type_catalog`.
+Device type catalog
+    Maps device types to default presentation per parameter. The Host loads
+    ``devices.csv`` and ``parameters.csv`` under ``/data/config/`` and merges them in
+    memory. See :doc:`device_widgets`.
 
 Widget
-    A control kind the catalog can name — a closed set of six: ``toggle``,
-    ``slider``, ``dropdown``, ``text``, ``button``, ``hidden``.
-
-Adapter
-    Code that speaks one protocol and writes the results into points. Seven
-    ship with the generic Host: wifi, zigbee, ble_mesh, matter, thread, mqtt,
-    modbus (:doc:`radios`). Each is switched on by a key under ``adapters`` in
-    ``adapters.json``.
+    A UI control that shows or edits a parameter value. The ``ui_element`` column in
+    ``parameters.csv`` names the widget ID.
 
 Associate
-    Linking a registered point to a plugin adapter's name (writing
-    ``props.owner``). A generic device adapts successfully even without the
-    user's adapter; but features that need differentiated handling, such as
-    OTA, must be associated with the right adapter to work. Associating never
-    creates a second point.
+    Bind a registered point to a plugin adapter so the plugin handles device-specific
+    behavior.
 
 Rule
-    One ``when`` / ``if`` / ``then`` automation in ``/data/config/rules.json``,
-    evaluated on the device. See :doc:`rules`.
+    When a trigger (``when``) matches and optional extra conditions (``if``) hold, run the
+    actions in ``then``. See :doc:`rules`.
 
 Scene
-    A named set of commands invoked as a unit through
-    ``POST /api/scenes/invoke``. A scene is not a rule action type.
+    A named set of commands you can invoke as a unit. See :doc:`scenes`.
 
 Event bus
-    The in-firmware pub/sub that every **changed** point update passes through.
-    The WebSocket at ``/ws/events`` mirrors it, and ``point.updated`` is the
-    event the console and your integration subscribe to.
+    Publish-subscribe inside firmware. The Web service forwards events such as point
+    updates to ``/ws/events``; WebSocket clients receive ``point.updated`` and similar
+    events.
 
-The packaging model
--------------------
+Plugins and deployment
+----------------------
 
 Store
-    Two things: the on-device subsystem ``minihub_store`` (refresh the catalog,
-    install, upgrade, uninstall) and the server that feeds it. See
+    The on-device ``minihub_store`` subsystem and the server that supplies plugins. On the
+    device, it refreshes the catalog and installs, upgrades, and removes plugins. See
     :doc:`plugins/pack_and_catalog`.
 
+Plugin packaging tier
+    L1 is a JSON config pack for an existing adapter; L2 is a JavaScript module. Both can
+    ship as ``.mhub`` in the Store. Tiers are not Host architecture layers. See
+    :doc:`plugins/overview`.
+
 QuickJS
-    The embedded JavaScript engine that runs JS modules. This firmware uses the
-    ``espressif/quickjs-ng`` component (QuickJS-NG 0.14.0), not upstream QuickJS
-    and not a browser: no module system, no ``console``, no ``fetch``. It is
-    single-threaded and every JS module shares one worker task. The consequences
-    are listed in :doc:`plugins/develop_js`.
+    The embedded engine that runs JavaScript modules. One QuickJS worker task serves all
+    modules; blocking callbacks delay other modules. See :doc:`plugins/develop_js`.
 
 .. only:: not hide_l3
 
-   A third tier, ELF, carries a native ``.so`` instead of data or JavaScript.
+   L3
+       A native module that includes a ``.so`` file; not published as a Store package.
 
    MHMD
-       The magic number ``0x4D484D44`` of the inner native image in an ELF
-       package. It names the binary, not the zip around it.
+       Header tag for native module images; magic ``0x4D484D44``.
 
    ABI
-       The C contract between a native module and the Host: one vtable of Host
-       functions plus a hash of the allowed symbols. ``abi_version`` is 1 and
-       ``MINIHUB_CORE_API_VERSION`` is 1. Native modules may link only against
-       the symbols listed in ``docs/module_sdk/host_export_allowlist.json``;
-       the contract is on :doc:`api/module_abi`.
+       Application Binary Interface: calling conventions and exported symbols between
+       native modules and the Host. The module ``abi_version`` must match the Host; see
+       :doc:`api/module_abi`.
 
    ``core_api_min`` / ``core_api_max``
-       The Host Core API range a package declares. A module loads only when the
-       running firmware's version falls inside the range.
+       Range of Core API versions a native module supports. At load time the Host checks
+       ``MINIHUB_CORE_API_VERSION``, not the product firmware version. ``core_api_max`` of
+       0 means no upper limit.
 
 Deploy root
-    The PC-side folder tree a Hub pulls packages from, default
-    ``~/workspace/minihub_store``, holding ``Stores/``, ``Firmwares/``,
-    ``Assets/``, ``Webs/``, and ``LCD_UI/``. Served by ``tools/store_server.py``.
+    On a development machine, the directory tree MiniHub uses to download published
+    artifacts, default ``~/workspace/minihub_store``, with ``Stores/``, ``Firmwares/``,
+    ``Assets/``, ``Webs/``, and ``LCD_UI/``, served by ``tools/store_server.py`` mainly for
+    debugging.
 
-``catalog.json``
-    The store entry for one plugin, next to its ``.mhub``. The PC server
-    (``tools/store_server.py``) aggregates these files at request time for
-    ``GET /api/catalog``; no combined index is written to disk. The Hub asks that
-    endpoint and republishes what it holds on its own ``GET /api/store/catalog``
-    (:doc:`api/plugin_rest`).
+Per-plugin catalog entry
+    A ``catalog.json`` beside a ``.mhub`` file in the local deploy tree, describing one
+    plugin. The deploy server aggregates entries on ``GET /api/catalog``; see
+    :ref:`rest-deploy-index`.
 
 Runtime and storage
 -------------------
 
 ``storage`` partition
-    LittleFS volume mounted at ``/data``: Hub configuration, rules, scenes, the
-    flattened type catalog, and the console.
+    LittleFS mounted at ``/data``, holding configuration, rules, scenes, type-catalog
+    source tables, JSON config packs, and Web console files.
 
 ``modstore`` partition
-    LittleFS partition mounted at ``/store``: installed Store modules under
-    ``/store/modules/`` and, on some products, the preinstalled console copy.
+    LittleFS mounted at ``/store``. Installed JavaScript modules live under
+    ``/store/modules/``.
 
 NVS
-    The ESP-IDF key-value store.
+    Non-volatile storage. MiniHub uses ESP-IDF NVS for Wi-Fi credentials, the login password
+    hash, and similar keys; see :doc:`on_device_storage`.
 
-Soft reload (hub reload)
-    Restarting adapters and modules in place, without a reboot:
-    ``POST /api/hub/reload`` or MCP ``hub.reload``. It re-reads JSON, stops
-    adapters, reloads modules, and re-runs each JS ``setup(host)``. Matter and
-    Thread builds may re-attach CHIP to OpenThread.
+Hot reload
+    Reload configuration, adapters, and modules without rebooting. Full reload and a single
+    adapter soft reload differ in scope; see :doc:`architecture`.
 
-Names that mean two things here
--------------------------------
-
-Console (web console)
-    The browser UI served by the device from ``/data/web``. Skinnable and
-    replaceable (:doc:`web_console`). Do not confuse it with a serial terminal.
+Console (Web console)
+    The browser UI MiniHub provides. See :doc:`web_console`.
 
 MCP
-    Two unrelated things use the name. The **on-device** MCP server
-    (``CONFIG_MINIHUB_MCP_SERVER``, needs ``components/esp-claw``) lets an AI
-    assistant drive a live Hub; HTTP on port ``18791`` at path ``/mcp``, mDNS is
-    ``_mcp._tcp`` / ``ESP-MiniHub`` / ``esp-minihub.local``. The **plugin-author
-    IDE MCP** (``tools/minihub_plugin_mcp.py``) runs on your PC and only scaffolds,
-    validates, and packs modules.
+    Model Context Protocol. :doc:`On-device MCP <api/mcp>` exposes tools over HTTP to
+    operate a running Hub; :doc:`plugin-author MCP on the dev machine <vibe_coding>` exposes
+    tools over standard I/O to create, validate, and pack plugins.

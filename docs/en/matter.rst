@@ -3,57 +3,90 @@ Matter
 
 :link_to_translation:`zh_CN:[中文]`
 
-MiniHub uses `Espressif's SDK for Matter <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/>`_
-in one of two **mutually exclusive** roles (Kconfig ``MINIHUB_MATTER_ROLE``):
+MiniHub uses the `Espressif Matter SDK <https://docs.espressif.com/projects/esp-matter/en/latest/|idf_target|/index.html>`_.
+Pick one role at build time; runtime cannot switch roles:
 
-* :ref:`matter-role-commissioner` (default) — Matter controller: pair and control
-  Matter end devices.
-* :ref:`matter-role-bridge` — Matter server + Aggregator: expose MiniHub catalog
-  devices as bridged endpoints for Google Home, Apple Home, or another fabric.
+* :ref:`matter-role-commissioner` (default) — Hub commissions Matter devices on Wi-Fi,
+  Ethernet, or Thread and controls them through points.
+* :ref:`matter-role-bridge` — Hub maps supported points to Matter endpoints for Google
+  Home, Apple Home, and other platforms. The bridge itself joins over Wi-Fi or Ethernet.
 
-Do not enable both roles in one image: esp-matter Commissioner and Matter
-Server Kconfig conflict, and ``MINIHUB_MATTER_ROLE`` is a choice so the build
-picks exactly one.
+.. _matter-build:
 
-Upstream:
+Configure role and build firmware
+---------------------------------
 
-* `Developing with the SDK <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/developing.html>`_
-* `Matter Controller <https://docs.espressif.com/projects/esp-matter/en/latest/esp32/matter_controller.html>`_
-* `ESP-IDF <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/>`_
+With `ESP-IDF <https://docs.espressif.com/projects/esp-idf/en/latest/|idf_target|/index.html>`_ and
+`ESP-Matter <https://docs.espressif.com/projects/esp-matter/en/latest/|idf_target|/developing.html>`_
+ready, set ``ESP_MATTER_PATH`` at the MiniHub repo root and open ``menuconfig``:
+
+.. code-block:: bash
+
+   export ESP_MATTER_PATH=/path/to/esp-matter
+   ./tools/build_firmware.py --app minihub menuconfig
+
+1. Under **MiniHub → Builtin Adapters → Matter**, enable **Enable Matter stack**
+   (``CONFIG_MINIHUB_MATTER_ADAPTER``).
+2. Under **Matter role**, choose **Commissioner**
+   (``CONFIG_MINIHUB_MATTER_ROLE_COMMISSIONER``) or **Bridge**
+   (``CONFIG_MINIHUB_MATTER_ROLE_BRIDGE``).
+3. Enable other stacks as needed; see :ref:`matter-over-thread` or
+   :ref:`matter-bridge-build`.
+
+Save, exit, and build:
+
+.. code-block:: bash
+
+   ./tools/build_firmware.py --app minihub build
+
+The script picks the role from ``sdkconfig``. Check ``MINIHUB_MATTER_ROLE`` in the
+build log: ``commissioner`` for controller, ``bridge`` for bridge. Explicit ``matter``
+or ``matter_bridge`` on the command line overrides the role but cannot enable Matter
+disabled in ``sdkconfig``. Stack selection rules are in :doc:`kconfig`.
+
+After flash per :doc:`getting_started`, enable Matter in the Web console under
+**Config** → **Adapters** (``adapters.matter.enabled: true``).
 
 .. _matter-role-commissioner:
 
 Commissioner
 ------------
 
-Hub is a Matter **controller**. It commissions Matter end devices onto a fabric
-and drives them through Hub points under ``adapters.matter``. Per-device
-``transport`` may be ``wifi``, ``ethernet``, or ``thread``.
+The commissioner builds on the `Matter Controller <https://docs.espressif.com/projects/esp-matter/en/latest/|idf_target|/controller.html>`_.
+The build loads ``matter.defaults``, ``matter_memory.defaults``, and
+``matter_ble.defaults``. Ethernet products also load ``matter_over_eth.defaults``,
+enabling ``CONFIG_ENABLE_ETHERNET_TELEMETRY`` and disabling
+``CONFIG_ETHERNET_NETWORK_COMMISSIONING_DRIVER`` so CHIP does not init the Ethernet PHY
+twice. Without Thread compiled in, ``CONFIG_MINIHUB_NET_WIFI_STA`` selects CHIP's
+``CONFIG_ENABLE_WIFI_STATION``.
 
-Build
-^^^^^
+.. _matter-over-thread:
 
-Enable ``CONFIG_MINIHUB_MATTER_ADAPTER``, export ``ESP_MATTER_PATH``, then build
-with stack ``matter`` (not ``matter_bridge``). For Matter-over-Thread also enable
-``CONFIG_MINIHUB_THREAD_ADAPTER`` (mutually exclusive with Zigbee); Thread holds
-the 2.4 GHz radio, so the Hub's own uplink is then Ethernet (:doc:`radios`).
+Matter over Thread devices
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. code-block:: bash
+To deliver the Thread operational dataset over BLE to new devices, enable the
+:doc:`Thread Border Router <thread>` in ``menuconfig`` and choose a radio mode. Back
+under **MiniHub → Builtin Adapters → Matter**, enable **Commission new Thread devices
+over BLE** (``CONFIG_MINIHUB_MATTER_THREAD_VIA_BLE_COMMISSION``). External RCP wiring
+and probe options are in :ref:`thread-rcp`.
 
-   export ESP_MATTER_PATH=/path/to/esp-matter
-   ./tools/build_firmware.py -app minihub matter build
+``thread.defaults`` disables CHIP ``CONFIG_ENABLE_WIFI_STATION`` and
+``CONFIG_ENABLE_ROUTE_HOOK``. MiniHub manages Wi-Fi; the OpenThread Border Router
+supplies the lwIP route hook.
 
-Compose includes ``matter.defaults``, plus ``matter_over_eth.defaults`` and
-``matter_ble.defaults`` as needed; Thread adds ``thread.defaults``.
-
-Thread dataset: ``GET/POST /api/thread/dataset``, then commission Thread end
-devices.
+After flash, enable Matter and Thread under **Config** → **Adapters**. Before
+commissioning, confirm ``ready`` and ``dataset_set`` are both ``true`` on the
+:ref:`Border Router status API <rest-thread-status>`, and that the Hub uses the target
+Thread network dataset. When the device is on-network and discoverable via DNS-SD, use
+``network`` discovery instead of BLE dataset delivery.
 
 Runtime configuration
 ^^^^^^^^^^^^^^^^^^^^^
 
-Enable in ``/data/config/adapters.json`` (factory JSON:
-``application/minihub/configs/adapters.json``):
+When you add a device in the Web console, the Hub writes ``adapters.matter.devices[]``
+automatically; prefill is not required. Manual registration of already-commissioned
+endpoints uses this shape:
 
 .. code-block:: JSON
 
@@ -63,8 +96,8 @@ Enable in ``/data/config/adapters.json`` (factory JSON:
          "enabled": true,
          "devices": [
            {
-             "node_id": 2,
-             "point_id": "matter.light.2",
+             "node_id": "2",
+             "point_id": "wifi.matter_n2_ep1",
              "endpoint_id": 1,
              "transport": "wifi"
            }
@@ -73,28 +106,68 @@ Enable in ``/data/config/adapters.json`` (factory JSON:
      }
    }
 
-JSON fields: :ref:`adapters-JSON`.
+``node_id`` in config must be a string. Node 1 is reserved for the controller; device
+node IDs start at 2. ``transport`` records how the end device connects, not the Hub
+uplink. Matter over Thread endpoints also live in ``adapters.matter.devices[]`` with
+``transport`` ``thread``. Do not add devices to ``adapters.thread.devices[]`` through a
+pack. Fields are in :ref:`adapters-JSON`.
 
-REST endpoints
-^^^^^^^^^^^^^^
+Commissioning in the Web console
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-* ``GET /api/matter/status`` — commissioner ready / pairing state and per-node
-  ``subscriptions`` liveness (JSON)
-* ``POST /api/matter/commission`` — start pairing only
-* ``POST /api/matter/devices`` — commission (optional) + upsert into ``adapters.json``
+1. On the **Overview** page, in the Matter group, choose **Add**, enter the pairing
+   code, and leave node ID blank for auto assignment. Set endpoints per device docs;
+   default is 1.
+2. For new Wi-Fi devices, turn on the Wi-Fi option and enter target SSID and password.
+   For new Thread devices, finish :ref:`matter-over-thread` setup first, then turn Wi-Fi
+   off. If the dialog says only on-network devices are supported, you cannot commission
+   a new Thread device there.
+3. Choose **Add**. Cards show **Waiting to join** first, then device state after
+   success. To abort, choose **Cancel joining** on the device card or group header.
 
-Commission (pairing only)
-~~~~~~~~~~~~~~~~~~~~~~~~~
+REST (automation)
+^^^^^^^^^^^^^^^^^
 
-**Network discovery** (device already on LAN / multi-admin):
+Set ``HUB`` per :ref:`rest-login` and obtain ``cookies.txt``. Pick one flow when adding
+devices; do not call both endpoints in sequence:
+
+* ``POST /api/matter/devices`` — :ref:`matter-commission-persist`, same as console
+  **Add**.
+* ``POST /api/matter/commission`` — pair only; does not write ``adapters.json`` or
+  auto-register points.
+
+Discovery
+~~~~~~~~~
+
+``discovery`` selects how to find and commission; ``transport`` records how the end
+device connects. Both REST routes default to ``network``; all BLE modes require
+``pairing_code``.
+
+* ``network`` — DNS-SD only for devices already on the network; multi-admin commissioning.
+* ``ble_wifi`` (alias ``first_time``) — Wi-Fi credentials over BLE. Empty SSID or password
+  makes the Hub try its own Wi-Fi fields. If the end device uses another network, supply
+  that network's credentials.
+* ``ble_thread`` — Thread dataset over BLE; prerequisites in :ref:`matter-over-thread`.
+* ``ble_ethernet`` — BLE discovery without Wi-Fi credentials or Thread dataset.
+
+The Web dialog uses ``ble_wifi`` when the Wi-Fi option is on. When off, if
+``GET /api/matter/status`` returns ``ble_thread: true``, it uses ``ble_thread``; else
+``network``. The flag is compile-time support, not Border Router readiness.
+
+Commission (pair only)
+~~~~~~~~~~~~~~~~~~~~~~
+
+``POST /api/matter/commission`` without ``node_id`` fixes node ID to 2 and does not
+auto-assign. Pick a free node ID. Only ``network`` mode may use ``setup_pin`` instead of
+``pairing_code``:
 
 .. code-block:: bash
 
-   curl -s -X POST http://HUB/api/matter/commission \
+   curl -fsS -b cookies.txt -X POST "$HUB/api/matter/commission" \
      -H 'Content-Type: application/json' \
      -d '{"node_id":2,"setup_pin":20202021,"discovery":"network"}'
 
-**BLE + device Wi-Fi** (first-time; requires ``pairing_code``, not ``setup_pin``):
+For BLE Wi-Fi commissioning:
 
 .. code-block:: JSON
 
@@ -102,8 +175,8 @@ Commission (pairing only)
      "node_id": 2,
      "pairing_code": "MT:...",
      "discovery": "ble_wifi",
-     "wifi_ssid": "MyHome",
-     "wifi_password": "secret"
+     "wifi_ssid": "YOUR_DEVICE_NETWORK",
+     "wifi_password": "YOUR_DEVICE_WIFI_PASSWORD"
    }
 
 **Response**
@@ -112,45 +185,18 @@ Commission (pairing only)
 
    { "status": "started" }
 
-On error: ``status`` is an ``ESP_ERR_*`` name; optional ``message`` string.
+``started`` means the job began, not the outcome. Cancel with ``cancel: true`` and
+``node_id``; cancel all with ``{"cancel": true, "all": true}``. Success returns
+``status: "cancelled"``.
 
-Discovery values (``discovery`` field)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. _matter-commission-persist:
 
-The Web add-device dialog always pairs over BLE and injects credentials, then
-resolves the joined device with DNS-SD on the fabric:
+Commission and save device
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-* ``ble_thread`` (default when Wi-Fi toggle is off) — BLE + inject Hub Thread dataset.
-  Requires ``CONFIG_MINIHUB_MATTER_THREAD_VIA_BLE_COMMISSION`` (default y, depends on the Thread
-  adapter). When that option is n, ``GET /api/matter/status`` reports
-  ``ble_thread: false`` and the dialog sends ``network`` instead.
-* ``ble_wifi`` / ``first_time`` — BLE + inject **device** Wi-Fi credentials
-
-``POST /api/matter/commission`` still accepts ``network`` (DNS-SD only / multi-admin)
-and ``ble_ethernet`` for API clients. They are not offered in the overview dialog.
-
-Only the ``ble_ethernet`` path asks CHIP to browse every discovery type at once.
-The two dialog paths go through esp-matter's Wi-Fi / Thread pairing helpers.
-
-Stop an in-flight commissioning with ``POST /api/matter/commission`` and
-``{"cancel": true}`` (the dialog shows **取消配网**). The response ``status`` is
-``cancelled``.
-
-Commission + persist devices
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-``POST /api/matter/devices`` with ``pairing_code`` **upserts the device immediately**
-with ``commission_phase: "waiting"`` (overview shows **waiting to join**,
-``等待入网中``), starts
-commissioning, and returns ``commission: "started"`` without blocking the HTTP
-handler. On success the phase is cleared and the card becomes a normal device; on
-failure or the commission watchdog the card stays with
-``commission_phase: "failed"`` (deletable). The watchdog is
-``CONFIG_MINIHUB_MATTER_COMMISSION_WAIT_MS``, default **300 s** (60–900 s).
-A first DNS-SD browse on the fabric can take minutes — an older 180 s figure you
-may find in notes is stale. Poll ``GET /api/matter/status`` for
-``commission``: ``idle`` | ``running`` | ``ok`` | ``failed``. Omitting
-``pairing_code`` still upserts without commissioning (``commission: "skipped"``).
+POST pairing code and endpoint list to ``POST /api/matter/devices``. To register an
+already-commissioned device only, omit ``pairing_code`` and set existing ``node_id``;
+response ``commission: "skipped"``.
 
 .. code-block:: JSON
 
@@ -164,13 +210,21 @@ may find in notes is stale. Poll ``GET /api/matter/status`` for
      "reload": true
    }
 
-* ``node_id`` — omit or < 2 to auto-allocate next id
-* ``endpoints`` — array of numbers or comma string ``"1,2"``; default ``[1]``
-* ``merge`` — default true; merge with existing ``devices[]``
-* ``reload`` — default true; async hub reload after upsert / finalize
-* ``delete`` — when true, remove by ``point_id`` instead (same as points/remove)
+* ``node_id`` — omit or below 2 for auto assign. Number or string in request; stored as
+  string.
+* ``endpoints`` — array or comma string ``"1,2"``; default ``[1]``.
+* ``transport`` — ``wifi``, ``ethernet``, or ``thread``. Inferred from BLE discovery when
+  omitted. With ``network`` and no transport, new point IDs use an ``Unknown`` prefix.
+* ``merge`` — default ``true``; updating the same endpoint on an existing node keeps
+  ``point_id``. New and merged entries get ``type`` ``light``; device type is not
+  auto-detected.
+* ``reload`` — default true; async Matter resync. ``reloaded`` in the response reflects
+  the request flag, not completion.
 
-**Immediate response (commission started)**
+With a pairing code, the Hub checks commissioning preconditions first. On failure it
+does not write config; see ``commission`` and ``message``. After checks pass it writes
+device entries with ``commission_phase: "waiting"`` and starts commissioning. Immediate
+success response:
 
 .. code-block:: JSON
 
@@ -182,55 +236,75 @@ may find in notes is stale. Poll ``GET /api/matter/status`` for
      "commission": "started"
    }
 
-**After success**: ``GET /api/matter/status`` shows ``commission: "ok"`` and the
-overview card drops the waiting state.
+Track progress on ``GET /api/matter/status`` field ``commission``: ``idle``, ``running``,
+``ok``, or ``failed``. On success ``commission_phase`` is cleared; on failure or
+timeout it stays ``commission_phase: "failed"`` until removed in the console.
+``CONFIG_MINIHUB_MATTER_COMMISSION_WAIT_MS`` sets timeout; default 300 s, range 60–900 s.
 
-**Delete example**
+The example creates ``thread.matter_n2_ep1`` for node 2 endpoint 1. Confirm actual IDs
+with ``GET /api/points`` before control or delete.
 
-.. code-block:: JSON
+.. _matter-control-removal:
 
-   { "delete": true, "point_id": "matter.light.2", "reload": true }
+Control and removal
+^^^^^^^^^^^^^^^^^^^
 
-Control
-^^^^^^^
-
-After CASE session succeeds, control lights via standard Hub command API:
+After CASE is up, control lights from device cards. OnOff cluster supports ``turn_on``,
+``turn_off``, and ``toggle``. Example REST to turn on a Thread sample light:
 
 .. code-block:: bash
 
-   curl -s -X POST http://HUB/api/command \
+   curl -fsS -b cookies.txt -X POST "$HUB/api/command" \
      -H 'Content-Type: application/json' \
-     -d '{"point_id":"matter.light.2","cmd":"turn_on"}'
+     -d '{"point_id":"thread.matter_n2_ep1","cmd":"turn_on"}'
 
-Supported today: OnOff cluster (``turn_on`` / ``turn_off`` / ``toggle``). That write is
-optimistic — see :ref:`matter-state-reporting` for how the device's own value comes back.
+For other parameters use ``set_param`` with string ``param`` and numeric ``value``, for
+example ``{"param":"brightness","value":50}``. Write and read behavior is in
+:ref:`matter-capability-map`.
+
+Per :ref:`radios-remove`, delete removes config for selected endpoints only, but unpair
+applies to the whole node. Other endpoints on that node may remain in config yet lose
+connectivity. The Hub also tries to cancel commissioning. Success does not mean async
+work finished or the remote device reset.
+
+For Matter over Thread, stopping the Border Router or changing the dataset does not
+replace unpairing. On delete, when the local Border Router is ready and the SRP server
+is available, the Hub tries to clear matching SRP records.
+
+When commissioning by pairing code, the Hub also tries to clear stale records if the
+target node ID has no successful commission history. Use a free node ID when
+commissioning other devices.
 
 .. _matter-state-reporting:
 
-State reporting
-^^^^^^^^^^^^^^^
+Status reporting
+^^^^^^^^^^^^^^^^
 
-``/api/command`` stores the requested value the moment the OnOff command is handed to
-CHIP, so the card shows what MiniHub asked for, not what the device ended up doing.
-The device's own state arrives over an attribute subscription.
+When ``/api/command`` submits OnOff to CHIP, the Hub writes the target value on the
+point immediately. After a turn-on command, a card showing on does not prove the light
+is on. Live state comes from attribute subscription reports.
 
-For every commissioned node the Matter adapter arms **one** subscription covering the
-OnOff attribute (``0x0000`` of cluster ``0x0006``) on all of that node's endpoints in
-``adapters.json``. It is armed when the adapter starts, armed again when a commissioning
-turns a pending row into a device (adapter ``resync``), and re-armed from the adapter
-poll pass if a subscription died. Each report writes that endpoint's point (``on`` /
-``off``) through the generic point registry. A report never overwrites a row whose
-``commission_phase`` is still set, and never marks such a row online.
+The Matter adapter keeps one subscription per commissioned node covering attribute paths
+from :ref:`matter-capability-map` (for example OnOff ``0x0006/0x0000``, Level
+``0x0008/0x0000``, Color ``0x0300``, sensor clusters) for all endpoints of that node in
+``adapters.json``. Subscriptions start at adapter ``start`` and after ``resync`` on new
+nodes. After interruption, ``poll`` re-establishes them. OnOff reports set ``value`` to
+``on`` or ``off`` on the endpoint. Numeric reports merge into ``props.params`` only when
+the cluster has a ``sensors[]`` decode rule, preserving other parameters on the same
+point. Built-in mapping decodes sensor clusters but not Level and Color readback yet.
+While ``commission_phase`` remains on the device record, values and online state are not
+updated.
 
-Report delivery is one callback slot: ``minihub_matter_set_attr_cb()``. The Matter
-adapter registers it at ``init`` and never clears it, so today it is the only consumer.
+Boolean reports use ``minihub_matter_set_attr_cb()``; numeric reports use
+``minihub_matter_set_attr_typed_cb()``. Each callback slot allows one handler; the
+Matter adapter registers at ``init`` and does not unregister.
 
-Whether reports are arriving
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Checking subscription state and report counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 
-   curl -s http://HUB/api/matter/status
+   curl -fsS -b cookies.txt "$HUB/api/matter/status"
 
 .. code-block:: JSON
 
@@ -242,244 +316,265 @@ Whether reports are arriving
      ]
    }
 
-``subscriptions`` is present in both build configurations; the Matter-stub build emits
-an empty array. The numbers above show the field shape, not a bench reading.
+* ``ready`` — controller ready; not every node online.
+* ``live`` — subscription valid for the node; shared across its endpoints.
+* ``reports`` — cumulative attribute callbacks for that node, including reads after
+  subscribe; not device-initiated report count or point value change count. Not cleared
+  on resubscribe; cleared when the subscription record is deleted or reused.
+* ``last_error`` — latest controller error when non-empty. Not per-node; later actions may
+  overwrite or clear it.
 
-* ``live`` — that node's subscription is established. Liveness is tracked **per node**,
-  not per endpoint: the ESP-Matter established / terminated callbacks carry only
-  ``(node_id, subscription_id)``, so all endpoints of one node rise and fall together.
-* ``reports`` — boolean reports delivered for that node. OnOff is the only attribute
-  armed, so in practice these are OnOff reports; the counter itself is not filtered by
-  cluster. It is cumulative per node and resets only when that node's row is torn down
-  (``minihub_matter_drop_node``) or reallocated to a different node — re-arming a node
-  that is not live does **not** clear it. Read this, not ``value``, as the proof that a
-  report arrived: ``minihub_point_set()`` ignores an unchanged value, so ``value`` cannot
-  tell "the device reported ``off`` " from "nothing happened".
-* ``last_error`` — the most recent commissioner error, shown only while non-empty (for
-  example the CHIP connect error above). It is **not** a per-node log: a later unrelated
-  success that clears it (an OnOff command, a new commissioning) overwrites or empties it,
-  so a failed arm stays visible only until then. The poll pass retries a node that never
-  came up, but it runs only once a minute and counts a node's backoff when it arms, so with
-  a stopwatch you see a retry on the next minute, then roughly 2, 4 and 8 minutes later,
-  settling at the 10-minute cap — the nominal 30-second floor is never observable.
-* A node whose endpoint set changed is torn down first (a real
-  ``send_shutdown_subscription``) and then re-armed; a node that disappeared from
-  ``adapters.json`` is re-associated the same way, because a re-commissioned device gets a
-  **new** node id and the old row would otherwise stay armed forever.
+When subscribe setup fails, ``poll`` checks retry need about every minute. Minimum
+backoff is 30 s but first retry is usually on the next poll. Sustained failure backs
+off to about 2, 4, 8 minutes, capped at 10 minutes.
 
-Bench demo
-~~~~~~~~~~
+When a node's endpoint list changes, the adapter shuts down the old subscription
+(``send_shutdown_subscription``) and subscribes with the new list. Deleting a node from
+``adapters.json`` frees its subscription record. Re-commissioned devices may get a new
+node ID.
 
-The observable that must appear — this is the acceptance condition:
+Verifying device status reports
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-1. ``GET /api/matter/status`` shows the node with ``live`` true.
-2. Reset the card, so the Hub's own write cannot be mistaken for a report:
-   ``POST /api/hub/reload`` re-publishes the configured rows. Read the baseline value from
-   ``GET /api/points`` and the baseline ``reports`` from ``GET /api/matter/status`` — the
-   point list does not carry ``reports``.
-3. Change the device **without** the Hub — its own button, a power cycle, or a second
-   controller. Issue no ``/api/command`` while watching.
-4. Read ``GET /api/matter/status`` and ``GET /api/points`` again. **Pass**: ``reports``
-   went up and the point value moved to the device's real state. If the value moved while
-   ``reports`` stayed flat, a Hub command wrote it and that run proves nothing.
+1. Confirm target node ``live`` is ``true`` on ``GET /api/matter/status``.
+2. After the first attribute read, note point values from ``GET /api/points`` and
+   ``reports`` from ``GET /api/matter/status``.
+3. Change on/off on the device with a button or another controller. Do not call
+   ``/api/command`` or reload the Hub during the test.
+4. Query ``reports`` and point values again; counts should rise and values match the
+   device.
 
-The subscribe intervals in ``components/minihub_matter/matter_ctrl.cpp``
-(``MATTER_SUB_MIN_INTERVAL`` = 5 s, ``MATTER_SUB_MAX_INTERVAL`` = 30 s) are
-**configured bounds** on how often the device may report; they are not a measured
-button-press-to-card latency.
+Minimum and maximum report intervals requested by the controller are 5 s and 30 s; that
+is not measured tap-to-card latency.
 
 Limits
 ^^^^^^
 
-Each cap below, with the symbol or Kconfig option that sets it, is listed in
-:doc:`limits`.
+* **Commissioning** — one device at a time.
+* **Nodes and endpoints** — ``CONFIG_MINIHUB_MATTER_MAX_NODES`` (default 128, range
+  16–1024) caps subscription table nodes and endpoint records the adapter loads. Up to
+  16 endpoints per node subscribe; each endpoint is one global point; see :doc:`limits`.
+  Over-cap config entries are ignored with a log; a full table returns
+  ``ESP_ERR_NO_MEM`` and ``last_error`` ``subscribe: table full``.
+* **Attribute read** — after subscribe, the adapter calls ``minihub_matter_read_attrs()``
+  for mapped attributes. ``ESP_ERR_NOT_FINISHED`` means results arrive asynchronously via
+  attribute callbacks. Normal operation relies on subscriptions, not periodic attribute
+  polling.
+* **Online** — every 12 poll cycles the adapter sets ``online`` from subscription state;
+  device reports also mark online. Before the first update, ``online`` reflects whether
+  the controller was ready at registration; the device may show online while ``live`` is
+  ``false``, ``reports`` is 0, and values are stale. Check ``subscriptions`` together.
+* **Intermittently connected devices (ICD)** — not supported yet.
+* **Event subscription** — MiniHub subscribes to attributes only; Matter events are not
+  subscribed or forwarded.
 
-* **Node and endpoint caps.** The subscription table is sized by
-  ``CONFIG_MINIHUB_MATTER_MAX_NODES`` — default **128**, configurable 16–1024 — and
-  the same symbol caps ``adapters.matter.devices[]``. A node past the cap is not
-  accepted (``ESP_ERR_NO_MEM``, ``last_error`` says ``subscribe: table full``).
-  The table size is not what you can control, though: when the Hub builds without
-  its own Matter server (``CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER`` unset),
-  ``matter_project_config.h`` sets ``CHIP_CONFIG_CONTROLLER_MAX_ACTIVE_DEVICES`` to
-  **8**, and that is the ceiling on commissioned peers. The per-node endpoint list
-  is 16, the same limit as one commissioning. Note the
-  Hub-wide ``CONFIG_MINIHUB_MAX_POINTS`` (default **64**, see :doc:`limits`) is
-  the shared cap for the point registry, RainMaker bridge slots, and Matter
-  bridge slots.
-* **Boolean attributes only.** A report whose TLV does not decode as a bool is dropped.
-  OnOff is the only attribute armed; level, color and cover position each need their own
-  decode plus a per-cluster value mapping.
-* **Re-read after each (re)arm.** ``minihub_matter_read_onoff()`` is called by the
-  adapter right after every subscription arm, so a dropped subscription that clobbered
-  the value self-heals rather than sticking at ``off``. It returns
-  ``ESP_ERR_NOT_FINISHED`` and the value arrives through the same report callback.
-  There is still no on-demand re-read API and no periodic poll beyond that
-  minute-cadence re-arm: steady state is subscription-driven.
-* **``online`` tracks that node's subscription.** The poll writes
-  ``minihub_point_set_online(point, live)`` for a commissioned row, and a real report
-  also flips it online, so a card reading online means that node's subscription is
-  live (or reported recently). Only during the first window after start-up — before
-  the poll's every-twelfth tick — is ``online`` still the commissioner-readiness
-  value from registration, which is when ``live`` false with ``reports`` 0 can show.
-  Check ``subscriptions`` before believing the card.
-* **Sleepy devices (ICD) are not commissioned.** The controller explicitly disables
-  ICD registration (``pairing.set_icd_registration(false)``), because esp-matter's
-  default of registering an ICD fails commissioning outright. An ICD client is
-  therefore expected to fail to join, not merely to under-report.
-* **Multi-fabric** keeps the ``get_fabric_index()`` assumption inherited from the existing
-  commissioning code.
-* **No events.** ESP-Matter's subscribe takes an event-path list and an event-callback
-  slot; MiniHub's subscription passes neither (zero event paths, a ``nullptr`` callback),
-  so no Matter events are subscribed or delivered today.
+.. _matter-capability-map:
 
-Point identity and plugin extras
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Capability map
+^^^^^^^^^^^^^^
 
-Each commissioned Matter **endpoint** is **one** Host point (existing
-``{transport}.matter_n{node}_ep{ep}`` — ``transport`` being ``thread``,
-``wifi`` or ``ethernet`` — or the ``point_id`` in ``adapters.json``).
-This round does **not** collapse endpoints into one point per node. After
-register, Host reads EP0 Basic Information (cluster ``0x0028``, best-effort;
-commission is not blocked on failure):
+At build time, ``components/minihub_protocol_adapters/adapter_matter/matter_map.json``
+is compiled in. The adapter uses the map in both directions:
 
-* ``props.node_id`` — decimal controller node id (like Zigbee ``ieee`` / Mesh
-  ``uuid``)
-* ``props.manufacturer`` / ``props.model`` — VendorName / ProductName
-* ``props.sw_version`` — SoftwareVersionString, else decimal SoftwareVersion
-* ``props.hw_version`` — HardwareVersionString or HardwareVersion
-* ``props.category`` — **not** filled by Matter Host. UI falls back to the
-  type-catalog label (``light`` → “灯”)
+* **Device reports** — OnOff goes to point ``value``; numeric attributes match cluster
+  and attribute ID, decode through sensors, and write ``props.params``.
+* **Parameter control** — MiniHub parameter + value → ``controls[]`` → built-in write
+  function selected by ``field`` → Matter command.
 
-Identity uses ``minihub_point_merge_props`` only — **not** written into
-``adapters.json``. Every endpoint of the same node gets the same Basic
-Information.
+The file uses ``models[]``, ``classify[]``, ``params[]``, ``controls[]``, and
+``sensors[]`` with standard parameter names. The Matter adapter uses only fields related
+to attribute paths, parameter routing, control, and numeric decode.
 
-Plugins match ``props.manufacturer`` on that ``point_id``:
+Matter attributes are identified by cluster ID and attribute ID. LevelControl CurrentLevel
+is ``0x0008/0x0000``. MiniHub names like ``power``, ``brightness``, ``temperature`` are
+for ``props.params`` and ``set_param``. Point ``type`` is configured in
+``adapters.matter.devices[].type``, not inferred from the map.
 
-* **Associate** — ``props.owner`` = plugin ``adapter`` name. Written by the
-  plugin; no Host code sets it, and no cloud catalog is needed.
-* **OTA flag** — the plugin merges ``props.ota`` when its own check says an image
-  is ready. ``POST /api/devices/ota`` reads only ``file`` / ``url`` / ``version``
-  from it.
+.. list-table:: Matter map fields used at runtime
+   :header-rows: 1
+   :widths: 14 22 42 22
 
-Start OTA with adapter commands ``ota`` / ``start_ota`` (``path`` /
-``file_path`` / ``url``), or Host ``minihub_matter_ota_offer``. The Hub is a
-CSA **OTA Provider** (cluster ``0x0029``): it sends ``AnnounceOTAProvider`` to
-the device **OTA Requestor** (``0x002A`` EP0), then **BDX** after QueryImage.
-The image must be a Matter OTA file (CSA header ``0x1BEEF11E``). Local files
-are served on loopback HTTP for the BDX downloader; ``http(s)`` URLs are
-fetched directly. Requires ``CONFIG_CHIP_DEVICE_ENABLE_DYNAMIC_SERVER`` and
-``CONFIG_ESP_MATTER_OTA_PROVIDER_ENABLED`` (on in ``matter.defaults``).
-Matter-over-Thread end-devices are **Matter** points; see :doc:`thread`.
+   * - JSON section
+     - Fields in effect
+     - How they combine
+     - Current limits
+   * - ``models[]``
+     - ``id``, ``cap``
+     - ``id`` is Matter cluster ID; ``cap`` is the capability name for that cluster.
+       ``params[]`` uses ``cap`` to resolve cluster ID. Example ``id: 0x0008``, ``cap:
+       level`` maps ``level`` to LevelControl.
+     - ``also``, ``client``, ``alias`` are not used at runtime.
+   * - ``classify[]``
+     - Not read
+     - Point ``type`` comes from ``adapters.matter.devices[]``.
+     - Defaults to ``light`` when ``type`` omitted.
+   * - ``params[]``
+     - ``param`` and ``prop`` or ``cap``
+     - ``param`` is the MiniHub name. ``prop`` is cluster ID; ``cap`` resolves via
+       ``models[]``. Fallback mapping cluster ID → parameter, e.g. ``0x0008`` →
+       ``brightness``, when no tighter ``controls[]`` or ``sensors[]`` path matches.
+     - Does not create ``props.params``; ``access`` and ``init`` not used at runtime.
+   * - ``controls[]``
+     - ``param``, ``model``, ``field``, ``attr``
+     - ``model`` holds cluster ID; ``attr`` is attribute ID. Together they form
+       subscribe/read paths and map to ``param``. ``set_param`` finds the entry by
+       ``param`` and uses ``field`` to pick the write function.
+     - Writable today: ``power``, ``brightness``, ``cct``. ``hue`` and ``saturation``
+       writes not implemented. Level and Color numeric reports need ``sensors[]`` rules
+       to update ``props.params``. ``kind`` and ``fallback`` not used at runtime.
+   * - ``sensors[]``
+     - ``property``, ``param``, ``attr``, ``scale``, ``min``, ``max``,
+       ``bool_threshold``
+     - ``property`` is cluster ID; ``attr`` attribute ID; ``param`` target in
+       ``props.params``. Scaled as raw × ``scale`` clamped to ``min``–``max``; with
+       ``bool_threshold``, result is raw greater than threshold.
+     - First rule per cluster wins. ``signed`` is parsed but does not affect conversion
+       today; sign comes from CHIP TLV. ``size`` is not read.
 
-``.mhub`` packing needs ``MINIHUB_PLUGIN_DIRS``.
+Built-in ``brightness`` in ``controls[]`` subscribes to ``0x0008/0x0000`` and allows
+``set_param`` brightness writes, but built-in ``sensors[]`` has no LevelControl decode,
+so CurrentLevel reports do not update ``props.params.brightness`` yet.
 
-Who owns Wi-Fi?
-^^^^^^^^^^^^^^^
+A temperature ``sensors[]`` entry maps ``0x0402/0x0000`` to ``temperature`` with
+``scale: 0.01``. Raw ``2350`` becomes ``23.5`` in ``props.params.temperature``.
 
-``MINIHUB_NET_WIFI_STA`` selects CHIP ``ENABLE_WIFI_STATION`` when
-``MINIHUB_MATTER_ADAPTER`` is on and ``MINIHUB_THREAD_ADAPTER`` is off.
+Map edits can add subscribe paths and numeric routing for clusters the adapter already
+decodes; they cannot classify devices, prefill point parameters, or add new Matter
+commands.
 
-Thread BR products keep CHIP station off (``thread.defaults``):
+Load order: firmware map, then ``/store/preinstall/matter_map.json`` (modstore), then
+``/data/config/matter_map.json`` (storage). Later files may replace ``models[]`` by
+``id``, ``controls[]`` by ``param``, and ``params[]`` mappings for the same cluster.
+``sensors[]`` only appends; lookup uses the first entry per cluster, so overlays can add
+new sensor clusters but cannot replace built-in decode for an existing cluster. Restart
+the Hub after overlay changes; soft adapter reload does not reload the map. Missing
+optional files are ignored; JSON errors keep prior entries and log a parse warning. If the
+built-in map fails to load, the adapter falls back to OnOff reporting only and numeric
+parameters are unavailable.
 
-* Host uplink is Ethernet; CHIP must not call ``esp_wifi_connect()``.
-* With station off, ``matter_over_eth.defaults`` sets
-  ``ENABLE_ETHERNET_TELEMETRY=y`` (the only CHIP Kconfig that turns on
-  ``CHIP_DEVICE_CONFIG_ENABLE_ETHERNET`` / EspDnssd).
-* It clears ``ETHERNET_NETWORK_COMMISSIONING_DRIVER`` so
-  ``ESPEthernetDriver::Init`` does not install a second PHY.
-* MiniHub owns EMAC and the Hub is commissioner-only.
+``tools/test_capability_map.py`` checks JSON shape and standard parameter names but not
+whether Matter write functions, subscribe paths, and decoders align. There is no
+Matter-specific runtime consistency check for those relationships yet.
 
-MiniHub connects Host STA via ``minihub_net_start_wifi()`` when credentials
-exist. Default-route selection only picks the netif with IPv4 — see
-:doc:`networking`.
+.. _matter-device-info:
 
-Terminology
-^^^^^^^^^^^
+Device info and plugin association
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Use **Matter controller** (ESP-Matter). **Commissioning** = pairing a device to the
-fabric. See :doc:`faq`.
+Each registered Matter endpoint is one point. Endpoints on the same node share
+``props.node_id`` — the commissioned or auto-assigned node ID as a decimal string.
+
+After successful commissioning, the controller reads Basic Information (``0x0028``) on
+endpoint 0 and writes on all endpoints of that node:
+
+* ``props.manufacturer`` — ``VendorName``.
+* ``props.model`` — ``ProductName``.
+* ``props.sw_version`` and ``props.hw_version`` — software and hardware version strings,
+  or decimal strings from version numbers when strings are missing.
+
+Read failure does not block commissioning. Vendor, product, and version are not copied
+into ``adapters.json``. Plugins :ref:`associating devices <radios-owner>` must set
+``props.owner`` per target endpoint.
+
+End-device firmware upgrade
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Start upgrade with adapter command ``ota`` or ``start_ota`` and ``path``, ``file_path``,
+or ``url``. The Host may also call ``minihub_matter_ota_offer``.
+
+The Hub acts as OTA Provider (cluster ``0x0029``), notifying OTA Requestor (cluster
+``0x002A``) on device endpoint 0 with ``AnnounceOTAProvider``. After ``QueryImage`` finds
+an image, the device fetches it with BDX.
+
+The image must be a Matter OTA file with header magic ``0x1BEEF11E``. For local files the
+Hub serves the image over loopback HTTP to the BDX downloader; for HTTP/HTTPS URLs the
+downloader fetches directly. Build must enable ``CONFIG_CHIP_DEVICE_ENABLE_DYNAMIC_SERVER``
+and ``CONFIG_ESP_MATTER_OTA_PROVIDER_ENABLED`` (``matter.defaults`` enables them).
 
 .. _matter-role-bridge:
 
 Bridge
 ------
 
-Hub is a Matter **server** with an Aggregator endpoint. Catalog devices already
-on the Hub (``light``, ``switch``, ``curtain``, …) appear as bridged Matter
-endpoints so Google Home, Apple Home, or another controller can drive them on
-the LAN. Mapping lives in
-``components/minihub_matter/model/matter_bridge_*.csv``. IP commissioning does
-**not** require a speaker hub.
+The Hub runs as a Matter server. Through an Aggregator endpoint it maps joined lights,
+switches, curtains, and similar types (``light``, ``switch``, ``curtain``) to Matter
+endpoints. Google Home, Apple Home, and other Matter controllers on the LAN control
+them. Type mapping is in ``components/minihub_matter/model/matter_bridge_*.csv``. The
+bridge role cannot commission other Matter devices.
 
-Build
-^^^^^
+.. note::
 
-Pass stack ``matter_bridge`` instead of ``matter``. Other radio stacks
-(Zigbee, BLE Mesh, …) may share the same image.
+   MiniHub does not support the bridge joining a Matter fabric over Thread (Matter Bridge
+   over Thread). Enabling the Thread Border Router does not change how the bridge joins.
+   To commission Thread end devices, use the :ref:`commissioner role <matter-over-thread>`.
 
-.. code-block:: bash
+.. _matter-bridge-build:
 
-   export ESP_MATTER_PATH=/path/to/esp-matter
-   ./tools/build_firmware.py -app minihub zigbee ble_mesh matter_bridge build
+Stacks for bridged devices
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Compose includes ``matter_bridge.defaults``, plus ``matter_over_eth.defaults`` /
-``matter_ble.defaults`` as needed.
+After choosing **Bridge**, enable stacks for protocols you bridge under **MiniHub →
+Builtin Adapters**. To bridge both :doc:`zigbee` and :doc:`ble_mesh` devices, set Zigbee
+to **UART Spinel RCP**; wiring is in :ref:`radios-rcp`.
+
+The build applies ``matter_bridge.defaults``, ``matter_memory.defaults``, and
+``matter_ble.defaults``. Ethernet products use ``matter_over_eth.defaults``; Wi-Fi-only
+products (for example ``minihub_lcd``) use ``matter_bridge_wifi.defaults``.
 
 ``CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT`` must be at least
-``MINIHUB_MAX_POINTS + CONFIG_ESP_MATTER_AGGREGATOR_ENDPOINT_COUNT + 1``
-(root + aggregator + one dynamic endpoint per point). ``matter_bridge.defaults``
-sets 64 / 66 and the build asserts the formula. Hub-wide
-``CONFIG_MINIHUB_MAX_POINTS`` (default **64**) also caps Matter bridge slots;
-see :doc:`limits`.
+``CONFIG_MINIHUB_MAX_POINTS + CONFIG_ESP_MATTER_AGGREGATOR_ENDPOINT_COUNT + 1``. Default
+is 64 points, 1 aggregator, 1 root endpoint → 66 endpoints. The build checks this
+constraint.
 
-Pair into a fabric
-^^^^^^^^^^^^^^^^^^
+Adding the Hub to a Matter controller platform
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-On the Web overview, open a Matter commissioning window (section action under
-the Matter header). ``GET /api/matter/status`` then reports ``mode: "bridge"``
-plus ``qr_code``, ``manual_pairing_code``, ``fabric_count``, and
-``commissioning_window_open``. Scan the QR (or enter the manual code) from
-Google Home / Apple Home.
+On the **Overview** page Matter group, choose **Open pairing**. Add the device in Google
+Home or Apple Home using the QR code or manual pairing code from the console.
 
-The LCD product (``minihub_lcd``) switches the Matter bar by compile-time role:
-Bridge shows fabric / bridged status with Open pair / End pair (QR remains on
-Web); Commissioner keeps Add and points you to the Web console.
+``GET /api/matter/status`` confirms role (``mode: "bridge"``), QR payload (``qr_code``),
+manual code (``manual_pairing_code``), fabric count (``fabric_count``), and whether the
+commissioning window is open (``commissioning_window_open``).
 
-REST:
+On LCD (``minihub_lcd``), the Matter area follows build role. Bridge mode shows
+commissioning and bridge status; buttons **Open pairing** / **End pairing** (QR remains
+on Web). Commissioner mode shows **Add** and directs pairing to the Web console.
 
-* ``GET /api/matter/status`` — bridge fields above
-* ``POST /api/matter/commissioning_window`` — open a basic commissioning window;
-  response may include ``qr_code`` / ``manual_pairing_code``
-* ``DELETE /api/matter/commissioning_window`` — close the commissioning window
-* ``POST /api/matter/fabric_reset`` — erase Matter fabrics and reboot (also
-  clears the persisted point↔endpoint map)
+After :ref:`rest-login`, automation can use:
 
-Bridged endpoints and reboot
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+* ``POST /api/matter/commissioning_window`` — open the window. Response may include
+  ``qr_code`` and ``manual_pairing_code``. If ``result`` is ``pending``, poll status until
+  ``commissioning_window_open`` is ``true`` before pairing on the platform.
+* ``DELETE /api/matter/commissioning_window`` — close the window.
+* ``POST /api/matter/fabric_reset`` — send ``{"confirm":true}`` to clear saved Matter
+  commissioning data and reboot. Bridge role also clears saved point-to-endpoint mapping;
+  after reboot, add the Hub to the Matter network again.
 
-Each Hub point that maps to a supported type gets one dynamic Matter endpoint.
-The bridge persists ``point_id`` ↔ endpoint id in NVS so Google Home keeps the
-same parts across Hub reboot. Unmapped leftover endpoints may be reclaimed;
-boot does not factory-reset the fabric.
+Failed writes return ``result: "error"`` and an ``error`` field. Reset without valid
+confirmation returns HTTP 400.
+
+Preserving bridge endpoints after reboot
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Each supported Hub point maps to one dynamic Matter endpoint. The bridge stores
+``point_id`` to endpoint ID in NVS so Google Home and similar platforms keep recognizing
+devices after reboot. Freed endpoints can be reassigned. Normal reboot does not clear Hub
+Matter commissioning data.
 
 Matter → Hub control
 ^^^^^^^^^^^^^^^^^^^^
 
-Attribute writes from the fabric enqueue Hub commands asynchronously (CHIP
-callbacks must not block on cloud RTT). Display state follows Hub
-``point.updated`` on the bus.
+When a Matter controller writes attributes, the bridge enqueues Hub commands executed
+asynchronously. CHIP callbacks do not wait for cloud responses. The console updates
+from ``point.updated`` on the Hub event bus.
 
-* **OnOff** owns power. ``turn_on`` / ``turn_off`` are the only Matter→Hub power
-  path.
-* **LevelControl** never maps ``CurrentLevel`` min (1) to Hub power-off. CHIP's
-  On EffectCallback writes minLevel before ramping to OnLevel; treating that as
-  Off undoes Matter On. ``MoveToLevelWithOnOff`` to min still turns the Hub off
-  through OnOff. Do not call miot ``set_brightness(0)`` from Level — many bulbs
-  treat that as power-on.
-* While Matter OnOff is Off, Level writes are ignored so brightness for the next
-  On is kept without waking the bulb.
+* OnOff cluster maps to Hub ``turn_on`` and ``turn_off``.
+* LevelControl ``CurrentLevel`` at minimum (1) does not mean off. When turning on, CHIP
+  ``EffectCallback`` may set brightness to ``minLevel`` before ramping to ``OnLevel``.
+  ``MoveToLevelWithOnOff`` to minimum still turns off through OnOff.
+* While a light is off, the bridge ignores brightness writes and keeps brightness for
+  the next on.
 
-Hub → Matter reports follow point updates. Conflicting Hub power values are
-suppressed until Hub has matched the last Matter OnOff once (slow cloud / poll
-flakes are common).
+The bridge reports Hub point changes to Matter controllers. After a Matter switch
+command, until Hub reports match the command target, the bridge does not forward switch
+values that oppose the commanded state.

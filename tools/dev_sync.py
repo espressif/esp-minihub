@@ -11,7 +11,7 @@ MiniHub 本地开发同步面板：在浏览器里上传/下载 Web、adapters.j
 
 环境变量（可选）:
   MINIHUB_DEV_BASE   默认设备地址，如 http://192.168.1.50
-  MINIHUB_DEV_TOKEN  Bearer token（与设备 CONFIG / NVS 一致）
+  MINIHUB_DEV_TOKEN  Bearer token（与设备 CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN 一致）
 """
 from __future__ import annotations
 

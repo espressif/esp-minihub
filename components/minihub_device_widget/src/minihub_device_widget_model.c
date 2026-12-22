@@ -5,7 +5,8 @@
  */
 
 /*
- * Model CSV (devices.csv + parameters.csv) → flat runtime /data/config/devices.csv.
+ * Join the staged source tables devices.csv + parameters.csv into the in-memory
+ * flat registry. The joined text is not written back to storage.
  * Mirrors tools/gen_device_widget.py build_runtime_entries / emit_csv (no services).
  */
 #include "minihub_device_widget.h"
@@ -24,26 +25,10 @@
 
 #include "dw_internal.h"
 
-static const char *TAG = "dw_model";
 
 #define DW_MODEL_MAX_BYTES (128 * 1024)
 #define DW_CSV_MAX_ROWS 256
 
-static const char *const CLOSED_UI[] = {
-    "ui.toggle", "ui.slider", "ui.dropdown", "ui.text", "ui.hidden", "ui.button",
-};
-/* Deprecated aliases still accepted (same as gen_device_widget.py). */
-static const char *const UI_ALIAS[] = {
-    "ui.hue-slider", "ui.hue-circle",
-};
-
-static const char *const DEVICE_REQ_COLS[] = {
-    "device_id", "parameters", "primary_param", "mandatory_params", "image",
-};
-static const char *const PARAM_REQ_COLS[] = {
-    "parameter", "label_zh", "label_en", "data_type", "properties", "min", "max",
-    "step", "unit", "ui_element", "options", "description", "visible", "css", "image",
-};
 
 typedef struct {
     char **fields;
@@ -64,61 +49,6 @@ static void dw_err(char *errbuf, size_t errbuf_len, const char *msg)
     }
 }
 
-static void dw_errf(char *errbuf, size_t errbuf_len, const char *fmt, ...)
-{
-    if (!errbuf || !errbuf_len) {
-        return;
-    }
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(errbuf, errbuf_len, fmt, ap);
-    va_end(ap);
-}
-
-static bool dw_ui_ok(const char *ui)
-{
-    if (!ui || !ui[0]) {
-        return true; /* empty allowed; widget falls back to text */
-    }
-    for (size_t i = 0; i < sizeof(CLOSED_UI) / sizeof(CLOSED_UI[0]); i++) {
-        if (strcmp(ui, CLOSED_UI[i]) == 0) {
-            return true;
-        }
-    }
-    for (size_t i = 0; i < sizeof(UI_ALIAS) / sizeof(UI_ALIAS[0]); i++) {
-        if (strcmp(ui, UI_ALIAS[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static const char *dw_ui_to_widget(const char *ui)
-{
-    if (!ui || !ui[0]) {
-        return "text";
-    }
-    if (strcmp(ui, "ui.toggle") == 0) {
-        return "toggle";
-    }
-    if (strcmp(ui, "ui.slider") == 0 || strcmp(ui, "ui.hue-slider") == 0 ||
-        strcmp(ui, "ui.hue-circle") == 0) {
-        return "slider";
-    }
-    if (strcmp(ui, "ui.dropdown") == 0) {
-        return "dropdown";
-    }
-    if (strcmp(ui, "ui.text") == 0) {
-        return "text";
-    }
-    if (strcmp(ui, "ui.hidden") == 0) {
-        return "hidden";
-    }
-    if (strncmp(ui, "ui.", 3) == 0) {
-        return ui + 3; /* best-effort */
-    }
-    return "text";
-}
 
 static void dw_csv_row_free(dw_csv_row_t *r)
 {
@@ -393,35 +323,6 @@ static const char *dw_cell(const dw_csv_table_t *t, int row, int col)
     return r->fields[col];
 }
 
-static esp_err_t dw_require_cols(const dw_csv_table_t *t, const char *const *cols, size_t n,
-                                 const char *where, char *errbuf, size_t errbuf_len)
-{
-    for (size_t i = 0; i < n; i++) {
-        if (dw_col_index(t, cols[i]) < 0) {
-            dw_errf(errbuf, errbuf_len, "%s: missing column '%s'", where, cols[i]);
-            return ESP_ERR_INVALID_ARG;
-        }
-    }
-    return ESP_OK;
-}
-
-static void dw_trim_inplace(char *s)
-{
-    if (!s) {
-        return;
-    }
-    char *start = s;
-    while (*start == ' ' || *start == '\t') {
-        start++;
-    }
-    if (start != s) {
-        memmove(s, start, strlen(start) + 1);
-    }
-    size_t n = strlen(s);
-    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
-        s[--n] = '\0';
-    }
-}
 
 static esp_err_t dw_mkdir_p(const char *dir)
 {
@@ -545,6 +446,118 @@ static void dw_csv_write_field(FILE *f, const char *s, bool force_quote)
  * load. Named fields on purpose: the previous int p_cols[14] + slot magic in
  * dw_build_style meant adding a column shifted every index and silently read
  * the neighbouring cell instead of failing. */
+/* ---- model CSV validation + flattener (runtime join) ---- */
+
+static const char *const CLOSED_UI[] = {
+    "ui.toggle", "ui.slider", "ui.dropdown", "ui.text", "ui.hidden", "ui.button",
+};
+/* Deprecated aliases still accepted (same as gen_device_widget.py). */
+static const char *const UI_ALIAS[] = {
+    "ui.hue-slider", "ui.hue-circle",
+};
+
+/* Only columns the runtime cannot work without are required. Everything else
+ * is looked up by name at use time (dw_col_index) and an absent column simply
+ * reads as empty (dw_cell), so new/removed columns need no change here. */
+static const char *const DEVICE_REQ_COLS[] = {
+    "device_id", "parameters",
+};
+static const char *const PARAM_REQ_COLS[] = {
+    "parameter", "label_zh",
+};
+
+static void dw_errf(char *errbuf, size_t errbuf_len, const char *fmt, ...)
+{
+    if (!errbuf || !errbuf_len) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(errbuf, errbuf_len, fmt, ap);
+    va_end(ap);
+}
+
+static bool dw_ui_ok(const char *ui)
+{
+    if (!ui || !ui[0]) {
+        return true; /* empty allowed; widget falls back to text */
+    }
+    for (size_t i = 0; i < sizeof(CLOSED_UI) / sizeof(CLOSED_UI[0]); i++) {
+        if (strcmp(ui, CLOSED_UI[i]) == 0) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < sizeof(UI_ALIAS) / sizeof(UI_ALIAS[0]); i++) {
+        if (strcmp(ui, UI_ALIAS[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static const char *dw_ui_to_widget(const char *ui)
+{
+    if (!ui || !ui[0]) {
+        return "text";
+    }
+    if (strcmp(ui, "ui.toggle") == 0) {
+        return "toggle";
+    }
+    if (strcmp(ui, "ui.slider") == 0 || strcmp(ui, "ui.hue-slider") == 0 ||
+        strcmp(ui, "ui.hue-circle") == 0) {
+        return "slider";
+    }
+    if (strcmp(ui, "ui.dropdown") == 0) {
+        return "dropdown";
+    }
+    if (strcmp(ui, "ui.text") == 0) {
+        return "text";
+    }
+    if (strcmp(ui, "ui.hidden") == 0) {
+        return "hidden";
+    }
+    if (strncmp(ui, "ui.", 3) == 0) {
+        return ui + 3; /* best-effort */
+    }
+    return "text";
+}
+
+
+static esp_err_t dw_require_cols(const dw_csv_table_t *t, const char *const *cols, size_t n,
+                                 const char *where, char *errbuf, size_t errbuf_len)
+{
+    for (size_t i = 0; i < n; i++) {
+        if (dw_col_index(t, cols[i]) < 0) {
+            dw_errf(errbuf, errbuf_len, "%s: missing column '%s'", where, cols[i]);
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
+    return ESP_OK;
+}
+
+static void dw_trim_inplace(char *s)
+{
+    if (!s) {
+        return;
+    }
+    char *start = s;
+    while (*start == ' ' || *start == '\t') {
+        start++;
+    }
+    if (start != s) {
+        memmove(s, start, strlen(start) + 1);
+    }
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
+        s[--n] = '\0';
+    }
+}
+
+
+/* parameters.csv columns the flattener reads, resolved by header name once per
+ * load. Named fields on purpose: the previous int p_cols[14] + slot magic in
+ * dw_build_style meant adding a column shifted every index and silently read
+ * the neighbouring cell instead of failing. */
 typedef struct {
     int parameter;
     int label_zh;
@@ -557,7 +570,6 @@ typedef struct {
     int ui_element;
     int options;
     int css;
-    int image;
 } dw_param_cols_t;
 
 static void dw_param_cols_resolve(const dw_csv_table_t *par, dw_param_cols_t *c)
@@ -573,7 +585,6 @@ static void dw_param_cols_resolve(const dw_csv_table_t *par, dw_param_cols_t *c)
     c->ui_element  = dw_col_index(par, "ui_element");
     c->options     = dw_col_index(par, "options");
     c->css         = dw_col_index(par, "css");
-    c->image       = dw_col_index(par, "image");
 }
 
 static cJSON *dw_build_style(const dw_csv_table_t *params, int row, const dw_param_cols_t *c)
@@ -674,43 +685,38 @@ static cJSON *dw_build_style(const dw_csv_table_t *params, int row, const dw_par
     return style;
 }
 
-/* Global parameter catalog: every row of parameters.csv keyed by parameter
- * name. Unlike the per-device widget entries (which only exist for device types
- * listed in devices.csv), this covers parameters that are only reported by
- * device types absent from devices.csv - e.g. a speaker's `volume` / `mute` or a
- * button's `key_press`. The web falls back to this map for unknown device types
- * so their controls still render with the localized label / widget instead of
- * the raw key (Athena SGVAXfjc: rules / device pages showed English parameter
- * names). Returns a cJSON object the caller owns; empty (never NULL) when the
- * model parameters.csv is unavailable, so callers can fall back to the device
- * entries. */
+/* Global parameter catalog from parameters.csv, keyed by parameter name.
+ * Covers parameters reported by types that are absent from devices.csv. */
 cJSON *minihub_device_widget_global_params_json(const char *lang)
 {
     cJSON *out = cJSON_CreateObject();
     if (!out) {
         return NULL;
     }
+    if (!lang || !lang[0]) {
+        lang = "zh";
+    }
     char *par_buf = NULL;
     size_t par_len = 0;
-    esp_err_t e = dw_read_file(MINIHUB_DW_MODEL_PARAMETERS_PATH, &par_buf, &par_len);
-    if (e != ESP_OK) {
-        free(par_buf);
-        return out;   /* no model parameters.csv: empty map, device entries win */
-    }
-    dw_csv_table_t par_t;
-    dw_param_cols_t pc_dummy;
-    char errbuf[128];
-    if (dw_csv_parse_table(par_buf, par_len, &par_t, errbuf, sizeof(errbuf)) != ESP_OK) {
+    if (dw_read_file(MINIHUB_DW_PARAMETERS_PATH, &par_buf, &par_len) != ESP_OK) {
         free(par_buf);
         return out;
     }
-    dw_param_cols_resolve(&par_t, &pc_dummy);
+    dw_csv_table_t par_t = {0};
+    dw_param_cols_t pc;
+    char errbuf[128];
+    if (dw_csv_parse_table(par_buf, par_len, &par_t, errbuf, sizeof(errbuf)) != ESP_OK) {
+        dw_csv_table_free(&par_t);
+        free(par_buf);
+        return out;
+    }
+    dw_param_cols_resolve(&par_t, &pc);
     for (int r = 0; r < par_t.nrows; r++) {
-        const char *pname = dw_cell(&par_t, r, pc_dummy.parameter);
+        const char *pname = dw_cell(&par_t, r, pc.parameter);
         if (!pname || !pname[0]) {
             continue;
         }
-        cJSON *style = dw_build_style(&par_t, r, &pc_dummy);
+        cJSON *style = dw_build_style(&par_t, r, &pc);
         if (!style) {
             continue;
         }
@@ -975,8 +981,76 @@ static esp_err_t dw_validate_parameters(const dw_csv_table_t *par, char *errbuf,
     return ESP_OK;
 }
 
-static esp_err_t dw_flatten_to_file(const dw_csv_table_t *dev, const dw_csv_table_t *par,
-                                    const char *out_path, char *errbuf, size_t errbuf_len)
+/* Growable in-memory buffer: the flattener builds the flat registry CSV text
+ * here, which dw_build() then parses. No intermediate file is needed. */
+typedef struct {
+    char *buf;
+    size_t len;
+    size_t cap;
+} dw_sbuf_t;
+
+static esp_err_t dw_sbuf_reserve(dw_sbuf_t *b, size_t extra)
+{
+    if (b->len + extra + 1 <= b->cap) {
+        return ESP_OK;
+    }
+    size_t need = (b->len + extra + 1) * 2;
+    if (need < 256) {
+        need = 256;
+    }
+    char *p = realloc(b->buf, need);
+    if (!p) {
+        return ESP_ERR_NO_MEM;
+    }
+    b->buf = p;
+    b->cap = need;
+    return ESP_OK;
+}
+
+static esp_err_t dw_sbuf_add(dw_sbuf_t *b, const char *s)
+{
+    size_t n = strlen(s);
+    esp_err_t err = dw_sbuf_reserve(b, n);
+    if (err != ESP_OK) {
+        return err;
+    }
+    memcpy(b->buf + b->len, s, n);
+    b->len += n;
+    b->buf[b->len] = '\0';
+    return ESP_OK;
+}
+
+static esp_err_t dw_sbuf_field(dw_sbuf_t *b, const char *s)
+{
+    bool quote = strpbrk(s, ",\"\n\r") != NULL;
+    if (quote) {
+        esp_err_t err = dw_sbuf_add(b, "\"");
+        if (err != ESP_OK) {
+            return err;
+        }
+        for (const char *p = s; *p; p++) {
+            char tmp[2] = {*p, '\0'};
+            if (*p == '"') {
+                err = dw_sbuf_add(b, "\"");
+                if (err != ESP_OK) {
+                    return err;
+                }
+            }
+            err = dw_sbuf_add(b, tmp);
+            if (err != ESP_OK) {
+                return err;
+            }
+        }
+        return dw_sbuf_add(b, "\"");
+    }
+    return dw_sbuf_add(b, s);
+}
+
+/* Join the two source CSV tables into flat registry CSV text:
+ *   device,parameter,style,device_image,primary_param
+ * This is the runtime equivalent of gen_device_widget.py's flattener. */
+static esp_err_t dw_flatten_model(const dw_csv_table_t *dev, const dw_csv_table_t *par,
+                                  char **out_text, char *errbuf, size_t errbuf_len)
 {
     int d_id = dw_col_index(dev, "device_id");
     int d_par = dw_col_index(dev, "parameters");
@@ -986,37 +1060,25 @@ static esp_err_t dw_flatten_to_file(const dw_csv_table_t *dev, const dw_csv_tabl
     dw_param_cols_resolve(par, &pc);
     int c_p = pc.parameter;
 
-    FILE *f = fopen(out_path, "wb");
-    if (!f) {
-        /* ensure parent */
-        char dir[MINIHUB_DW_MODEL_PATH_MAX];
-        snprintf(dir, sizeof(dir), "%s", out_path);
-        char *slash = strrchr(dir, '/');
-        if (slash) {
-            *slash = '\0';
-            dw_mkdir_p(dir);
-        }
-        f = fopen(out_path, "wb");
-        if (!f) {
-            dw_err(errbuf, errbuf_len, "cannot write runtime devices.csv");
-            return ESP_FAIL;
-        }
+    dw_sbuf_t b = {0};
+    esp_err_t err = dw_sbuf_add(&b, "device,parameter,style,device_image,primary_param\n");
+    if (err != ESP_OK) {
+        free(b.buf);
+        return err;
     }
-    fputs("device,parameter,style,image,device_image,primary_param\n", f);
 
     for (int di = 0; di < dev->nrows; di++) {
         const char *dev_id = dw_cell(dev, di, d_id);
         const char *dev_img = dw_cell(dev, di, d_img);
         char *plist = strdup(dw_cell(dev, di, d_par));
         if (!plist) {
-            fclose(f);
+            free(b.buf);
             return ESP_ERR_NO_MEM;
         }
-        /* The flat loader does not trim cells, so publish the name trimmed. */
         char *primary = strdup(dw_cell(dev, di, d_primary));
         if (!primary) {
             free(plist);
-            fclose(f);
+            free(b.buf);
             return ESP_ERR_NO_MEM;
         }
         dw_trim_inplace(primary);
@@ -1027,21 +1089,19 @@ static esp_err_t dw_flatten_to_file(const dw_csv_table_t *dev, const dw_csv_tabl
             }
             int pr = dw_find_param_row(par, c_p, tok);
             if (pr < 0) {
-                free(primary);
-                free(plist);
-                fclose(f);
-                unlink(out_path);
                 dw_errf(errbuf, errbuf_len,
                         "parameters.csv: no catalog entry for '%s' (device '%s')",
                         tok, dev_id);
+                free(primary);
+                free(plist);
+                free(b.buf);
                 return ESP_ERR_INVALID_ARG;
             }
             cJSON *style = dw_build_style(par, pr, &pc);
             if (!style) {
                 free(primary);
                 free(plist);
-                fclose(f);
-                unlink(out_path);
+                free(b.buf);
                 return ESP_ERR_NO_MEM;
             }
             char *style_s = cJSON_PrintUnformatted(style);
@@ -1049,188 +1109,403 @@ static esp_err_t dw_flatten_to_file(const dw_csv_table_t *dev, const dw_csv_tabl
             if (!style_s) {
                 free(primary);
                 free(plist);
-                fclose(f);
-                unlink(out_path);
+                free(b.buf);
                 return ESP_ERR_NO_MEM;
             }
-            const char *pimg = dw_cell(par, pr, pc.image);
-            dw_csv_write_field(f, dev_id, false);
-            fputc(',', f);
-            dw_csv_write_field(f, tok, false);
-            fputc(',', f);
-            dw_csv_write_field(f, style_s, true);
-            fputc(',', f);
-            dw_csv_write_field(f, pimg, false);
-            fputc(',', f);
-            dw_csv_write_field(f, dev_img, false);
-            fputc(',', f);
-            dw_csv_write_field(f, primary, false);
-            fputc('\n', f);
+            const char *cols[5] = {dev_id, tok, style_s, dev_img, primary};
+            for (int c = 0; c < 5; c++) {
+                if (c) {
+                    err = dw_sbuf_add(&b, ",");
+                    if (err != ESP_OK) {
+                        break;
+                    }
+                }
+                err = dw_sbuf_field(&b, cols[c]);
+                if (err != ESP_OK) {
+                    break;
+                }
+            }
             free(style_s);
+            if (err != ESP_OK) {
+                free(primary);
+                free(plist);
+                free(b.buf);
+                return err;
+            }
+            err = dw_sbuf_add(&b, "\n");
+            if (err != ESP_OK) {
+                free(primary);
+                free(plist);
+                free(b.buf);
+                return err;
+            }
         }
         free(primary);
         free(plist);
     }
-    fclose(f);
+    *out_text = b.buf;
     return ESP_OK;
 }
 
-static bool dw_which_ok(const char *which)
-{
-    return which && (strcmp(which, "devices.csv") == 0 || strcmp(which, "parameters.csv") == 0);
-}
 
-static const char *dw_model_path(const char *which)
-{
-    if (strcmp(which, "devices.csv") == 0) {
-        return MINIHUB_DW_MODEL_DEVICES_PATH;
-    }
-    if (strcmp(which, "parameters.csv") == 0) {
-        return MINIHUB_DW_MODEL_PARAMETERS_PATH;
-    }
-    return NULL;
-}
+/* ---- runtime catalog file: GET / PUT(merge) / DELETE ---- */
 
-esp_err_t minihub_device_widget_get_model(const char *which, char **out, size_t *out_len)
+
+/* Read both source tables, validate, and join them into flat registry CSV text.
+ * The caller feeds the text to dw_build(). `dev_path`/`par_path` let host tests
+ * point at fixture files; pass NULL for the runtime defaults. */
+esp_err_t minihub_device_widget_join_model(const char *dev_path, const char *par_path,
+                                           char **out_text, char *errbuf, size_t errbuf_len)
 {
-    if (!dw_which_ok(which) || !out || !out_len) {
+    if (!out_text) {
         return ESP_ERR_INVALID_ARG;
     }
-    return dw_read_file(dw_model_path(which), out, out_len);
-}
-
-esp_err_t minihub_device_widget_flatten_stored_model(char *errbuf, size_t errbuf_len)
-{
-    if (errbuf && errbuf_len) {
-        errbuf[0] = '\0';
+    *out_text = NULL;
+    if (!dev_path) {
+        dev_path = MINIHUB_DW_CSV_PATH;
+    }
+    if (!par_path) {
+        par_path = MINIHUB_DW_PARAMETERS_PATH;
     }
     char *dev_buf = NULL, *par_buf = NULL;
     size_t dev_len = 0, par_len = 0;
-    esp_err_t e1 = dw_read_file(MINIHUB_DW_MODEL_DEVICES_PATH, &dev_buf, &dev_len);
-    esp_err_t e2 = dw_read_file(MINIHUB_DW_MODEL_PARAMETERS_PATH, &par_buf, &par_len);
-    if (e1 == ESP_ERR_NOT_FOUND || e2 == ESP_ERR_NOT_FOUND) {
-        free(dev_buf);
-        free(par_buf);
-        return ESP_ERR_NOT_FOUND;
-    }
-    if (e1 != ESP_OK || e2 != ESP_OK) {
-        free(dev_buf);
-        free(par_buf);
-        dw_err(errbuf, errbuf_len, "read peer model failed");
-        return ESP_FAIL;
-    }
-
-    dw_csv_table_t dev_t, par_t;
-    esp_err_t err = dw_csv_parse_table(dev_buf, dev_len, &dev_t, errbuf, errbuf_len);
-    free(dev_buf);
+    esp_err_t err = dw_read_file(dev_path, &dev_buf, &dev_len);
     if (err != ESP_OK) {
-        free(par_buf);
+        dw_errf(errbuf, errbuf_len, "cannot read %s", dev_path);
         return err;
     }
-    err = dw_csv_parse_table(par_buf, par_len, &par_t, errbuf, errbuf_len);
-    free(par_buf);
+    err = dw_read_file(par_path, &par_buf, &par_len);
     if (err != ESP_OK) {
-        dw_csv_table_free(&dev_t);
+        free(dev_buf);
+        dw_errf(errbuf, errbuf_len, "cannot read %s", par_path);
         return err;
     }
-    err = dw_validate_devices(&dev_t, errbuf, errbuf_len);
+    dw_csv_table_t dev = {0}, par = {0};
+    err = dw_csv_parse_table(dev_buf, dev_len, &dev, errbuf, errbuf_len);
     if (err == ESP_OK) {
-        err = dw_validate_parameters(&par_t, errbuf, errbuf_len);
+        err = dw_validate_devices(&dev, errbuf, errbuf_len);
     }
-    if (err != ESP_OK) {
-        dw_csv_table_free(&dev_t);
-        dw_csv_table_free(&par_t);
-        return err;
+    if (err == ESP_OK) {
+        err = dw_csv_parse_table(par_buf, par_len, &par, errbuf, errbuf_len);
     }
+    if (err == ESP_OK) {
+        err = dw_validate_parameters(&par, errbuf, errbuf_len);
+    }
+    if (err == ESP_OK) {
+        err = dw_flatten_model(&dev, &par, out_text, errbuf, errbuf_len);
+    }
+    dw_csv_table_free(&dev);
+    dw_csv_table_free(&par);
+    free(dev_buf);
+    free(par_buf);
+    return err;
+}
 
-    /* Write flat to temp then rename to avoid half-written corrupt catalog */
-    char tmp_path[MINIHUB_DW_MODEL_PATH_MAX];
-    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", MINIHUB_DW_CSV_PATH);
-    err = dw_flatten_to_file(&dev_t, &par_t, tmp_path, errbuf, errbuf_len);
-    dw_csv_table_free(&dev_t);
-    dw_csv_table_free(&par_t);
-    if (err != ESP_OK) {
-        return err;
+/* Which source table a catalog REST call targets. */
+typedef enum {
+    DW_SRC_DEVICES = 0,
+    DW_SRC_PARAMETERS,
+} dw_source_t;
+
+static const char *dw_source_path(dw_source_t src)
+{
+    return src == DW_SRC_PARAMETERS ? MINIHUB_DW_PARAMETERS_PATH : MINIHUB_DW_CSV_PATH;
+}
+
+static const char *dw_source_temp_path(dw_source_t src)
+{
+    return src == DW_SRC_PARAMETERS ? MINIHUB_DW_PARAMETERS_TEMP_PATH : MINIHUB_DW_CSV_TEMP_PATH;
+}
+
+static const char *dw_source_key(dw_source_t src)
+{
+    return src == DW_SRC_PARAMETERS ? "parameter" : "device_id";
+}
+
+esp_err_t minihub_device_widget_get_source(bool parameters, char **out, size_t *out_len)
+{
+    if (!out || !out_len) {
+        return ESP_ERR_INVALID_ARG;
     }
-    if (rename(tmp_path, MINIHUB_DW_CSV_PATH) != 0) {
-        /* littlefs may lack rename — copy */
-        char *flat = NULL;
-        size_t flat_len = 0;
-        err = dw_read_file(tmp_path, &flat, &flat_len);
-        unlink(tmp_path);
-        if (err != ESP_OK) {
-            dw_err(errbuf, errbuf_len, "flatten write failed");
-            return err;
-        }
-        err = dw_write_file(MINIHUB_DW_CSV_PATH, flat, flat_len);
-        free(flat);
-        if (err != ESP_OK) {
-            dw_err(errbuf, errbuf_len, "write runtime devices.csv failed");
-            return err;
-        }
+    return dw_read_file(dw_source_path(parameters ? DW_SRC_PARAMETERS : DW_SRC_DEVICES),
+                        out, out_len);
+}
+
+esp_err_t minihub_device_widget_delete_source(bool parameters)
+{
+    dw_source_t src = parameters ? DW_SRC_PARAMETERS : DW_SRC_DEVICES;
+    if (unlink(dw_source_path(src)) != 0 && errno != ENOENT) {
+        return ESP_ERR_INVALID_STATE;
     }
+    (void)unlink(dw_source_temp_path(src));
     return ESP_OK;
 }
 
-esp_err_t minihub_device_widget_put_model(const char *which, const void *data, size_t len,
-                                          bool *rebuilt, char *errbuf, size_t errbuf_len)
+/* Merge an uploaded source table into the current one, keyed by a single
+ * column (`device_id` or `parameter`). Rows not in the upload are kept. */
+static esp_err_t dw_merge_source(dw_source_t src, const void *data, size_t len,
+                                 size_t *added, size_t *updated, size_t *skipped,
+                                 char *errbuf, size_t errbuf_len)
 {
-    if (rebuilt) {
-        *rebuilt = false;
-    }
     if (errbuf && errbuf_len) {
         errbuf[0] = '\0';
     }
-    if (!dw_which_ok(which) || !data) {
-        dw_err(errbuf, errbuf_len, "bad which/body");
+    if (added) {
+        *added = 0;
+    }
+    if (updated) {
+        *updated = 0;
+    }
+    if (skipped) {
+        *skipped = 0;
+    }
+    if (!data || len == 0) {
+        dw_err(errbuf, errbuf_len, "empty body");
         return ESP_ERR_INVALID_ARG;
     }
-    if (len == 0 || len > DW_MODEL_MAX_BYTES) {
-        dw_err(errbuf, errbuf_len, "body empty or too large");
+    if (len > DW_MODEL_MAX_BYTES) {
+        dw_err(errbuf, errbuf_len, "body too large");
         return ESP_ERR_INVALID_SIZE;
     }
 
-    dw_csv_table_t tbl;
-    esp_err_t err = dw_csv_parse_table((const char *)data, len, &tbl, errbuf, errbuf_len);
+    /* Save the upload to its temp file (kept on failure for inspection). */
+    esp_err_t err = dw_write_file(dw_source_temp_path(src), data, len);
+    if (err != ESP_OK) {
+        dw_err(errbuf, errbuf_len, "cannot write temp file");
+        return err;
+    }
+    const char *key = dw_source_key(src);
+    dw_csv_table_t incoming = {0}, current = {0};
+    err = dw_csv_parse_table((const char *)data, len, &incoming, errbuf, errbuf_len);
     if (err != ESP_OK) {
         return err;
     }
-    if (strcmp(which, "devices.csv") == 0) {
-        err = dw_validate_devices(&tbl, errbuf, errbuf_len);
+    int key_in = dw_col_index(&incoming, key);
+    if (key_in < 0) {
+        dw_errf(errbuf, errbuf_len, "missing key column '%s'", key);
+        dw_csv_table_free(&incoming);
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* Validate required columns for the target source table. */
+    if (src == DW_SRC_DEVICES) {
+        err = dw_validate_devices(&incoming, errbuf, errbuf_len);
     } else {
-        err = dw_validate_parameters(&tbl, errbuf, errbuf_len);
+        err = dw_validate_parameters(&incoming, errbuf, errbuf_len);
     }
-    dw_csv_table_free(&tbl);
     if (err != ESP_OK) {
+        dw_csv_table_free(&incoming);
         return err;
     }
 
-    err = dw_write_file(dw_model_path(which), data, len);
-    if (err != ESP_OK) {
-        dw_err(errbuf, errbuf_len, "write model file failed");
+    char *cur_buf = NULL;
+    size_t cur_len = 0;
+    err = dw_read_file(dw_source_path(src), &cur_buf, &cur_len);
+    if (err == ESP_OK) {
+        err = dw_csv_parse_table(cur_buf, cur_len, &current, errbuf, errbuf_len);
+        free(cur_buf);
+        if (err != ESP_OK) {
+            dw_csv_table_free(&incoming);
+            return err;
+        }
+    } else if (err != ESP_ERR_NOT_FOUND) {
+        dw_csv_table_free(&incoming);
         return err;
     }
-    ESP_LOGI(TAG, "stored model %s (%u bytes)", which, (unsigned)len);
+    int key_cur = current.ncols ? dw_col_index(&current, key) : -1;
+    /* A leftover flat registry has no source-table key. Replace it with the
+     * uploaded source table instead of appending source rows under the old
+     * header. */
+    if (current.ncols > 0 && key_cur < 0) {
+        dw_csv_table_free(&current);
+        current = (dw_csv_table_t){0};
+        key_cur = -1;
+    }
+    /* First upload with no existing file: use the incoming header so the
+     * merged table is a valid source table. */
+    if (current.ncols == 0 && incoming.ncols > 0) {
+        current.header = calloc((size_t)incoming.ncols, sizeof(char *));
+        if (!current.header) {
+            dw_csv_table_free(&incoming);
+            return ESP_ERR_NO_MEM;
+        }
+        for (int c = 0; c < incoming.ncols; c++) {
+            current.header[c] = strdup(incoming.header[c]);
+            if (!current.header[c]) {
+                dw_csv_table_free(&incoming);
+                dw_csv_table_free(&current);
+                return ESP_ERR_NO_MEM;
+            }
+        }
+        current.ncols = incoming.ncols;
+        key_cur = dw_col_index(&current, key);
+    } else if (current.ncols > 0) {
+        /* Column order is free: keep the stored header, then append any
+         * columns the upload introduced. */
+        for (int c = 0; c < incoming.ncols; c++) {
+            if (dw_col_index(&current, incoming.header[c]) >= 0) {
+                continue;
+            }
+            char **nh = realloc(current.header, (size_t)(current.ncols + 1) * sizeof(char *));
+            if (!nh) {
+                dw_csv_table_free(&incoming);
+                dw_csv_table_free(&current);
+                return ESP_ERR_NO_MEM;
+            }
+            current.header = nh;
+            current.header[current.ncols] = strdup(incoming.header[c]);
+            if (!current.header[current.ncols]) {
+                dw_csv_table_free(&incoming);
+                dw_csv_table_free(&current);
+                return ESP_ERR_NO_MEM;
+            }
+            for (int r = 0; r < current.nrows; r++) {
+                char **nf = realloc(current.rows[r].fields,
+                                    (size_t)(current.rows[r].ncols + 1) * sizeof(char *));
+                if (!nf) {
+                    dw_csv_table_free(&incoming);
+                    dw_csv_table_free(&current);
+                    return ESP_ERR_NO_MEM;
+                }
+                current.rows[r].fields = nf;
+                current.rows[r].fields[current.rows[r].ncols] = strdup("");
+                if (!current.rows[r].fields[current.rows[r].ncols]) {
+                    dw_csv_table_free(&incoming);
+                    dw_csv_table_free(&current);
+                    return ESP_ERR_NO_MEM;
+                }
+                current.rows[r].ncols++;
+            }
+            current.ncols++;
+        }
+        key_cur = dw_col_index(&current, key);
+    }
 
-    err = minihub_device_widget_flatten_stored_model(errbuf, errbuf_len);
-    if (err == ESP_ERR_NOT_FOUND) {
-        dw_err(errbuf, errbuf_len,
-               "stored; upload the other model file to flatten+reload");
-        return ESP_OK;
+    for (int i = 0; i < incoming.nrows; i++) {
+        const char *kval = dw_cell(&incoming, i, key_in);
+        if (!kval[0]) {
+            if (skipped) {
+                (*skipped)++;
+            }
+            continue;
+        }
+        int found = -1;
+        if (key_cur >= 0) {
+            for (int j = 0; j < current.nrows; j++) {
+                if (strcasecmp(dw_cell(&current, j, key_cur), kval) == 0) {
+                    found = j;
+                    break;
+                }
+            }
+        }
+        dw_csv_row_t copy = {0};
+        copy.ncols = current.ncols;
+        copy.fields = calloc((size_t)copy.ncols, sizeof(char *));
+        if (!copy.fields) {
+            err = ESP_ERR_NO_MEM;
+            break;
+        }
+        for (int c = 0; c < copy.ncols; c++) {
+            int src_col = dw_col_index(&incoming, current.header[c]);
+            copy.fields[c] = strdup(src_col >= 0 ? dw_cell(&incoming, i, src_col) : "");
+            if (!copy.fields[c]) {
+                dw_csv_row_free(&copy);
+                err = ESP_ERR_NO_MEM;
+                break;
+            }
+        }
+        if (err != ESP_OK) {
+            break;
+        }
+        if (found >= 0) {
+            dw_csv_row_free(&current.rows[found]);
+            current.rows[found] = copy;
+            if (updated) {
+                (*updated)++;
+            }
+        } else {
+            dw_csv_row_t *rows = realloc(current.rows,
+                                         (size_t)(current.nrows + 1) * sizeof(dw_csv_row_t));
+            if (!rows) {
+                dw_csv_row_free(&copy);
+                err = ESP_ERR_NO_MEM;
+                break;
+            }
+            current.rows = rows;
+            current.rows[current.nrows++] = copy;
+            if (added) {
+                (*added)++;
+            }
+        }
     }
+    dw_csv_table_free(&incoming);
     if (err != ESP_OK) {
+        dw_csv_table_free(&current);
         return err;
     }
 
-    err = minihub_device_widget_reload(MINIHUB_DW_CSV_PATH);
-    if (err != ESP_OK) {
-        dw_err(errbuf, errbuf_len, "reload failed");
-        return err;
+    /* Write merged table to .tmp then rename, so a partial write never replaces
+     * a served source table. */
+    const char *path = dw_source_path(src);
+    char tmp[96];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) {
+        dw_err(errbuf, errbuf_len, "cannot open tmp for write");
+        dw_csv_table_free(&current);
+        return ESP_FAIL;
     }
-    if (rebuilt) {
-        *rebuilt = true;
+    for (int c = 0; c < current.ncols; c++) {
+        if (c) {
+            fputc(',', f);
+        }
+        dw_csv_write_field(f, current.header[c], false);
     }
-    ESP_LOGI(TAG, "catalog flattened+reloaded (%u devices)",
-             (unsigned)minihub_device_widget_device_count());
+    fputc('\n', f);
+    for (int r = 0; r < current.nrows; r++) {
+        for (int c = 0; c < current.ncols; c++) {
+            if (c) {
+                fputc(',', f);
+            }
+            dw_csv_write_field(f, dw_cell(&current, r, c), false);
+        }
+        fputc('\n', f);
+    }
+    if (fclose(f) != 0) {
+        dw_err(errbuf, errbuf_len, "tmp write failed");
+        unlink(tmp);
+        dw_csv_table_free(&current);
+        return ESP_FAIL;
+    }
+    if (current.ncols == 0) {
+        unlink(tmp);
+        dw_csv_table_free(&current);
+        dw_err(errbuf, errbuf_len, "no header in merged table");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (rename(tmp, path) != 0) {
+        char *merged = NULL;
+        size_t merged_len = 0;
+        err = dw_read_file(tmp, &merged, &merged_len);
+        unlink(tmp);
+        if (err != ESP_OK) {
+            dw_csv_table_free(&current);
+            return err;
+        }
+        err = dw_write_file(path, merged, merged_len);
+        free(merged);
+        if (err != ESP_OK) {
+            dw_csv_table_free(&current);
+            return err;
+        }
+    }
+    dw_csv_table_free(&current);
     return ESP_OK;
+}
+
+esp_err_t minihub_device_widget_merge_source(bool parameters, const void *data, size_t len,
+                                             size_t *added, size_t *updated, size_t *skipped,
+                                             char *errbuf, size_t errbuf_len)
+{
+    return dw_merge_source(parameters ? DW_SRC_PARAMETERS : DW_SRC_DEVICES,
+                           data, len, added, updated, skipped, errbuf, errbuf_len);
 }

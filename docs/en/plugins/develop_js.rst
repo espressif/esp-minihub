@@ -1,56 +1,25 @@
-Develop JS (JavaScript) Plugins
-===============================
+JS (JavaScript) plugins
+=======================
 
 :link_to_translation:`zh_CN:[中文]`
 
-JS modules run **QuickJS** scripts on the Hub. Host loads ``main.js`` after
-adapters start and on soft reload (``POST /api/hub/reload``). Implementation:
-``components/minihub_js/minihub_js.c``.
+A JS plugin (L2) runs ``main.js`` on the Hub. The Host loads the script after the adapter starts and recreates the shared JS runtime on full reload.
+The full simulated lamp walkthrough is in :doc:`first_plugin`.
 
 Runtime
 -------
 
-The engine is QuickJS-NG, the community fork of Bellard's QuickJS, and this
-firmware pins the ``espressif/quickjs-ng`` component at 0.14.0. Syntax and
-capability limits follow the ``quickjs-ng`` docs and the linked build:
-``class``, ``async``/``await``, ``Proxy`` and optional chaining all work.
-MiniHub adds four global timers and one ``host`` object, and no other runtime
-plugins, so a JS module is neither a browser page nor a Node process.
+With ``CONFIG_MINIHUB_DYNAMIC_MODULES`` enabled, ``CONFIG_MINIHUB_JS_PLUGINS`` is on by default.
+The Host uses `espressif/quickjs-ng <https://components.espressif.com/components/espressif/quickjs-ng>`_
+0.14.0 with ``async`` / ``await`` and optional chaining. Worker stack size and QuickJS C stack budget are in :doc:`../limits`.
 
-Differences from browser and Node runtimes:
+Unlike a browser or Node.js, a plugin runs a single script: no ``import``, ``require``, or filesystem API.
+Bundle dependencies into ``main.js``; keep the file under 1 MiB. Use ``host.log`` for logging and ``host.http`` for HTTP.
+``host.config`` reads and writes the full adapter configuration, not private plugin storage.
 
-* One file, no module system. The Host runs each ``main.js`` inside its own
-  function (``minihub_js.c``), so a top-level ``function`` or ``var`` belongs to
-  that module and does not replace the same name in another module. ``import``
-  and ``require`` still resolve to nothing, and there is no file-read Host API
-  either — each module is a single ``main.js``.
-* No ``console`` and no ``print``. Logging goes to ``host.log.info`` /
-  ``host.log.warn`` / ``host.log.error``.
-* No ``fetch``, no ``XMLHttpRequest``, no file system. Outbound HTTP is
-  ``host.http.request`` / ``host.http.requestAsync``; persisted state is
-  ``host.config``. See :doc:`../api/js_host`.
-* ``setTimeout`` / ``setInterval`` / ``clearTimeout`` / ``clearInterval`` are
-  installed as globals and repeated under ``host.timer``. Every callback runs on
-  one JS worker task, so a callback that blocks holds up all other JS modules.
-* The worker task stack is ``CONFIG_MINIHUB_JS_WORKER_STACK_SIZE`` (65536 bytes
-  by default, allocated in PSRAM) and QuickJS is told to stop at
-  ``CONFIG_MINIHUB_JS_WORKER_STACK_BUDGET`` (49152) so recursion hits the engine
-  limit instead of the real stack.
-* JS needs ``CONFIG_MINIHUB_JS_PLUGINS``, which defaults to on once
-  ``CONFIG_MINIHUB_DYNAMIC_MODULES`` is on.
-
-When to use JS
----------------
-
-* Lightweight automation, HTTP polling, or glue between REST and points
-* UI snippets under ``/modules/`` without native code
-
-.. only:: not hide_l3
-
-   * Prototypes before committing to ELF
-
-Requirements: ``CONFIG_MINIHUB_DYNAMIC_MODULES`` and JS runtime enabled in the
-product sdkconfig (``dynamic_modules`` feature in ``app.yml``).
+Timers, polling, commands, and event callbacks for all plugins run on one JS worker thread.
+``setTimeout`` and ``host.adapter.poll`` only schedule work; they do not move long operations to another thread.
+Prefer ``host.http.requestAsync`` for HTTP; see :doc:`../api/js_host_core`.
 
 Directory layout
 ----------------
@@ -59,10 +28,8 @@ Directory layout
 
    examples/plugins/ID/
      module.json
-     main.js              # required — defines setup(host); without it the
-                          # module still loads, with a no setup(host) function
-                          # warning and no points
-     meta.json            # optional ui + capabilities
+     main.js              # defines setup(host)
+     meta.json            # optional: ui and capabilities
      web/                 # optional static assets
 
 ``module.json`` example
@@ -82,119 +49,45 @@ Directory layout
      "requires": []
    }
 
-**Always set ``requires`` deliberately.** It is copied into ``catalog.json`` and
-is what ``caps=`` on ``GET /api/catalog`` filters against. Tokens come from
-``WiFi``, ``WiFi_SoftAP``, ``Zigbee``, ``BLE``, ``BLE_mesh``, ``Thread_Matter``,
-``Matter``, ``MQTT_Broker``, and ``Modbus``. ``WiFi`` is the STA uplink adapter;
-``WiFi_SoftAP`` is reserved for a lasting Hub SoftAP / AP-router mode (off until
-that mode ships). ``BLE`` and ``BLE_mesh`` both follow the ``ble_mesh`` adapter
-(``host.ble`` plugins use ``["BLE"]``). ``[]`` means the module needs none of
-those stacks. While any listed
-token is off or not built into the Hub, the store hides a not-yet-installed
-module; an already installed module is not started on the next boot and is
-labelled as not supported by this firmware. Do not confuse this with
-``meta.json`` ``capabilities`` (``points``, ``auth``, …), which never gate the
-catalog.
+Use lowercase ``js`` for ``runtime``. ``adapter`` names the configuration key in ``adapters.json``;
+use a distinct non-empty name. For the built-in MQTT Broker, add ``MQTT_Broker`` to ``requires``.
+For BLE advertisement scanning only, use ``BLE``. Capability names and filtering are in :doc:`overview`.
 
-A module that uses the on-device MQTT broker lists that capability explicitly:
+``main.js`` conventions
+-----------------------
 
-.. code-block:: JSON
-
-   {
-     "id": "esphome",
-     "name": "ESPHome MQTT discovery",
-     "version": "0.1.0",
-     "runtime": "js",
-     "adapter": "esphome",
-     "targets": ["any"],
-     "requires": ["MQTT_Broker"]
-   }
-
-``targets`` uses ``any`` for every chip; ``ALL`` is accepted and stored as
-``any``.
-
-A JS manifest carries no ``abi_version`` — that belongs to a native package.
-``ui`` and ``capabilities`` are read from ``meta.json`` when one is packaged, and
-fall back to ``module.json`` when it is not.
-
-**``runtime: "js"`` is required.** Omitting it does not make the module JS: at
-load time the runtime only starts a QuickJS module when ``runtime`` is the literal
-string ``JS`` (or ``hybrid``), and a manifest with no ``runtime`` and no
-``binary`` falls through to the native path and fails with "no binary or builtin".
-The ``main.js`` / no-``CMakeLists.txt`` heuristic you may have seen described
-elsewhere is used by the **packer and catalog generator** to classify a source
-tree, not by the Hub. ``adapter`` is required too — the loader rejects a manifest
-whose adapter name is empty, JS included.
-
-``main.js`` contract
---------------------
-
-Host calls ``setup(host)`` once per load. The ``host`` object exposes:
-
-* ``host.log.info/warn/error(msg)``
-* ``host.point.register({ point_id, type, adapter, value, online, props|params })`` —
-  one device one point (``protocol.device``). ``type`` must be a catalog
-  ``device_id`` (e.g. ``light`` / ``switch``) for standard Devices-page
-  widgets; see :doc:`../type_catalog`. Pass ``params`` (shorthand) or full
-  ``props`` so ``props.params`` reaches the UI.
-* ``host.point.get(point_id)`` · ``host.point.set(point_id, value, props?)`` ·
-  ``host.point.unregister(point_id)``
-* ``host.event.subscribe(event_type, handler)`` — ``point.updated`` /
-  ``point.registered`` (same Host ``point_id`` enrichment)
-* ``host.command.on(adapter, handler)`` — receive UI/REST commands in JS
-* ``host.command.invoke({ point_id, cmd, params? })``
-* ``host.adapter.poll(fn)`` — run ``fn`` on the ~5 s adapter poll tick, up to 8
-  handlers in the runtime; ``host.adapter.clearPoll()`` drops them all
-* ``host.http.request({ url, method, headers, body, timeout_ms, response_b64 })``
-  — blocking HTTP **on the JS worker**, so it stalls every other JS module for the
-  duration. There is no URL allowlist in the device: reachability, and the TLS
-  trust bundle for ``https``, are the only limits. ``response_b64`` returns the
-  body base64-encoded instead of as a UTF-8 string
-* ``host.http.requestAsync(opts)`` — same ``opts``, returns a **Promise** and runs the
-  socket I/O off the JS worker (max 4 in flight). Use it for many-request paths such as
-  bulk cloud refresh; there is no synchronous fallback for older Hosts
-* ``host.config.get()`` — read merged ``adapters.json`` snippet
-
-Plugins that enrich a Zigbee (or other Host) device must use the
-**same** ``point_id``. Write extras under top-level ``props``:
-``manufacturer`` / ``category`` / ``ota`` / ``owner`` are identity and
-grouping metadata — not catalog params. Adapter telemetry merges
-``props.params`` only, so those extras survive. Plugins that own the point
-should set manufacturer and category on ``register`` (demo
-``color_bulb_js``). Full Host API: :doc:`../api/js_host`.
-
-Devices-page demo (three lights): ``examples/plugins/color_bulb_js/``.
-
-Minimal ``main.js``:
+In ``setup(host)``, register points, command handlers, and event subscriptions. This example registers a read-only point:
 
 .. code-block:: javascript
 
    function setup(host) {
-     host.log.info("demo_js starting");
      host.point.register({
-       point_id: "demo_js.hello",
-       type: "sensor",
+       point_id: "demo_js.door",
        adapter: "demo_js",
-       value: "ok",
-       online: true
+       type: "sensor_contact",
+       online: true,
+       value: "closed",
+       params: { contact: { value: false, access: "R" } }
      });
    }
 
-``sensor`` in that sample is what the loader fills in when ``type`` is omitted
-(``minihub_js.c``), and it is **not** a catalog ``device_id``: the point still
-registers, works in rules and answers REST, but the console draws no widget card
-for it — it shows the *type not registered* fallback, rendering each parameter
-that the parameter table knows and a read-only text row for the rest
-(:doc:`../type_catalog`). Name a real ``device_id`` (``light``, ``switch``,
-``sensor_contact``, …) to get the card.
+* **Create points:** One point per device; ``point_id`` is unique on the Hub.
+  ``type`` uses ``device_id`` from :doc:`../device_widgets`. The default ``sensor`` is not in the built-in catalog;
+  the point still works for rules and REST, but the console uses fallback styling only.
+* **Handle commands:** Use the same adapter name as the point in ``host.command.on``.
+  Submit the full parameter set with ``host.point.mergeParams``; see :src:`examples/plugins/color_bulb_js`.
+* **Extend existing points:** Keep the Host ``point_id`` and use ``host.point.mergeProps`` to write
+  ``manufacturer``, ``category``, ``ota``, or ``owner`` at the top level of ``props``.
+  Do not register the point again or you overwrite the original adapter and parameters.
 
-Optional ``meta.json`` describes module fields in the Web UI (see
-``examples/plugins/color_bulb_js/`` for a Devices-page demo).
+To expose plugin-specific actions, register with ``host.module.registerRpc`` before ``setup`` returns synchronously.
+Signatures and return values are in :doc:`../api/js_host`.
 
-Wire into ``adapters.json``
----------------------------
+``adapters.json`` integration
+------------------------------
 
-Add a block so the adapter name exists (can be empty devices list):
+First install from the store creates or enables the configuration entry named by ``adapter`` in the catalog entry. Upgrades keep existing configuration.
+Products may pre-seed this configuration; ``devices`` may be empty:
 
 .. code-block:: JSON
 
@@ -204,27 +97,27 @@ Add a block so the adapter name exists (can be empty devices list):
      }
    }
 
-Pack, deploy, test
-------------------
+Pack and verify
+---------------
 
 .. code-block:: bash
 
    python3 tools/pack_store_module.py pack demo_js
-   python3 tools/sync_store_catalog.py --from-store
-   python3 tools/store_server.py
 
-Then in the Web UI at ``http://HUB/``, open ``Store``, set the custom Store URL
-to ``http://YOUR_PC:8080``, refresh the catalog, and install ``demo_js``. The
-Hub reloads the module automatically.
+Install ``demo_js`` per :doc:`pack_and_catalog`. Confirm serial output ``JS module 'demo_js' setup ok``
+and inspect ``demo_js.door`` in **Overview**. ``loaded: true`` on ``GET /api/modules`` only means the loader found the script,
+not that ``setup`` succeeded.
 
-Verify:
+Troubleshooting
+---------------
 
-* ``GET /api/modules`` — ``demo_js`` listed, ``loaded: true``
-* ``GET /api/points`` — ``demo_js.hello`` present
-* Serial log: ``JS module 'demo_js' setup ok``
-
-Module RPC from JS is optional; prefer ``host.command`` or REST. JS API: :doc:`../api/js_host`.
+* **Installed but not running:** Check JS build options, plugin enable state, ``requires``, and ``main.js``.
+  ``no setup(host) function`` means the entry function is missing. The script is function-wrapped; line numbers in exception logs are one higher than in source.
+* **Setup OK but no card:** Check that the point is registered, the adapter is enabled, and ``type`` and
+  ``props.params`` match the type catalog.
+* **Several JS plugins stop responding:** Look for long-running callbacks. While a callback does not return, reload may block too.
+  If the console still responds, disable the faulty plugin and restart; otherwise disable or remove the plugin through the device maintenance channel.
 
 .. only:: not hide_l3
 
-   For ELF RPC see :doc:`develop_elf`.
+   ELF RPC: :doc:`develop_elf`.

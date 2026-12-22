@@ -6,9 +6,10 @@ Plugin SDK — PSA Crypto
 Overview
 --------
 
-PSA Crypto subset Host exports to ELF plugins (AEAD, cipher, key derivation,
-ECDH). ``psa_key_attributes_t`` must match Host layout; multipart contexts are
-opaque oversized buffers.
+``minihub_plugin_sdk/psa.h`` exposes a subset of PSA Crypto: AEAD, symmetric cipher,
+key derivation, and ECDH. ``psa_key_attributes_t`` layout must match Host.
+``psa_cipher_operation_t`` and ``psa_key_derivation_operation_t`` use opaque 2048-byte
+buffers. Account for these when sizing task stacks.
 
 .. include-build-file:: inc/psa.inc
 

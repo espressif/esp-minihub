@@ -3,114 +3,57 @@ minihub
 
 :link_to_translation:`en:[English]`
 
-通用产品：``application/minihub/``。用 ``-app minihub`` 或
-``MINIHUB_APP=minihub`` 选择。产品与 Core 的通用规则见 :doc:`index`。
+``application/minihub/`` 是默认 Host 产品，适用于 ESP32-S31-Function-Coreboard-1
+（``esp32_s31_function_coreboard_1``），不带 LCD。带屏产品见 :doc:`minihub_lcd`。
 
-定位
+.. _minihub-default-features:
+
+默认支持的功能
+--------------
+
+* **网络**：以太网和 Wi-Fi STA 可同时连接，默认 IPv4 路由优先使用以太网。
+  未配置 Wi-Fi 凭据时，Hub 开启 :doc:`配网热点 <../networking>`。
+* **设备管理与自动化**：在 :doc:`Web 控制台 <../web_console>` 查看设备状态、控制设备，
+  配置本地 :doc:`规则 <../rules>` 和 :doc:`场景 <../scenes>`。
+* **消息通信**：内置 :doc:`MQTT Broker <../mqtt>`，默认监听 TCP 端口 1883，允许匿名连接。
+  将 MQTT 设备显示在控制台中还需插件解析消息并注册点位。
+* **插件扩展**：可从 :doc:`商店 <../plugins/overview>` 安装 JSON 配置包和 JavaScript 插件。
+  出厂不预装插件。
+* **开放接口**：提供 :doc:`REST API <../api/rest_api>`、WebSocket 事件流和
+  :doc:`设备端 MCP 服务 <../api/mcp>`。
+* **远程控制**：通过 :doc:`ESP RainMaker <../rainmaker>` 接入云端，绑定账号后可远程控制设备。
+* **存储与升级**：支持挂载 U 盘。:doc:`升级固件 <../ota>` 时，Hub 默认将镜像暂存到外部介质，
+  重启后由 Vibe Mode 写入应用槽。改用内置双槽时，须同时切换分区表和 OTA 配置。
+* **恢复出厂**：在 Web 控制台的 **系统** 页操作，或长按 BOOT 键（GPIO61）5 秒。
+  清除范围见 :ref:`minihub-factory-reset`。
+
+已编入固件但出厂未启用的功能
+----------------------------
+
+在 Web 控制台的 **配置** → **适配器配置** 中启用相应适配器并保存：
+
+* :doc:`BLE Mesh <../ble_mesh>`：Hub 作为配网器，可与 Wi-Fi STA 同时运行。
+* :doc:`Zigbee <../zigbee>`：Hub 作为协调器，默认使用片上射频。请先通过以太网连接控制台，
+  关闭 Wi-Fi 和 BLE Mesh，再启用 Zigbee 并重启 Hub。若需与 Wi-Fi 或 BLE Mesh 同时运行，
+  须改用 :ref:`外接 UART RCP <radios-rcp>` 并重新构建。
+
+需要重新构建的可选功能
+----------------------
+
+在 ``menuconfig`` 中启用所需功能，重新构建并烧录固件。配置入口见 :doc:`../kconfig`。
+
+* **设备接入**：:doc:`Thread 边界路由器 <../thread>`、:doc:`Matter 控制器或网桥 <../matter>`、
+  :ref:`Modbus <zh-modbus-config>`。烧录后还需启用对应适配器。
+* **录像**：启用 ``CONFIG_MINIHUB_RTSP_CAM`` 后，可将 RTSP 视频流录制到 U 盘。
+* **远程访问**：将 Hub 加入 :doc:`Tailscale 私有网络 <../tailscale>`。
+
+构建
 ----
 
-默认选项偏以太网（Wi-Fi STA 兜底、USB MSC、RTSP、Modbus 等）。参考板
-``esp32_s31_function_coreboard_1``。
+在仓库根目录执行：
 
-::
+.. code-block:: bash
 
    ./tools/build_firmware.py -app minihub build
 
-带屏（独立产品）
-----------------
-
-屏上 UI **不属于** 本产品。请用 ``application/minihub_lcd``
-（``esp32_s31_korvo1``）::
-
-   ./tools/build_firmware.py -app minihub_lcd build
-
-目录结构
---------
-
-.. code-block:: text
-
-   application/minihub/
-     manifest.yml
-     partitions.csv
-     CMakeLists.txt
-     README.md
-     configs/
-       adapters.json
-       sdkconfig/
-         app.yml
-         feature/*.defaults
-         variants/
-         local.overrides.example
-     main/
-       main.c
-       CMakeLists.txt
-       Kconfig.projbuild
-       adapters_setup.h
-       adapters_setup.generated.c
-       idf_component.yml
-
-.. list-table::
-   :header-rows: 1
-   :widths: 38 62
-
-   * - 路径
-     - 作用
-   * - ``manifest.yml``
-     - 产品配置：板级、分区表、``sdkconfig_features``、``store_preinstall``、
-       ``variants``。编译时与仓库 ``configs/minihub_manifest.yml`` 的
-       ``_host_base`` 合并，并写出 ``main/idf_component.yml`` 等生成文件
-       （见 :doc:`index`）。本表路径都在 ``application/minihub/`` 下，不是仓库根的
-       ``configs/``。产品目录缺 JSON 时回退到仓库 ``configs/*.json``
-       （:doc:`../host_customization`）。
-   * - ``partitions.csv``
-     - Flash 分区表（``nvs`` / ``ota`` / ``storage`` / ``modstore`` 等）。起点而非
-       所有 SKU 规格，见 :doc:`../production`。
-   * - ``CMakeLists.txt``
-     - IDF 工程入口：把仓库 ``components/``、``adapters/``
-       加入 ``EXTRA_COMPONENT_DIRS``；商店插件走
-       ``MINIHUB_PLUGIN_DIRS`` （``examples/plugins``），不是 Host 内置树；
-       按环境可选 Matter / RainMaker。
-   * - ``README.md``
-     - 本产品实验室编译备忘（``-app minihub``）。
-   * - ``configs/adapters.json``
-     - 出厂适配器配置，打进 LittleFS ``/data/config/``。缺失则回退仓库根
-       ``configs/adapters.json``。
-   * - ``configs/rules.json`` / ``scenes.json``
-     - 通用产品未放这两份文件，构建时用仓库 ``configs/``。OEM 可在产品
-       ``configs/`` 覆盖。
-   * - ``configs/sdkconfig/app.yml``
-     - 本产品 compose 选项（板级 + ``features``）。须与 manifest 的
-       ``sdkconfig_features`` 一致。
-   * - ``configs/sdkconfig/feature/*.defaults``
-     - 仅本产品需要的 Kconfig 片段（USB MSC、RTSP、Modbus 等）。共享片段在仓库
-       ``configs/sdkconfig/``。
-   * - ``configs/sdkconfig/variants/``
-     - ``default.yml`` 是这份配方的副本，供 ``apply_sdkconfig_variant.sh --restore``
-       使用。带屏的产品是 ``application/minihub_lcd``，用
-       ``./tools/build_firmware.py -app minihub_lcd`` 构建。
-   * - ``configs/sdkconfig/local.overrides.example``
-     - 复制为 ``local.overrides`` （git 忽略）写入实验室 Wi-Fi，勿提交。
-   * - ``main/main.c``
-     - ``app_main``：NVS、网络、Hub、Web。一般不用改；协议栈靠 Kconfig 与生成的
-       ``adapters_setup.generated.c``。
-   * - ``main/CMakeLists.txt``
-     - 产品源文件列表、LittleFS 出厂镜像、Web 预装拷贝。
-   * - ``main/Kconfig.projbuild``
-     - 产品 Kconfig：Wi-Fi、配网、Web 登录、各适配器开关等。
-   * - ``main/adapters_setup.h``
-     - ``minihub_protocol_adapters_register_all()`` 声明。
-   * - ``main/adapters_setup.generated.c``
-     - 自动生成，勿手改。
-   * - ``main/idf_component.yml``
-     - 自动生成，勿手改。
-
-构建还会在本目录生成 ``sdkconfig`` 与 ``build/``，不要当源文件提交。RainMaker
-源码在可选 submodule ``components/esp-rainmaker/``。
-
-改过 ``manifest.yml`` 后直接编译即可（``build_firmware.py`` 会自动合并
-manifest）；``store_preinstall`` 列出 ``examples/plugins/``
-（以及 ``MINIHUB_PLUGIN_DIRS``）中的模块 id，打进出厂 ``modstore`` 镜像。
-公共 Host 默认列表为空，除非你有意工厂预装。
-
-复制本产品做新目录：:doc:`../host_customization`。工厂烧录与分区：
-:doc:`../production`。
+产品配置文件见 :doc:`index`，创建新产品见 :doc:`../host_customization`。

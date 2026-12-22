@@ -1,59 +1,59 @@
-parameter,label_zh,label_en,data_type,properties,min,max,step,unit,ui_element,options,description,visible,css,image,requires
-battery,电量,Battery,Int,Read,0,100,1,%,ui.text,,Battery level (read-only),TRUE,,,
-brightness,亮度,Brightness,Int,Read/Write,1,100,1,%,ui.slider,,Brightness level,TRUE,,,power
-cct,色温,Color temperature,Int,Read/Write,2700,6500,100,K,ui.slider,,Color correlated temperature,TRUE,,,power
-co2,二氧化碳,CO2,Int,Read,0,5000,1,ppm,ui.text,,CO2 concentration (read-only),TRUE,,,
-contact,门磁,Contact,Bool,Read,,,,,ui.text,,Door / window contact state (true = open),TRUE,,,
-current_a,电流,Current,Float,Read,0,16,0.01,A,ui.text,,Electrical current (metering readout),TRUE,,,
-energy_wh,电量,Energy,Float,Read,0,999999,1,Wh,ui.text,,Cumulative energy (Wh; metering readout),TRUE,,,
-fault,故障,Fault,Int,Read,0,255,1,,ui.text,,Device fault / error code (read-only),TRUE,,,
-hue,颜色,Color,Int,Read/Write,0,360,1,°,ui.slider,,Hue of the light,TRUE,,,power
-humidity,湿度,Humidity,Float,Read,0,100,0.1,%,ui.text,,Relative humidity (read-only),TRUE,,,
-illuminance,光照度,Illuminance,Float,Read,0,100000,1,lx,ui.text,,Ambient illuminance (read-only),TRUE,,,
-indicator,指示灯,Indicator,Bool,Read/Write,,,,,ui.toggle,,Status / indicator LED,TRUE,,,
-intensity,强度,Intensity,Int,Read/Write,0,100,1,%,ui.slider,,Intensity,TRUE,,,power
-leak,漏水,Water leak,Bool,Read,,,,,ui.text,,Water leak detected,TRUE,,,
-motion,人体移动,Motion,Bool,Read,,,,,ui.text,,Motion detected,TRUE,,,
-name,名称,Name,String,Read/Write,,,,,ui.text,,Name of the device,FALSE,,,
-occupancy,有人,Occupancy,Bool,Read,,,,,ui.text,,Occupancy detected,TRUE,,,
-pm25,PM2.5,PM2.5,Float,Read,0,1000,0.1,µg/m³,ui.text,,PM2.5 particulate matter (read-only),TRUE,,,
-power,电源,Power,Bool,Read/Write,,,,,ui.toggle,,Turn the device on/off,TRUE,,,
-power_w,功率,Power (W),Float,Read,0,4000,1,W,ui.text,,Active electrical power (metering readout; not on/off power),TRUE,,,
-pressure_hpa,气压,Pressure,Float,Read,300,1100,0.1,hPa,ui.text,,Atmospheric pressure (read-only),TRUE,,,
-saturation,饱和度,Saturation,Int,Read/Write,0,100,1,%,ui.slider,,Saturation,TRUE,,,power
-smoke,烟雾,Smoke,Bool,Read,,,,,ui.text,,Smoke detected,TRUE,,,
-tamper,防拆,Tamper,Bool,Read,,,,,ui.text,,Tamper detected,TRUE,,,
-zone_status,区域状态,Zone status,Bool,Read,,,,,ui.text,,IAS zone status (raw; alarm/tamper/battery bits),TRUE,,,
-battery_low,低电量,Low battery,Bool,Read,,,,,ui.text,,Battery low indicator (read-only),TRUE,,,
-temperature,温度,Temperature,Float,Read,-40,125,0.1,°C,ui.text,,Device or ambient temperature (read-only),TRUE,,,
-voltage_v,电压,Voltage,Float,Read,0,250,0.1,V,ui.text,,Line voltage (metering readout),TRUE,,,
-volume,音量,Volume,Int,Read/Write,0,100,1,,ui.slider,,Speaker volume,TRUE,,,power
-play_prev,上一曲,Previous track,Bool,Write,,,,,ui.button,,Previous track,TRUE,,,
-play_pause,播放状态,Playback,Bool,Write,,,,,ui.button,,Pause playback,TRUE,,,
-play_resume,继续播放,Resume,Bool,Write,,,,,ui.button,,Resume playback,TRUE,,,
-play_next,下一曲,Next track,Bool,Write,,,,,ui.button,,Next track,TRUE,,,
-mute,静音,Mute,Bool,Write,,,,,ui.button,,Mute,TRUE,,,
-unmute,解除静音,Unmute,Bool,Write,,,,,ui.button,,Unmute,TRUE,,,
-wifi_signal,WiFi 信号,WiFi signal,Int,Read,-120,0,1,dBm,ui.text,,WiFi RSSI (read-only),TRUE,,,
-mode,模式,Mode,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""cool"",""labels"":{""zh"":""制冷"",""en"":""Cool""}},{""value"":""dry"",""labels"":{""zh"":""除湿"",""en"":""Dry""}},{""value"":""heat"",""labels"":{""zh"":""制热"",""en"":""Heat""}},{""value"":""fan"",""labels"":{""zh"":""送风"",""en"":""Fan""}}]",Air conditioner / climate mode,TRUE,,,power
-target_temp,设定温度,Target temperature,Float,Read/Write,16,32,0.5,°C,ui.slider,,Air conditioner setpoint,TRUE,,,power
-fan_level,风速,Fan level,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""low"",""labels"":{""zh"":""低"",""en"":""Low""}},{""value"":""medium"",""labels"":{""zh"":""中"",""en"":""Medium""}},{""value"":""high"",""labels"":{""zh"":""高"",""en"":""High""}},{""value"":""level0"",""labels"":{""zh"":""关闭"",""en"":""Off""}},{""value"":""level1"",""labels"":{""zh"":""一档"",""en"":""Level 1""}},{""value"":""level2"",""labels"":{""zh"":""二档"",""en"":""Level 2""}},{""value"":""level3"",""labels"":{""zh"":""三档"",""en"":""Level 3""}},{""value"":""level4"",""labels"":{""zh"":""四档"",""en"":""Level 4""}},{""value"":""level5"",""labels"":{""zh"":""五档"",""en"":""Level 5""}},{""value"":""level6"",""labels"":{""zh"":""六档"",""en"":""Level 6""}}]",Fan speed level (AC coarse or fan-light LevelN),TRUE,,,power
-fan_power,风扇电源,Fan power,Bool,Read/Write,,,,,ui.toggle,,Ceiling-fan / fan-light motor power (separate from light power),TRUE,,,
-horizontal_swing,左右摆风,Horizontal swing,Bool,Read/Write,,,,,ui.toggle,,Horizontal louvre swing,TRUE,,,power
-vertical_swing,上下摆风,Vertical swing,Bool,Read/Write,,,,,ui.toggle,,Vertical louvre swing,TRUE,,,power
-eco,节能,ECO,Bool,Read/Write,,,,,ui.toggle,,ECO energy-saving mode,TRUE,,,power
-sleep_mode,睡眠,Sleep mode,Bool,Read/Write,,,,,ui.toggle,,Sleep mode,TRUE,,,power
-heater,辅热,Heater,Bool,Read/Write,,,,,ui.toggle,,Auxiliary heater,TRUE,,,power
-dryer,干燥,Dryer,Bool,Read/Write,,,,,ui.toggle,,Dryer / mold-prevention,TRUE,,,power
-anion,负离子,Anion,Bool,Read/Write,,,,,ui.toggle,,Anion / ionizer,TRUE,,,power
-soft_wind,柔风,Soft wind,Bool,Read/Write,,,,,ui.toggle,,Soft wind,TRUE,,,power
-uv,UV杀菌,UV,Bool,Read/Write,,,,,ui.toggle,,UV sterilization,TRUE,,,power
-un_straight_blowing,防直吹,Anti-direct blow,Bool,Read/Write,,,,,ui.toggle,,Avoid blowing directly at people,TRUE,,,power
-target_humidity,设定湿度,Target humidity,Int,Read/Write,0,100,1,%,ui.slider,,Humidity setpoint,TRUE,,,power
-position,当前位置,Position,Int,Read,0,100,1,%,ui.text,,Cover / curtain current open percent (0 closed … 100 open),TRUE,,,
-target_position,设定位置,Target position,Int,Read/Write,0,100,1,%,ui.slider,,Cover / curtain setpoint percent (0 closed … 100 open),TRUE,,,
-open,打开,Open,Bool,Write,,,,,ui.button,,Open the cover / curtain,TRUE,,,
-close,关闭,Close,Bool,Write,,,,,ui.button,,Close the cover / curtain,TRUE,,,
-stop,停止,Stop,Bool,Write,,,,,ui.button,,Stop / pause motor motion,TRUE,,,
-motor_status,电机状态,Motor status,String,Read,,,,,ui.text,"[{""value"":""opening"",""labels"":{""zh"":""打开中"",""en"":""Opening""}},{""value"":""closing"",""labels"":{""zh"":""关闭中"",""en"":""Closing""}},{""value"":""stop"",""labels"":{""zh"":""停止"",""en"":""Stopped""}}]",Cover motor run state (read-only),TRUE,,,
-motor_reverse,电机反向,Motor reverse,Bool,Read/Write,,,,,ui.toggle,,Reverse motor direction,TRUE,,,
+parameter,label_zh,label_en,data_type,properties,min,max,step,unit,ui_element,options,description,css,requires
+battery,电量,Battery,Int,Read,0,100,1,%,ui.text,,Battery level (read-only),,
+brightness,亮度,Brightness,Int,Read/Write,1,100,1,%,ui.slider,,Brightness level,,power
+cct,色温,Color temperature,Int,Read/Write,2700,6500,100,K,ui.slider,,Color correlated temperature,,power
+co2,二氧化碳,CO2,Int,Read,0,5000,1,ppm,ui.text,,CO2 concentration (read-only),,
+contact,门磁,Contact,Bool,Read,,,,,ui.text,,Door / window contact state (true = open),,
+current_a,电流,Current,Float,Read,0,16,0.01,A,ui.text,,Electrical current (metering readout),,
+energy_wh,电量,Energy,Float,Read,0,999999,1,Wh,ui.text,,Cumulative energy (Wh; metering readout),,
+fault,故障,Fault,Int,Read,0,255,1,,ui.text,,Device fault / error code (read-only),,
+hue,颜色,Color,Int,Read/Write,0,360,1,°,ui.slider,,Hue of the light,,power
+humidity,湿度,Humidity,Float,Read,0,100,0.1,%,ui.text,,Relative humidity (read-only),,
+illuminance,光照度,Illuminance,Float,Read,0,100000,1,lx,ui.text,,Ambient illuminance (read-only),,
+indicator,指示灯,Indicator,Bool,Read/Write,,,,,ui.toggle,,Status / indicator LED,,
+intensity,强度,Intensity,Int,Read/Write,0,100,1,%,ui.slider,,Intensity,,power
+leak,漏水,Water leak,Bool,Read,,,,,ui.text,,Water leak detected,,
+motion,人体移动,Motion,Bool,Read,,,,,ui.text,,Motion detected,,
+name,名称,Name,String,Read/Write,,,,,ui.text,,Name of the device,,
+occupancy,有人,Occupancy,Bool,Read,,,,,ui.text,,Occupancy detected,,
+pm25,PM2.5,PM2.5,Float,Read,0,1000,0.1,µg/m³,ui.text,,PM2.5 particulate matter (read-only),,
+power,电源,Power,Bool,Read/Write,,,,,ui.toggle,,Turn the device on/off,,
+power_w,功率,Power (W),Float,Read,0,4000,1,W,ui.text,,Active electrical power (metering readout; not on/off power),,
+pressure_hpa,气压,Pressure,Float,Read,300,1100,0.1,hPa,ui.text,,Atmospheric pressure (read-only),,
+saturation,饱和度,Saturation,Int,Read/Write,0,100,1,%,ui.slider,,Saturation,,power
+smoke,烟雾,Smoke,Bool,Read,,,,,ui.text,,Smoke detected,,
+tamper,防拆,Tamper,Bool,Read,,,,,ui.text,,Tamper detected,,
+zone_status,区域状态,Zone status,Bool,Read,,,,,ui.text,,IAS zone status (raw; alarm/tamper/battery bits),,
+battery_low,低电量,Low battery,Bool,Read,,,,,ui.text,,Battery low indicator (read-only),,
+temperature,温度,Temperature,Float,Read,-40,125,0.1,°C,ui.text,,Device or ambient temperature (read-only),,
+voltage_v,电压,Voltage,Float,Read,0,250,0.1,V,ui.text,,Line voltage (metering readout),,
+volume,音量,Volume,Int,Read/Write,0,100,1,,ui.slider,,Speaker volume,,power
+play_prev,上一曲,Previous track,Bool,Write,,,,,ui.button,,Previous track,,
+play_pause,播放状态,Playback,Bool,Write,,,,,ui.button,,Pause playback,,
+play_resume,继续播放,Resume,Bool,Write,,,,,ui.button,,Resume playback,,
+play_next,下一曲,Next track,Bool,Write,,,,,ui.button,,Next track,,
+mute,静音,Mute,Bool,Write,,,,,ui.button,,Mute,,
+unmute,解除静音,Unmute,Bool,Write,,,,,ui.button,,Unmute,,
+wifi_signal,WiFi 信号,WiFi signal,Int,Read,-120,0,1,dBm,ui.text,,WiFi RSSI (read-only),,
+mode,模式,Mode,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""cool"",""labels"":{""zh"":""制冷"",""en"":""Cool""}},{""value"":""dry"",""labels"":{""zh"":""除湿"",""en"":""Dry""}},{""value"":""heat"",""labels"":{""zh"":""制热"",""en"":""Heat""}},{""value"":""fan"",""labels"":{""zh"":""送风"",""en"":""Fan""}}]",Air conditioner / climate mode,,power
+target_temp,设定温度,Target temperature,Float,Read/Write,16,32,0.5,°C,ui.slider,,Air conditioner setpoint,,power
+fan_level,风速,Fan level,String,Read/Write,,,,,ui.dropdown,"[{""value"":""auto"",""labels"":{""zh"":""自动"",""en"":""Auto""}},{""value"":""low"",""labels"":{""zh"":""低"",""en"":""Low""}},{""value"":""medium"",""labels"":{""zh"":""中"",""en"":""Medium""}},{""value"":""high"",""labels"":{""zh"":""高"",""en"":""High""}},{""value"":""level0"",""labels"":{""zh"":""关闭"",""en"":""Off""}},{""value"":""level1"",""labels"":{""zh"":""一档"",""en"":""Level 1""}},{""value"":""level2"",""labels"":{""zh"":""二档"",""en"":""Level 2""}},{""value"":""level3"",""labels"":{""zh"":""三档"",""en"":""Level 3""}},{""value"":""level4"",""labels"":{""zh"":""四档"",""en"":""Level 4""}},{""value"":""level5"",""labels"":{""zh"":""五档"",""en"":""Level 5""}},{""value"":""level6"",""labels"":{""zh"":""六档"",""en"":""Level 6""}}]",Fan speed level (AC coarse or fan-light LevelN),,power
+fan_power,风扇电源,Fan power,Bool,Read/Write,,,,,ui.toggle,,Ceiling-fan / fan-light motor power (separate from light power),,
+horizontal_swing,左右摆风,Horizontal swing,Bool,Read/Write,,,,,ui.toggle,,Horizontal louvre swing,,power
+vertical_swing,上下摆风,Vertical swing,Bool,Read/Write,,,,,ui.toggle,,Vertical louvre swing,,power
+eco,节能,ECO,Bool,Read/Write,,,,,ui.toggle,,ECO energy-saving mode,,power
+sleep_mode,睡眠,Sleep mode,Bool,Read/Write,,,,,ui.toggle,,Sleep mode,,power
+heater,辅热,Heater,Bool,Read/Write,,,,,ui.toggle,,Auxiliary heater,,power
+dryer,干燥,Dryer,Bool,Read/Write,,,,,ui.toggle,,Dryer / mold-prevention,,power
+anion,负离子,Anion,Bool,Read/Write,,,,,ui.toggle,,Anion / ionizer,,power
+soft_wind,柔风,Soft wind,Bool,Read/Write,,,,,ui.toggle,,Soft wind,,power
+uv,UV杀菌,UV,Bool,Read/Write,,,,,ui.toggle,,UV sterilization,,power
+un_straight_blowing,防直吹,Anti-direct blow,Bool,Read/Write,,,,,ui.toggle,,Avoid blowing directly at people,,power
+target_humidity,设定湿度,Target humidity,Int,Read/Write,0,100,1,%,ui.slider,,Humidity setpoint,,power
+position,当前位置,Position,Int,Read,0,100,1,%,ui.text,,Cover / curtain current open percent (0 closed … 100 open),,
+target_position,设定位置,Target position,Int,Read/Write,0,100,1,%,ui.slider,,Cover / curtain setpoint percent (0 closed … 100 open),,
+open,打开,Open,Bool,Write,,,,,ui.button,,Open the cover / curtain,,
+close,关闭,Close,Bool,Write,,,,,ui.button,,Close the cover / curtain,,
+stop,停止,Stop,Bool,Write,,,,,ui.button,,Stop / pause motor motion,,
+motor_status,电机状态,Motor status,String,Read,,,,,ui.text,"[{""value"":""opening"",""labels"":{""zh"":""打开中"",""en"":""Opening""}},{""value"":""closing"",""labels"":{""zh"":""关闭中"",""en"":""Closing""}},{""value"":""stop"",""labels"":{""zh"":""停止"",""en"":""Stopped""}}]",Cover motor run state (read-only),,
+motor_reverse,电机反向,Motor reverse,Bool,Read/Write,,,,,ui.toggle,,Reverse motor direction,,

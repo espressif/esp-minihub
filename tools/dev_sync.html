@@ -184,38 +184,38 @@
   </section>
 
   <section class="card panel" id="panel-catalog">
-    <p class="hint">上传<strong>模型形态</strong>的 <code>devices.csv</code> 与 <code>parameters.csv</code>（与仓库 <code>components/minihub_device_widget/model/</code> 相同）。设备校验后写入 <code>/data/config/model/</code>，两边都齐时扁平化为 <code>/data/config/devices.csv</code> 并 <code>minihub_device_widget_reload()</code>，<code>/api/device_widgets</code> 立即更新。<strong>实例设备仍需插件注册 point</strong>——目录只决定类型怎么画。</p>
+    <p class="hint">上传<strong>源格式</strong>的 <code>devices.csv</code>（一行一个设备类型、<code>parameters</code> 列是参数 id 列表）与 <code>parameters.csv</code>（一行一个参数、定义文案与控件），与仓库 <code>components/minihub_device_widget/model/</code> 相同。上传按主键增量合并：<code>devices.csv</code> 按 <code>device_id</code>、<code>parameters.csv</code> 按 <code>parameter</code>，未提及的行保留；合并后运行时重新 join 并 reload，<code>/api/device_widgets</code> 立即更新。删除会移除对应源文件（若开启内嵌副本则从固件恢复）。<strong>实例设备仍需插件注册 point</strong>——目录只决定类型怎么画。</p>
     <div class="row">
       <div style="flex:1; min-width:240px;">
         <div class="drop" id="cat-dev-drop" data-which="devices.csv">
-          <strong>devices.csv</strong><br />拖放或选择
+          <strong>devices.csv</strong><br />拖放或选择（设备类型表）
           <input type="file" accept=".csv,text/csv" id="cat-dev-file" />
         </div>
         <div class="actions">
-          <button class="primary" type="button" data-cat-put="devices.csv">上传 devices.csv</button>
+          <button class="primary" type="button" data-cat-put="devices.csv">上传并合并</button>
           <button class="ghost" type="button" data-cat-get="devices.csv">下载</button>
-          <button class="ghost" type="button" data-cat-del="devices.csv">删除设备文件</button>
+          <button class="ghost" type="button" data-cat-del="devices.csv">删除设备类型表</button>
         </div>
       </div>
       <div style="flex:1; min-width:240px;">
         <div class="drop" id="cat-par-drop" data-which="parameters.csv">
-          <strong>parameters.csv</strong><br />拖放或选择
+          <strong>parameters.csv</strong><br />拖放或选择（参数定义表）
           <input type="file" accept=".csv,text/csv" id="cat-par-file" />
         </div>
         <div class="actions">
-          <button class="primary" type="button" data-cat-put="parameters.csv">上传 parameters.csv</button>
+          <button class="primary" type="button" data-cat-put="parameters.csv">上传并合并</button>
           <button class="ghost" type="button" data-cat-get="parameters.csv">下载</button>
-          <button class="ghost" type="button" data-cat-del="parameters.csv">删除设备文件</button>
+          <button class="ghost" type="button" data-cat-del="parameters.csv">删除参数定义表</button>
         </div>
       </div>
     </div>
   </section>
 
   <section class="card panel" id="panel-images">
-    <p class="hint">设备图标在 <code>/data/images/{devices,parameters}/</code>，参数样式在 <code>/data/styles/</code>，Web 经
+    <p class="hint">设备图标在 <code>/data/images/devices/</code>，参数样式在 <code>/data/styles/</code>，Web 经
       <code>GET /img/…</code> 读取。上传走 <code>PUT /api/dev/assets/&lt;相对路径&gt;</code>，删除走
-      <code>DELETE /api/dev/assets/…</code>；只允许 <code>images/devices/</code>、<code>images/parameters/</code>、
-      <code>styles/</code> 三个前缀，不会写到别处。写入后刷新浏览器即可看到新图标（无需重烧）。</p>
+      <code>DELETE /api/dev/assets/…</code>；只允许 <code>images/devices/</code>、
+      <code>styles/</code> 两个前缀，不会写到别处。写入后刷新浏览器即可看到新图标（无需重烧）。</p>
     <div class="drop" id="img-drop">
       <strong>拖放</strong> <code>.svg</code> / <code>.png</code> / <code>.css</code> 到此处，或
       <label>选择若干图标文件
@@ -225,7 +225,6 @@
     <label style="margin-top:0.75rem">设备目录
       <select id="img-target">
         <option value="images/devices/">images/devices/（设备类头像）</option>
-        <option value="images/parameters/">images/parameters/（控件图标）</option>
         <option value="styles/">styles/（参数样式 CSS）</option>
       </select>
     </label>
@@ -1009,7 +1008,7 @@
   document.querySelectorAll("[data-cat-del]").forEach((btn) => {
     btn.onclick = async () => {
       const which = btn.getAttribute("data-cat-del");
-      if (!confirm(`删除设备上的 /data/config/model/${which}？设备将回退到内置类型目录。`)) return;
+      if (!confirm(`删除设备上的 /data/config/${which}？两份源表需齐全才能生成目录；删除后若开启内嵌副本则从固件恢复。`)) return;
       try {
         const r = await hub("DELETE", "/api/dev/catalog/" + which);
         if (!r.ok) throw new Error(`${r.status} ${r.text}`);

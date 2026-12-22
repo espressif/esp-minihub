@@ -1,165 +1,134 @@
-替换 Web 控制台
-========================
+Web 控制台
+==========
 
 :link_to_translation:`en:[English]`
 
-控制台为 HTML / CSS / JavaScript，不编入 app 二进制。构建时写入 ``storage``
-LittleFS，运行时从 ``/data/web/`` 提供。换风格需更新 ``storage``；仅
-``app-flash`` 或固件 OTA 不会替换控制台。Web 可单独 OTA：
-``POST /api/update/apply`` （ ``"type":"web"`` ，按 ``/api/web`` 索引拉取）；开发写入见
-下文 ``PUT /api/dev/web/`` 。见 :doc:`api/host_rest` 。
+.. _zh-web-first-login:
+
+首次登录与配网
+--------------
+
+1. 在浏览器中打开 ``http://HUB/``，将 ``HUB`` 替换为 :doc:`getting_started` 中获取的地址。
+2. 参考产品默认启用登录。首次访问时，为 ``admin`` 设置 6–64 字节的密码。
+   设置成功后自动进入 **概览**。如果已设置密码，请直接登录。会话规则见 :doc:`security`。
+3. 如需连接 Wi-Fi，进入 **配置** → **网络**，选择 **Wi-Fi**，填写 SSID 和密码，
+   点击 **保存 Wi-Fi**。保存空 SSID 会断开并停用 Wi-Fi 连接。
+4. 如果此前连接的是配网热点，请将电脑或手机切换到目标网络，
+   用串口日志中 ``wifi ip=`` 后的新地址重新打开控制台。
+5. 打开 **系统**，核对固件和网页版本。
+
+.. _zh-web-adapters:
+
+启用适配器并查看设备
+--------------------
+
+在 **配置** → **适配器配置** 中勾选所需的适配器，点击 **保存**。Host 会保存配置并请求重载。
+标有 **固件不支持** 的适配器未编入固件，不能直接启用。开关不会改变编译时选定的
+射频模式；如果提示冲突，请按 :doc:`radios` 检查片上射频和外接协处理器的组合。
+
+适配器注册设备后，**概览** 按点位显示设备卡片。打开卡片可查看参数，操作可写控件后，
+检查设备状态是否更新。通用产品不预装商店插件；如果尚未接入设备，可按
+:doc:`plugins/first_plugin` 安装示例插件并验证灯的开关状态。
+
+**MiniHub 商店** 显示插件包及版本，不列出标记为 ``managed: false`` 的 Host RPC 条目。
+在 **适配器配置** 中可查看适配器版本；若未提供该版本，则显示可用的模块版本。
+运行时上报但未在 ``adapters.json`` 中配置的适配器只显示状态，不提供开关。
+
+.. _zh-web-update:
+
+单独更新网页
+------------
+
+控制台文件位于 ``storage`` 分区的 ``/data/web/``，不随 ``app-flash`` 或固件 OTA 更新。
+在 **系统** 页点击 **检查更新**，有新版本时点击 **更新网页**。
+Hub 根据部署服务器的 ``/api/web`` 索引更新网页。更新完成后刷新浏览器，核对网页版本。
+
+定制控制台
+----------
 
 源码与设备路径
---------------
+~~~~~~~~~~~~~~
 
-通用 Host 源码：
+``CONFIG_MINIHUB_WEB_UI`` 默认开启。构建时，``tools/minify_web_assets.py``
+处理 ``components/minihub_web/web/`` 下的文件，并将 ``CONFIG_MINIHUB_WEB_VERSION``
+指定的版本号写入网页资源。
 
-.. code-block:: text
+* ``GET /`` 对应 ``/data/web/index.html``。启用登录时，未通过鉴权的请求会重定向到 ``/login``。
+* ``GET /login`` 对应 ``/data/web/login.html``。
+* ``GET /web/`` 加相对路径可访问 ``/data/web/`` 下的静态资源，无需登录。
 
-   components/minihub_web/web/
-     index.html      GET /
-     login.html      GET /login
-     manifest.json
-     …               其它静态文件对应 GET /web/ 加文件名
+文件不存在时，Host 会在 ``/store/preinstall/web/`` 下查找同名文件。
+仍找不到首页时，参考产品显示固件内置提示页；找不到登录页时，``GET /login`` 返回 404。
 
-``CONFIG_MINIHUB_WEB_UI`` 开启时，``application/minihub/main/CMakeLists.txt`` 将该
-目录压缩进 ``storage``，对应 ``/data/web/``。
+Web 文件有三种存储方式，均在 **MiniHub** → **UI** → **Web UI** 中配置：
 
-自定义界面：将 ``MINIHUB_CUSTOM_WEB_SRC``（``menuconfig`` → MiniHub → Web UI）设为
-仓库相对路径或绝对路径，留空则用默认。路径须含 ``index.html``，否则构建失败。
-:file:`tools/minify_web_assets.py` 用 ``CONFIG_MINIHUB_WEB_VERSION`` 打版本号。
+* ``MINIHUB_WEB_ASSET_GZIP`` （默认）：可压缩文件仅保留 ``.gz``。访问这些文件时，
+  客户端须发送 ``Accept-Encoding: gzip``，否则返回 406。
+* ``MINIHUB_WEB_ASSET_PLAIN``：仅保留未压缩文件。
+* ``MINIHUB_WEB_ASSET_BOTH``：两种格式都保留，支持 gzip 的客户端优先使用压缩文件。
 
-.. list-table::
-   :header-rows: 1
-   :widths: 28 72
+``login.html``、``version.txt``、``manifest.json`` 和 ``release_notes.txt`` 始终不压缩。
 
-   * - 浏览器
-     - 设备上的文件
-   * - ``GET /``
-     - ``/data/web/index.html``
-   * - ``GET /login``
-     - ``/data/web/login.html``
-   * - ``GET /web/`` 加文件名
-     - ``/data/web/`` 加同一文件名
+自定义登录页通过 ``GET /api/auth/status`` 判断是否需要设置密码或登录，见 :ref:`rest-login`。
+设备卡片结合 ``GET /api/device_widgets`` 返回的类型目录和 ``GET /api/points`` 返回的实例参数
+生成控件，通过 ``POST /api/devices/control`` 提交控制命令，见 :doc:`device_widgets` 和
+:ref:`rest-control`。
 
-``/data/web/`` 缺失时回退 ``/store/preinstall/web/``。``GET /`` 再回退 ROM 提示页
-（语言取自 ``Accept-Language``）；该页不可 OEM 换风格，须恢复 ``storage`` 上的
-``index.html``。缺少 ``login.html`` 时 ``GET /login`` 返回 404（UTF-8 纯文本）。
+构建时替换
+~~~~~~~~~~
 
-``GET /`` 检查会话 Cookie；``GET /login`` 公开。``/web/`` 与 ``/img/`` 无需会话；
-鉴权在 ``/api/``。
-
-Kconfig 与登录
---------------
-
-* ``CONFIG_MINIHUB_WEB_UI``（默认开）— 提供控制台。关闭后 ``GET /`` 为 404；
-  REST ``/api/`` 仍可用。
-* ``CONFIG_MINIHUB_WEB_ASSET_GZIP`` / ``_PLAIN`` / ``_BOTH``（默认 gzip）—
-  ``/data/web/`` 落盘方式：
-
-  * **gzip** — 可压缩文件为 ``.gz`` ，省 Flash；请求须带 ``Accept-Encoding: gzip`` ，否则 406。
-  * **plain** — 仅明文，兼容不带 gzip 的客户端。
-  * **both** — 明文与 ``.gz`` 并存。
-
-  ``login.html`` 、 ``version.txt`` 、 ``manifest.json`` 、 ``release_notes.txt`` 始终明文。
-  商店为 ``Webs/<ver>/plain/`` 与 ``…/gzip/`` ；CI 打出
-  ``minihub-web-*-plain.zip`` / ``*-gzip.zip`` （无 ``.stamp`` ）。OTA 去掉前缀后写入
-  ``/data/web/`` ，只同步与本宏匹配的树。
-* ``CONFIG_MINIHUB_WEB_LOGIN_AUTH`` （默认开，依赖 Web UI）— 首次 ``/login`` 为
-  ``admin`` 设密码（NVS ``minihub/web_pw`` ）。Cookie ``mh_sess`` ：空闲 **5 分钟**
-  （仅 ``GET /`` 等文档导航续期，后台 ``fetch`` 不续期）；自登录起最长 **8 小时** 。
-  过期后 API 返回 401，控制台跳转 ``/login`` 。关闭后无 Cookie、无 Bearer。
-* ``CONFIG_MINIHUB_WEB_LOGIN_AUTH_TOKEN`` — 可选 ``Authorization: Bearer`` ，默认
-  ``espressif`` （开发缺省，按产品修改）。启动时解析一次：Kconfig 非空则忽略 NVS
-  ``minihub/api_token`` ；仅 Cookie 时将该项置空。
-
-替换 ``login.html`` 时须调用：
-
-* ``GET /api/auth/status`` — ``login_auth``、``password_set``、``logged_in``
-* ``POST /api/auth/setup`` — 首次设密（JSON ``username`` / ``password``；用户名
-  ``admin``，密码 6–64 位）
-* ``POST /api/auth/login`` / ``POST /api/auth/logout``
-
-``index.html`` 使用同一套 ``/api/`` （点位、命令、设备控件、商店等）。只换 HTML
-不会增加固件 API。
-
-概览页 **按已登记点一张卡** 。加载 ``GET /api/device_widgets`` 与
-``GET /api/points`` ，用 ``device_widgets.css`` 。类型不在目录时，详情仍画参数行，
-浏览器控制台记录缺失（:doc:`type_catalog`）。写入
-``POST /api/devices/control`` （ ``device`` 为类型，并带 ``point_id`` ）。类型目录
-CSV 可用 ``PUT /api/dev/catalog/…`` 或 ``python3 tools/dev_sync.py --open`` 更新，
-无需重编固件。
-
-登录开启时 ``PUT /api/dev/web/`` 须鉴权：先打开 ``/login`` 或带 Bearer，再 curl
-附 ``Cookie`` / ``Authorization``。JSON 见 :doc:`api/host_rest`。
-
-构建时替换（工厂 / 实验室）
---------------------------------
-
-1. 修改 ``components/minihub_web/web/`` （或构建前覆盖该目录）。
-2. 重新编译以生成 ``storage`` 。
-3. 烧录 **storage 分区** ：
+1. 将 ``CONFIG_MINIHUB_CUSTOM_WEB_SRC`` 设为仓库相对路径（如 ``application/myhub/web``）
+   或绝对路径。留空则使用默认目录。构建要求目录中包含 ``index.html``；
+   启用登录时还需提供 ``login.html``。
+2. 重新构建并烧录 ``storage``。以下以 ``minihub`` 为例：
 
    .. code-block:: bash
 
       ./tools/build_firmware.py -app minihub build
       ./tools/build_firmware.py -app minihub -p PORT storage-flash
 
-``app-flash`` 保留现有 ``/data``。现场固件 OTA 只写 ``ota_0``，不更新
-``/data/web/``。合并镜像见 :doc:`production`；OTA 见 :doc:`ota`。
+.. warning::
 
-通用 Host 仅从 ``components/minihub_web/web/`` 拷贝；无 ``application/APP/web/``
-覆盖层，除非修改该产品 ``CMakeLists.txt``。
+   ``storage-flash`` 会替换整个 ``/data``，包括适配器配置、规则、场景和 LCD 资源。
+   若要保留现场配置，请 :ref:`zh-web-update`。
 
-运行中替换（不必重烧）
-------------------------
+发布自定义网页
+~~~~~~~~~~~~~~
 
-界面路径：配置插件服务器后，``系统`` > ``检查更新`` > ``更新网页``
-（``POST /api/update/apply``，``"type":"web"``）。
-
-开发路径：``PUT /api/dev/web/<相对路径>``，请求体写入 ``/data/web/``（最大
-512 KiB；路径不得含 ``..``）。
+``tools/deploy.sh`` 固定从 ``components/minihub_web/web/`` 发布，不读取
+``CONFIG_MINIHUB_CUSTOM_WEB_SRC``。发布自定义控制台时，请显式指定资源目录和版本，例如：
 
 .. code-block:: bash
 
-   curl -X PUT http://HUB/api/dev/web/index.html \
+   python3 tools/minify_web_assets.py --src application/myhub/web \
+     --deploy-root "$HOME/workspace/minihub_store" --web-version v0.1.1 --encoding both
+
+确认部署服务器提供了新版本后，按 :ref:`zh-web-update` 在设备上更新。
+
+调试单个文件
+~~~~~~~~~~~~
+
+用 ``PUT /api/dev/web/`` 加相对路径替换单个文件，单次上限 512 KiB。
+以下示例沿用 :ref:`rest-login` 中的 ``HUB`` 环境变量和 ``cookies.txt``：
+
+.. code-block:: bash
+
+   curl -fsS -b cookies.txt -X PUT "$HUB/api/dev/web/index.html" \
      --data-binary @components/minihub_web/web/index.html
 
-   curl -X PUT http://HUB/api/dev/web/login.html \
-     --data-binary @components/minihub_web/web/login.html
-
-401 时带 ``Authorization: Bearer`` 或 ``mh_sess`` Cookie（:doc:`api/host_rest`）。
-
-成功响应含 ``path`` 与 ``bytes``。嵌套路径（如 ``css/app.css``）会创建上级目录。
-刷新 ``http://HUB/`` 或 ``http://HUB/login`` 时关闭缓存。
-
-本路由不是 ``PUT /api/dev/fs/``（LCD ``/data/ui/``，由
-``CONFIG_MINIHUB_DEV_FS_UPLOAD`` 控制）。
-
-.. warning::
-
-   每次 PUT 只替换一个文件。部分上传会导致 HTML 与 JS 版本不一致。须上传全部改动
-   文件，或 ``storage-flash`` 恢复镜像控制台。``app-flash`` 不改 ``/data/web``；
-   恢复出厂会擦除整个 storage 分区。
+上传未压缩文件会删除旧的同名 ``.gz`` 文件。若需保留两种格式，先上传未压缩文件，
+再上传对应的 ``.gz`` 文件。请同步更新所有相关文件，避免页面与脚本版本不一致。
 
 语言目录
---------
+~~~~~~~~
 
-一份 ``index.html`` / ``login.html``，外加 ``web/i18n/zh_CN.json``、
-``web/i18n/en.json``。语言在浏览器侧选择：
+控制台共用一套页面，文案文件为 ``web/i18n/zh_CN.json`` 和 ``web/i18n/en.json``。
+浏览器优先使用 ``localStorage`` 中的 ``minihub.lang``；未设置时，浏览器语言以
+``zh`` 开头则使用中文，否则使用英文。切换语言后页面重新加载。
 
-``localStorage['minihub.lang']`` → 浏览器语言（``zh*`` → ``zh_CN``，否则 ``en``）→ ``en``。
+模块界面
+~~~~~~~~
 
-手动选择优先于浏览器默认；按 origin 隔离。切换后写 key 并重载；目录请求带
-``?lang=``。文案加载完成前页面隐藏。
-
-``Accept-Language`` 不映射到分语言页面树；用于 ROM 兜底页与 API 错误文案
-（含缺少 ``login.html`` 时的 404）。
-
-商店模块自带的 ``web/`` 不在本机制内。
-
-模块 UI
---------
-
-商店模块可自带 ``web/``（``/store/modules/ID/web/`` → ``/modules/ID/web/…``），
-与 Host 控制台无关。见 :doc:`plugins/develop_js`。
+启用 ``CONFIG_MINIHUB_MODULE_THIRD_PARTY_UI_WEB`` 后，模块可通过
+``/modules/ID/web/`` 提供 ``/store/modules/ID/web/`` 下的静态资源。
+模块自行管理界面语言，见 :doc:`plugins/develop_js`。
