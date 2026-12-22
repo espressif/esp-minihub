@@ -12,6 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 #include "minihub_paths.h"
 #include "minihub_pack.h"
@@ -2080,7 +2081,7 @@ static esp_err_t store_check_free_space(const char *kind, const char *id)
 {
     size_t total = 0;
     size_t used = 0;
-    esp_err_t info_err = esp_littlefs_info("storage", &total, &used);
+    esp_err_t info_err = minihub_store_partition_usage("storage", &total, &used);
     if (info_err != ESP_OK) {
         /* Do not mask a failed probe as "enough room": surface the error and
          * let the caller refuse the install. */
@@ -2500,11 +2501,68 @@ esp_err_t minihub_store_list_upgrades(cJSON **out)
 
 #endif /* CONFIG_MINIHUB_STORE */
 
+static size_t estimate_littlefs_tree_bytes(const char *path, int depth)
+{
+    if (depth > 8) {
+        return 0;
+    }
+    DIR *d = opendir(path);
+    if (!d) {
+        return 0;
+    }
+    /* LittleFS allocates a 2-block metadata pair per directory (8 KiB at 4 KiB blocks). */
+    size_t sum = 8192;
+    struct dirent *ent;
+    char child[256];
+    while ((ent = readdir(d)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+            continue;
+        }
+        int n = snprintf(child, sizeof(child), "%s/%s", path, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof(child)) {
+            continue;
+        }
+        struct stat st;
+        if (stat(child, &st) != 0) {
+            continue;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            sum += estimate_littlefs_tree_bytes(child, depth + 1);
+        } else if (st.st_size > 0) {
+            /* Round regular file size up to LittleFS 4 KiB block granularity. */
+            sum += (((size_t)st.st_size + 4095u) / 4096u) * 4096u;
+        }
+    }
+    closedir(d);
+    return sum;
+}
+
 esp_err_t minihub_store_partition_usage(const char *label, size_t *total, size_t *used)
 {
     if (label == NULL || total == NULL || used == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     /* Same numbers the Web console shows in its Storage / Modstore cards. */
-    return esp_littlefs_info(label, total, used);
+    esp_err_t err = esp_littlefs_info(label, total, used);
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* LittleFS lfs_fs_size() can over-report or clamp to total_bytes (0 B free)
+     * even when substantial space remains; fall back to a block-aligned tree
+     * walk of the mounted root when raw info reports 0 B free. */
+    if (*total > 0 && *used >= *total) {
+        const char *root = NULL;
+        if (strcmp(label, "storage") == 0) {
+            root = "/data";
+        } else if (strcmp(label, "modstore") == 0) {
+            root = "/store";
+        }
+        if (root != NULL) {
+            size_t est = estimate_littlefs_tree_bytes(root, 0);
+            if (est > 0 && est < *total) {
+                *used = est;
+            }
+        }
+    }
+    return ESP_OK;
 }

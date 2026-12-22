@@ -8,6 +8,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "minihub_lcd.h"
+#include "minihub_lcd_param_style.h"
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
 #include "ui_contract.gen.h"
@@ -4160,46 +4161,12 @@ static void hide_detail_param_rows_from(int index)
 
 static const char *ui_element_to_widget(const char *ui)
 {
-    if (!ui || !ui[0]) {
-        return "";
-    }
-    if (strcmp(ui, "ui.toggle") == 0 || strcmp(ui, "toggle") == 0) {
-        return "toggle";
-    }
-    if (strcmp(ui, "ui.slider") == 0 || strcmp(ui, "slider") == 0 ||
-        strcmp(ui, "hue-slider") == 0 || strcmp(ui, "hue_slider") == 0) {
-        return "slider";
-    }
-    if (strcmp(ui, "ui.dropdown") == 0 || strcmp(ui, "dropdown") == 0) {
-        return "dropdown";
-    }
-    if (strcmp(ui, "ui.button") == 0 || strcmp(ui, "button") == 0) {
-        return "button";
-    }
-    if (strcmp(ui, "ui.text") == 0 || strcmp(ui, "text") == 0) {
-        return "text";
-    }
-    if (strcmp(ui, "ui.hidden") == 0 || strcmp(ui, "hidden") == 0) {
-        return "hidden";
-    }
-    return "";
+    return minihub_lcd_ui_element_to_widget(ui);
 }
 
 static const char *style_widget(const cJSON *style)
 {
-    if (!cJSON_IsObject(style)) {
-        return "";
-    }
-    const cJSON *w = cJSON_GetObjectItem(style, "widget");
-    if (cJSON_IsString(w) && w->valuestring) {
-        const char *mapped = ui_element_to_widget(w->valuestring);
-        return mapped[0] ? mapped : w->valuestring;
-    }
-    const cJSON *ui = cJSON_GetObjectItem(style, "ui_element");
-    if (cJSON_IsString(ui) && ui->valuestring) {
-        return ui_element_to_widget(ui->valuestring);
-    }
-    return "";
+    return minihub_lcd_style_widget(style);
 }
 
 /* parameters.csv map (name → {label,widget,style}), same fallback Web uses.
@@ -4269,21 +4236,9 @@ static cJSON *parse_param_style(const minihub_device_widget_entry_t *ce,
     return style;
 }
 
-static void merge_instance_style(cJSON *style, const cJSON *entry)
+static void merge_instance_style(cJSON **style_ptr, const cJSON *entry)
 {
-    if (!cJSON_IsObject(style) || !cJSON_IsObject(entry)) {
-        return;
-    }
-    static const char *keys[] = {"min", "max", "step", "unit", "access", "ui_element",
-                                 "options"};
-    for (const char *key : keys) {
-        const cJSON *v = cJSON_GetObjectItem(entry, key);
-        if (!v) {
-            continue;
-        }
-        cJSON_DeleteItemFromObject(style, key);
-        cJSON_AddItemToObject(style, key, cJSON_Duplicate(v, 1));
-    }
+    minihub_lcd_merge_instance_style(style_ptr, entry);
 }
 
 static int media_param_rank(const char *name)
@@ -4807,7 +4762,7 @@ static void refresh_device_detail()
                 }
             }
             cJSON *style = parse_param_style(ce, child->string);
-            merge_instance_style(style, child);
+            merge_instance_style(&style, child);
             const char *widget = style_widget(style);
             if (strcmp(widget, "hidden") == 0) {
                 cJSON_Delete(style);
@@ -4884,23 +4839,7 @@ static void refresh_device_detail()
                  i);
         const PendingParam &pp = pending[static_cast<size_t>(i)];
         cJSON *style = parse_param_style(pp.cat_entry, pp.name.c_str());
-        merge_instance_style(style, pp.entry);
-        /* Instance ui_element overrides catalog (same as Web). */
-        if (cJSON_IsObject(pp.entry)) {
-            const cJSON *ue = cJSON_GetObjectItem(pp.entry, "ui_element");
-            if (cJSON_IsString(ue) && ue->valuestring && ue->valuestring[0]) {
-                const char *mapped = ui_element_to_widget(ue->valuestring);
-                if (mapped[0]) {
-                    if (!style) {
-                        style = cJSON_CreateObject();
-                    }
-                    if (style) {
-                        cJSON_DeleteItemFromObject(style, "widget");
-                        cJSON_AddStringToObject(style, "widget", mapped);
-                    }
-                }
-            }
-        }
+        merge_instance_style(&style, pp.entry);
         const char *widget = style_widget(style);
         /* Write-only media commands often carry value "1"; without a catalog
          * hit the heuristic below would paint them as toggles. */
@@ -5951,14 +5890,21 @@ static void form_collect_params(const char *point_id, std::vector<FormParamOpt> 
             }
         }
         cJSON *style = parse_param_style(ce, child->string);
+        /* A parameter absent from the catalog may declare its control on the
+         * instance (props.params.NAME.ui_element) - same as the Web console. */
+        const cJSON *iw = cJSON_GetObjectItem(child, "ui_element");
         const char *widget = "";
-        if (cJSON_IsObject(style)) {
+        if (cJSON_IsString(iw) && iw->valuestring && iw->valuestring[0]) {
+            widget = iw->valuestring;
+        } else if (cJSON_IsObject(style)) {
             const cJSON *w = cJSON_GetObjectItem(style, "widget");
             if (cJSON_IsString(w) && w->valuestring) {
                 widget = w->valuestring;
             }
         }
-        if (widget[0] && strstr(widget, "button")) {
+        if (widget[0] && (strstr(widget, "button") ||
+                          strcmp(widget, "hidden") == 0 ||
+                          strcmp(widget, "ui.hidden") == 0)) {
             cJSON_Delete(style);
             continue;
         }
@@ -6016,12 +5962,15 @@ static void form_collect_params(const char *point_id, std::vector<FormParamOpt> 
             opt.choice_values = {"on", "off"};
             opt.choice_labels = {lcd_tr(LCD_STR_FORM_VAL_ON),
                                  lcd_tr(LCD_STR_FORM_VAL_OFF)};
-        } else if (cJSON_IsObject(style) &&
-                   (strcmp(widget, "dropdown") == 0 ||
-                    strcmp(widget, "segmented") == 0 ||
-                    strcmp(widget, "ui.dropdown") == 0 ||
-                    strcmp(widget, "ui.segmented") == 0)) {
-            const cJSON *opts = cJSON_GetObjectItem(style, "options");
+        } else if (strcmp(widget, "dropdown") == 0 ||
+                   strcmp(widget, "segmented") == 0 ||
+                   strcmp(widget, "ui.dropdown") == 0 ||
+                   strcmp(widget, "ui.segmented") == 0) {
+            /* Instance options override catalog (e.g. ZHC exposes enum_values). */
+            const cJSON *opts = cJSON_GetObjectItem(child, "options");
+            if (!cJSON_IsArray(opts)) {
+                opts = cJSON_GetObjectItem(style, "options");
+            }
             if (cJSON_IsArray(opts)) {
                 const cJSON *o = nullptr;
                 cJSON_ArrayForEach(o, opts) {

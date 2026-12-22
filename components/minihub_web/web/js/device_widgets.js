@@ -1045,7 +1045,10 @@ function dwTileRangeHtml(o) {
 
 function dwParamControl(type, p, live, gated) {
     const s = dwMergedStyle(p, live);
-    let widget = dwWidget(p);
+    /* A parameter missing from the catalog can still declare its control on the
+     * instance (props.params.NAME.ui_element). Keep this in sync with
+     * dwParamRowHtml(), which already prefers the instance value. */
+    let widget = (live && live.ui_element) ? dwUiToWidget(live.ui_element) : dwWidget(p);
     const valStr = (live && live.value != null) ? String(live.value) : '';
 
     const access = (live && live.access) ? String(live.access)

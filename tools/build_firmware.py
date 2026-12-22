@@ -1305,6 +1305,8 @@ def run_build(
 
     script = "\n".join(shell_parts) + "\n"
     rc = subprocess.run(["bash", "-c", script], cwd=str(APP_DIR)).returncode
+    if rc == 0 and any(v in {"build", "flash", "storage-flash", "modstore-flash"} for v in idf_args):
+        print_fs_partition_usage()
     if pack_after:
         rc = maybe_pack_modules_after_build(idf_args, rc)
     if rc == 0 and "merge" in local_verbs:
@@ -1314,6 +1316,50 @@ def run_build(
         print()
         rc = run_lint([])
     return rc
+
+
+def _fmt_bytes(n: int) -> str:
+    if n >= 1024 * 1024:
+        return f"{n / (1024 * 1024):.2f} MiB"
+    if n >= 1024:
+        return f"{n / 1024:.1f} KiB"
+    return f"{n} B"
+
+
+def _dir_payload_bytes(root: Path) -> int:
+    total = 0
+    for p in root.rglob("*"):
+        if p.is_file() and not p.is_symlink():
+            total += p.stat().st_size
+    return total
+
+
+def print_fs_partition_usage(build_dir: Path | None = None) -> None:
+    """Print allocated, used (staged payload), and free size for storage & modstore."""
+    bdir = build_dir or BUILD_DIR
+    rows: list[tuple[str, int, int]] = []
+    for name, bin_name, src_name in (
+        ("storage", "storage.bin", "littlefs_image"),
+        ("modstore", "modstore.bin", "modstore_image"),
+    ):
+        img = bdir / bin_name
+        src = bdir / src_name
+        if not img.is_file() or not src.is_dir():
+            continue
+        alloc = img.stat().st_size
+        used = _dir_payload_bytes(src)
+        rows.append((name, alloc, used))
+    if not rows:
+        return
+    print("\nLittleFS partition usage (staged payload):")
+    for name, alloc, used in rows:
+        free = max(0, alloc - used)
+        pct = (used * 100.0 / alloc) if alloc > 0 else 0.0
+        print(
+            f"  {name:<8}: alloc {_fmt_bytes(alloc)} ({alloc:,} B)"
+            f" | used {_fmt_bytes(used)} ({used:,} B, {pct:.1f}%)"
+            f" | free {_fmt_bytes(free)} ({free:,} B)"
+        )
 
 
 def scrub_non_cmake_host_build() -> None:

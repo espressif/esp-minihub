@@ -1376,7 +1376,7 @@ static cJSON *lfs_usage_json(const char *label)
         return NULL;
     }
     size_t total = 0, used = 0;
-    esp_err_t err = esp_littlefs_info(label, &total, &used);
+    esp_err_t err = minihub_store_partition_usage(label, &total, &used);
     if (err != ESP_OK) {
         cJSON_AddBoolToObject(o, "ok", false);
         cJSON_AddStringToObject(o, "error", esp_err_to_name(err));
