@@ -419,7 +419,8 @@ class StorageQuotaTest(unittest.TestCase):
 
     def test_gate_uses_the_partition_label_api(self):
         src = STORE_C.read_text(encoding="utf-8")
-        self.assertIn('esp_littlefs_info("storage"', src)
+        self.assertIn('minihub_store_partition_usage("storage"', src)
+        self.assertIn("esp_littlefs_info(label,", src)
         self.assertNotIn("esp_vfs_littlefs_info", src)
 
 
