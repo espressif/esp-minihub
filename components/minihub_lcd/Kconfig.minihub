@@ -39,16 +39,16 @@ menu "LCD UI"
             must be one of the packed styles.
 
         config MINIHUB_LCD_UI_PACK_AURORA
-            bool "Aurora (极光)"
+            bool "Aurora"
             default n
         config MINIHUB_LCD_UI_PACK_COBALT
-            bool "Cobalt (钴蓝)"
+            bool "Cobalt"
             default n
         config MINIHUB_LCD_UI_PACK_HALO
-            bool "Halo (光环)"
+            bool "Halo"
             default y
         config MINIHUB_LCD_UI_PACK_OBSIDIAN
-            bool "Obsidian (曜石)"
+            bool "Obsidian"
             default n
     endmenu
 

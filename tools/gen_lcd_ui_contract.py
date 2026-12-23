@@ -221,7 +221,7 @@ def load_style_contract(style_id: str) -> tuple[str, dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--contract", type=Path, help="override ui_contract.json path")
-    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or cobalt)")
+    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or halo)")
     ap.add_argument(
         "--styles",
         help="comma-separated style ids to union (PACK ∪ CONTRACT); overrides --style/--contract",

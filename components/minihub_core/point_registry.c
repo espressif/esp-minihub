@@ -180,7 +180,13 @@ esp_err_t minihub_point_unregister_by_adapter(const char *adapter)
         return ESP_ERR_INVALID_ARG;
     }
 
-    char removed_ids[MINIHUB_MAX_POINTS][MINIHUB_POINT_ID_MAX];
+    /* Heap, not stack: at large MAX_POINTS this is tens of KB and must not
+     * blow the caller's task stack (adapter/hub tasks). */
+    char (*removed_ids)[MINIHUB_POINT_ID_MAX] =
+        malloc(sizeof(*removed_ids) * MINIHUB_MAX_POINTS);
+    if (!removed_ids) {
+        return ESP_ERR_NO_MEM;
+    }
     size_t removed = 0;
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
@@ -219,6 +225,7 @@ esp_err_t minihub_point_unregister_by_adapter(const char *adapter)
             cJSON_Delete(data);
         }
     }
+    free(removed_ids);
     return ESP_OK;
 }
 

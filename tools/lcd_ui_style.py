@@ -24,7 +24,7 @@ LCD = ROOT / "components" / "minihub_lcd"
 STYLES_DIR = LCD / "ui_styles"
 SHARED_DIR = STYLES_DIR / "_shared"
 INDEX = STYLES_DIR / "index.json"
-DEFAULT_STYLE = "cobalt"
+DEFAULT_STYLE = "halo"
 ENV_STYLE = "MINIHUB_LCD_UI_STYLE"
 
 

@@ -180,12 +180,18 @@ esp_err_t minihub_hub_points_remove(const cJSON *req, cJSON **resp)
             return ESP_OK;
         }
 
-        char ids[MINIHUB_MAX_POINTS][MINIHUB_POINT_ID_MAX];
+        /* Heap, not stack: at large MAX_POINTS this is tens of KB. */
+        char (*ids)[MINIHUB_POINT_ID_MAX] =
+            malloc(sizeof(*ids) * MINIHUB_MAX_POINTS);
+        if (!ids) {
+            return ESP_ERR_NO_MEM;
+        }
         size_t count = 0;
         cJSON *removed_arr = cJSON_CreateArray();
         size_t removed = 0;
 
         if (!removed_arr) {
+            free(ids);
             return ESP_ERR_NO_MEM;
         }
 
@@ -202,6 +208,7 @@ esp_err_t minihub_hub_points_remove(const cJSON *req, cJSON **resp)
         }
 
         if (removed == 0) {
+            free(ids);
             cJSON_Delete(removed_arr);
             *resp = remove_err("NOT_FOUND", "no matching devices");
             return ESP_OK;
@@ -214,6 +221,7 @@ esp_err_t minihub_hub_points_remove(const cJSON *req, cJSON **resp)
             (void)minihub_hub_resync_adapter_async("matter");
         }
 
+        free(ids);
         *resp = remove_ok(removed_arr, removed, NULL, matter_removed && do_reload);
         return ESP_OK;
     }

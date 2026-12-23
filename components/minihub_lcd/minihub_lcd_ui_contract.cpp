@@ -39,23 +39,11 @@ void add_entries(cJSON *object, const LcdUiContractEntry (&entries)[N],
 
 void fill_default_counts()
 {
-    s_counts.adapter_filter_slots = LCD_COUNT_ADAPTER_FILTER_SLOTS;
     s_counts.device_seg_slots = LCD_COUNT_DEVICE_SEG_SLOTS;
-    s_counts.device_slots = LCD_COUNT_DEVICE_SLOTS;
-    s_counts.device_tile_slots = LCD_COUNT_DEVICE_TILE_SLOTS;
     s_counts.overview_device_tiles = LCD_COUNT_OVERVIEW_DEVICE_TILES;
     s_counts.overview_metric_tiles = LCD_COUNT_OVERVIEW_METRIC_TILES;
     s_counts.overview_tiles = LCD_COUNT_OVERVIEW_TILES;
     s_counts.pair_radio_slots = LCD_COUNT_PAIR_RADIO_SLOTS;
-    s_counts.param_slots = LCD_COUNT_PARAM_SLOTS;
-    s_counts.adapter_device_slots = LCD_COUNT_ADAPTER_DEVICE_SLOTS;
-    s_counts.adapter_slots = LCD_COUNT_ADAPTER_SLOTS;
-    s_counts.rule_slots = LCD_COUNT_RULE_SLOTS;
-    s_counts.scene_slots = LCD_COUNT_SCENE_SLOTS;
-    s_counts.store_avail_rows = LCD_COUNT_STORE_AVAIL_ROWS;
-    s_counts.store_row_slots = LCD_COUNT_STORE_ROW_SLOTS;
-    s_counts.store_rows = LCD_COUNT_STORE_ROWS;
-    s_counts.store_upd_rows = LCD_COUNT_STORE_UPD_ROWS;
 }
 
 int read_count(const cJSON *counts, const char *key, int cap)
@@ -121,32 +109,11 @@ bool lcd_ui_contract_load(const char *style_id)
                 kLcdActionContract, s_action_paths);
 
     const cJSON *counts = cJSON_GetObjectItemCaseSensitive(doc, "counts");
-    s_counts.adapter_filter_slots = read_count(counts, "adapter_filter_slots", LCD_COUNT_ADAPTER_FILTER_SLOTS);
     s_counts.device_seg_slots = read_count(counts, "device_seg_slots", LCD_COUNT_DEVICE_SEG_SLOTS);
-    s_counts.device_slots = read_count(counts, "device_slots", LCD_COUNT_DEVICE_SLOTS);
-    s_counts.device_tile_slots = read_count(counts, "device_tile_slots", LCD_COUNT_DEVICE_TILE_SLOTS);
     s_counts.overview_device_tiles = read_count(counts, "overview_device_tiles", LCD_COUNT_OVERVIEW_DEVICE_TILES);
     s_counts.overview_metric_tiles = read_count(counts, "overview_metric_tiles", LCD_COUNT_OVERVIEW_METRIC_TILES);
     s_counts.overview_tiles = read_count(counts, "overview_tiles", LCD_COUNT_OVERVIEW_TILES);
     s_counts.pair_radio_slots = read_count(counts, "pair_radio_slots", LCD_COUNT_PAIR_RADIO_SLOTS);
-    s_counts.param_slots = read_count(counts, "param_slots", LCD_COUNT_PARAM_SLOTS);
-    /* Legacy packs used room_* keys for these adapter group slots. */
-    s_counts.adapter_device_slots = read_count(
-        counts,
-        cJSON_GetObjectItemCaseSensitive(counts, "adapter_device_slots")
-            ? "adapter_device_slots" : "room_device_slots",
-        LCD_COUNT_ADAPTER_DEVICE_SLOTS);
-    s_counts.adapter_slots = read_count(
-        counts,
-        cJSON_GetObjectItemCaseSensitive(counts, "adapter_slots")
-            ? "adapter_slots" : "room_slots",
-        LCD_COUNT_ADAPTER_SLOTS);
-    s_counts.rule_slots = read_count(counts, "rule_slots", LCD_COUNT_RULE_SLOTS);
-    s_counts.scene_slots = read_count(counts, "scene_slots", LCD_COUNT_SCENE_SLOTS);
-    s_counts.store_avail_rows = read_count(counts, "store_avail_rows", LCD_COUNT_STORE_AVAIL_ROWS);
-    s_counts.store_row_slots = read_count(counts, "store_row_slots", LCD_COUNT_STORE_ROW_SLOTS);
-    s_counts.store_rows = read_count(counts, "store_rows", LCD_COUNT_STORE_ROWS);
-    s_counts.store_upd_rows = read_count(counts, "store_upd_rows", LCD_COUNT_STORE_UPD_ROWS);
 
     const cJSON *version = cJSON_GetObjectItemCaseSensitive(doc, "root_version");
     if (cJSON_IsString(version) && version->valuestring) {

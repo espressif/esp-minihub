@@ -611,7 +611,7 @@ def render(manifest: dict, theme: dict, style_id: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or cobalt)")
+    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or halo)")
     ap.add_argument("--manifest", type=Path, help="override manifest.json path")
     ap.add_argument("--theme", type=Path, help="override constants/theme.json path")
     ap.add_argument("--out", type=Path, required=True)

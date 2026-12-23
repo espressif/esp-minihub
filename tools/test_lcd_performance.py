@@ -263,10 +263,10 @@ int main() {
         self.assertIn("retained_widget(LCD_VIEW_DEVICE_GRID", tiles)
         self.assertLess(tiles.index("minihub_point_list("), tiles.index("reuse_empty"))
         self.assertIn("painted_empty && empty", tiles)
-        self.assertIn("!reuse_empty && i <", tiles)
-        for call in ("minihub_point_list_free(", "device_page_lbl_update();",
+        self.assertIn("if (!reuse_empty)", tiles)
+        for call in ("minihub_point_list_free(",
                      "refresh_adapter_view();", "refresh_pair_view();"):
-            self.assertGreater(tiles.index(call), tiles.index("!reuse_empty && i <"))
+            self.assertGreater(tiles.index(call), tiles.index("if (!reuse_empty)"))
 
     def test_navigation_batches_damage_and_keeps_the_final_repaint(self):
         nav = body("static void run_navigation(const char *action, bool pager, int64_t posted_us)")

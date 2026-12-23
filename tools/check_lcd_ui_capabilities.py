@@ -236,7 +236,7 @@ def format_text(report: dict[str, Any], caps: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or cobalt)")
+    ap.add_argument("--style", help="style id (default: MINIHUB_LCD_UI_STYLE or halo)")
     ap.add_argument(
         "--styles",
         help="comma-separated style ids (PACK completeness gate)",

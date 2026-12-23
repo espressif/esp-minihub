@@ -215,7 +215,8 @@ class ContractStructureTest(unittest.TestCase):
             text = out.read_text(encoding="utf-8")
         c = load_contract()
         self.assertIn(
-            f'#define LCD_COUNT_DEVICE_SLOTS {c["counts"]["device_slots"]}', text)
+            f'#define LCD_COUNT_OVERVIEW_TILES {c["counts"]["overview_tiles"]}', text)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", text)
         for key, val in c["views"].items():
             self.assertIn(f'#define LCD_VIEW_{key} "{val}"', text)
 
@@ -295,16 +296,12 @@ class ContractCoverageTest(unittest.TestCase):
                 self.assertIn(made, actions, f"action pattern {key}: {made} missing")
 
     def test_counts_match_the_json_not_the_other_way_round(self):
-        """12 slots is a claim about the device-card template, not a magic 12.
-
-        Task 8 replaced the 12 pre-instantiated dev_N subtrees with one template
-        plus runtime create_view(), so the evidence moved from overview.json to
-        the contract + generated header + template asset.
-        """
+        """Device cards are dynamic: one template plus runtime create_view()
+        per filtered device, with no slot-count ceiling in the contract."""
         c = load_contract()
         spec = c["templates"]["DEVICE_CARD"]
-        self.assertEqual(spec["count_key"], "device_slots")
-        self.assertEqual(c["counts"][spec["count_key"]], c["counts"]["device_slots"])
+        self.assertNotIn("count_key", spec)
+        self.assertNotIn("device_slots", c["counts"])
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ui_contract.gen.h"
             subprocess.run(
@@ -313,10 +310,8 @@ class ContractCoverageTest(unittest.TestCase):
                 check=True, cwd=str(ROOT), capture_output=True, text=True,
             )
             text = out.read_text(encoding="utf-8")
-        self.assertIn(
-            f'#define LCD_COUNT_DEVICE_SLOTS {c["counts"]["device_slots"]}', text)
-        self.assertIn(
-            f'#define LCD_TEMPLATE_DEVICE_CARD_COUNT {c["counts"]["device_slots"]}', text)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", text)
+        self.assertNotIn("LCD_TEMPLATE_DEVICE_CARD_COUNT", text)
         ids = template_children(spec["template_id"])
         self.assertTrue(set(spec["children"]).issubset(ids),
                         f"template is missing children: {set(spec['children']) - ids}")
@@ -356,13 +351,12 @@ class NoBareLiteralsTest(unittest.TestCase):
 
     def test_slot_count_comes_from_the_contract(self):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
-        self.assertIn(
-            "constexpr int kOverviewDeviceSlots = LCD_COUNT_DEVICE_SLOTS;", src)
-        self.assertNotIn("constexpr int kOverviewDeviceSlots = 12;", src)
-        # Rule/scene form device dropdown must share the overview ceiling.
-        self.assertIn(
-            "kFormMaxDevices = static_cast<size_t>(LCD_COUNT_DEVICE_SLOTS)", src)
-        self.assertNotIn("kFormMaxDevices = 12", src)
+        # Device lists are dynamic (vector cache grown to the filtered count);
+        # no compile-time slot ceiling may come back.
+        self.assertIn("std::vector<OverviewCardCache> s_card_cache;", src)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", src)
+        self.assertNotIn("kFormMaxDevices", src)
+        self.assertNotIn("UI_COUNT(device_slots)", src)
 
 
 class FilterChipTemplateTest(unittest.TestCase):
@@ -391,7 +385,8 @@ class FilterChipTemplateTest(unittest.TestCase):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
         self.assertIn("LCD_TEMPLATE_FILTER_ADAPTER_CHIP_ID", src)
         self.assertIn("LCD_ACTION_FILTER_ADAPTER", src)
-        self.assertIn("LCD_COUNT_ADAPTER_FILTER_SLOTS", src)
+        self.assertIn("ensure_adapter_filter_chip", src)
+        self.assertNotIn("UI_COUNT(adapter_filter_slots)", src)
 
 
 class DeviceTemplateTest(unittest.TestCase):
@@ -444,38 +439,57 @@ class DeviceTemplateTest(unittest.TestCase):
                     f"{style}/{cid}: must pass clicks to the card")
 
     def test_device_tile_children_pass_clicks_to_parent(self):
-        # Both the home device grid and the device page grid put the detail
-        # action on the tile button. Containers and images are clickable by
-        # default in Brookesia, so they swallow taps and leave only the bare
-        # tile background (next to the power pill) able to open the sheet.
-        cases = (
-            ("map.json", r"devtile_\d+_(?:lead|txt|ic)"),
-            ("overview.json", r"tile_\d+_(?:lead|txt|ic)"),
-        )
+        # The home device grid puts the detail action on the tile button.
+        # Containers and images are clickable by default in Brookesia, so they
+        # swallow taps and leave only the bare tile background able to open the
+        # sheet. The map screen now builds scrollable device cards dynamically.
         for style in ("aurora", "halo", "obsidian"):
-            for filename, pattern in cases:
-                p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
-                    "screens" / filename
-                if not p.exists():
-                    continue
-                data = json.loads(p.read_text(encoding="utf-8"))
-                found = []
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "screens" / "overview.json"
+            if not p.exists():
+                continue
+            data = json.loads(p.read_text(encoding="utf-8"))
+            found = []
 
-                def walk(node, in_device_grid=False):
-                    if isinstance(node, dict):
-                        nid = node.get("id") or ""
-                        inside = in_device_grid or nid == "device_grid"
-                        if inside and re.fullmatch(pattern, nid):
-                            found.append((nid, node))
-                        for child in node.get("children") or []:
-                            walk(child, inside)
+            def walk(node, in_device_grid=False):
+                if isinstance(node, dict):
+                    nid = node.get("id") or ""
+                    inside = in_device_grid or nid == "device_grid"
+                    if inside and re.fullmatch(r"tile_\d+_(?:lead|txt|ic)", nid):
+                        found.append((nid, node))
+                    for child in node.get("children") or []:
+                        walk(child, inside)
 
-                walk(data)
-                self.assertTrue(found, f"{style}/{filename}: no device tiles")
-                for nid, node in found:
-                    self.assertIs(
-                        (node.get("commonProps") or {}).get("clickable"), False,
-                        f"{style}/{filename}/{nid}: must pass clicks to the tile button")
+            walk(data)
+            self.assertTrue(found, f"{style}/overview.json: no device tiles")
+            for nid, node in found:
+                self.assertIs(
+                    (node.get("commonProps") or {}).get("clickable"), False,
+                    f"{style}/overview.json/{nid}: must pass clicks to the tile button")
+
+        for style in ("aurora", "halo", "obsidian"):
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "screens" / "map.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            nodes = {}
+
+            def index_nodes(node):
+                if isinstance(node, dict):
+                    nid = node.get("id")
+                    if nid:
+                        nodes[nid] = node
+                    for child in node.get("children") or []:
+                        index_nodes(child)
+
+            index_nodes(data)
+            for container_id in ("device_grid", "plugin_section"):
+                self.assertIn(container_id, nodes, f"{style}/map.json: missing {container_id}")
+                self.assertIs(
+                    (nodes[container_id].get("commonProps") or {}).get("scrollable"), True,
+                    f"{style}/map.json/{container_id}: must be scrollable")
+            self.assertEqual(
+                nodes["device_grid"].get("children") or [], [],
+                f"{style}/map.json/device_grid: dynamic grid must not keep static slots")
 
     def test_detail_title_click_starts_rename(self):
         c = load_contract()
@@ -560,8 +574,8 @@ class DeviceTemplateTest(unittest.TestCase):
         c = load_contract()
         spec = c["templates"]["DEVICE_PARAM_ROW"]
         self.assertEqual(spec["template_id"], "device_param_row")
-        self.assertEqual(spec["count_key"], "param_slots")
-        self.assertEqual(c["counts"]["param_slots"], 16)
+        self.assertNotIn("count_key", spec)
+        self.assertNotIn("param_slots", c["counts"])
         # Detail modal is hosted on overview or map; parent keeps %s for detail_host_screen().
         self.assertEqual(
             spec["parent"],
@@ -577,6 +591,7 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertIn("LCD_TEMPLATE_DEVICE_PARAM_ROW_ID", src)
         self.assertIn("LCD_ACTION_DEVICE_DETAIL_CLOSE", src)
         self.assertIn("refresh_device_detail", src)
+        self.assertIn("std::vector<DetailParamSlot> s_detail_params;", src)
 
     def test_template_image_refs_exist_in_image_sets(self):
         """Brookesia fails UI load if a template default `${image.id}` is missing."""
@@ -782,13 +797,10 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_contract_declares_the_store_row_tap_pattern(self):
         c = load_contract()
-        patterns = c["action_patterns"]
-        self.assertIn("STORE_ROW_TAP", patterns)
-        spec = patterns["STORE_ROW_TAP"]
-        self.assertEqual("store_row_tap_%s_%d", spec["format"])
-        self.assertEqual(["store_row_prefixes", "store_row_slots"], spec["args"])
         self.assertNotIn("STORE_ROW_TAP", c["actions"],
-                         "the shared row action is exactly what the loader rejects")
+                         "the shared row action must not exist")
+        self.assertNotIn("STORE_ROW_TAP", c["action_patterns"],
+                         "store rows are created dynamically without static slot actions")
 
     def test_contract_declares_the_choice_sheet_views(self):
         views = load_contract()["views"]
@@ -798,21 +810,16 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_every_store_row_owns_a_unique_tap_action(self):
         store = screen_asset("store")
-        c = load_contract()
-        prefixes = c["enums"]["store_row_prefixes"]
-        slots = c["counts"]["store_row_slots"]
-        seen = []
-        for prefix in prefixes:
-            for i in range(slots):
-                ident = f"{prefix}_row_{i}"
-                node = find_node(store, ident)
-                self.assertIsNotNone(node, f"store.json has no row {ident}")
-                expected = f"store_row_tap_{prefix}_{i}"
-                self.assertEqual([expected], node_actions(node),
-                                 f"row {ident} must own exactly {expected}")
-                seen.append(expected)
-        self.assertEqual(len(seen), len(set(seen)),
-                         "every row needs its own action name")
+        for sec_id in ("avail_section", "pack_section", "mod_section"):
+            sec = find_node(store, sec_id)
+            self.assertIsNotNone(sec, f"store.json has no {sec_id}")
+            for ch in sec.get("children") or []:
+                self.assertFalse(
+                    re.fullmatch(r"(avail|pack|mod|upd)_row_\d+", ch.get("id") or ""),
+                    f"{sec_id} must not keep static row {ch.get('id')}")
+        avail = find_node(store, "avail_section")
+        self.assertIs((avail.get("commonProps") or {}).get("scrollable"), True,
+                      "avail_section must be scrollable")
 
     def test_choice_sheet_is_a_hidden_sibling_of_store_main(self):
         store = screen_asset("store")
@@ -835,10 +842,10 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_cpp_reads_the_row_index_from_the_event_path(self):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
-        self.assertTrue("LCD_ACTION_PATTERN_STORE_ROW_TAP" in src,
-                        "C++ is missing LCD_ACTION_PATTERN_STORE_ROW_TAP")
+        self.assertIn("create_dynamic_store_row(", src,
+                      "C++ must build scrollable store rows dynamically")
         self.assertNotIn("LCD_ACTION_STORE_ROW_TAP", src,
-                         "the shared row action is gone; the pattern replaced it")
+                         "the shared row action must not return")
         for macro in ("LCD_VIEW_STORE_MODAL", "LCD_VIEW_STORE_MODAL_TITLE",
                       "LCD_VIEW_STORE_MODAL_MSG", "LCD_VIEW_STORE_MODAL_INSTALL",
                       "LCD_VIEW_STORE_MODAL_UNINSTALL"):
@@ -876,7 +883,7 @@ class StoreActionsTest(unittest.TestCase):
         predicate = src[src.index("bool store_is_plugin("):src.index("void refresh_store_rows(")]
         self.assertIn('!cJSON_IsFalse(cJSON_GetObjectItem(item, "managed"))', predicate)
         rows = src[src.index("void refresh_store_rows("):src.index("cJSON *read_local_store_catalog()")]
-        self.assertIn("!store_is_plugin(item)", rows[:rows.index("match_at[nmatch++]")])
+        self.assertIn("!store_is_plugin(item)", rows[:rows.index("s_store_rows[section].push_back")])
         self.assertNotIn("adapter: ", rows)
         for field in ('"config_only"', '"upgrade_available"', '"binary_stale"'):
             self.assertIn(field, rows)
@@ -930,7 +937,7 @@ class StoreActionsTest(unittest.TestCase):
                         "store_set_tab must remember the choice")
         self.assertIn("LCD_ACTION_STORE_TAB_UPDATES", src,
                       "the third 更新 tab must be wired")
-        self.assertIn("LCD_ACTION_PATTERN_STORE_UPD_ROW_TAP", src,
+        self.assertIn("create_dynamic_store_row(sec_obj, 3,", src,
                       "updates rows must open the same choice sheet")
 
     def test_sheet_acts_on_the_identity_captured_when_it_opened(self):
@@ -940,11 +947,11 @@ class StoreActionsTest(unittest.TestCase):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
         self.assertTrue("StoreRowInfo s_store_selected{};" in src,
                         "the sheet needs a snapshot of the row it was opened on")
-        show = src[src.index("void store_sheet_show("):]
+        show = src[src.index("void store_sheet_show(int section, int index)\n{"):]
         show = show[:show.index("\n}")]
         self.assertTrue("s_store_selected = info;" in show,
                         "store_sheet_show must capture the row")
-        run = src[src.index("void store_sheet_run("):]
+        run = src[src.index("void store_sheet_run(StoreOp op)\n{"):]
         run = run[:run.index("\n}")]
         self.assertFalse("s_store_index" in run,
                          "the button must not re-resolve a live row index")
@@ -1455,13 +1462,11 @@ class ActionUniquenessTest(unittest.TestCase):
                          "each style pack must have globally unique action owners")
 
     def test_the_shared_row_action_does_not_come_back(self):
-        """Regression guard for the exact shape that broke the device."""
+        """Regression guard: static shared store_row_tap actions must stay absent."""
         owners = self.owners()
         self.assertNotIn("store_row_tap", owners)
         rows = [a for a in owners if a.startswith("store_row_tap_")]
-        self.assertEqual(12, len(rows), "the twelve store rows each own one action")
-        for action in rows:
-            self.assertEqual(1, len(owners[action]), f"{action} owns {owners[action]}")
+        self.assertEqual(0, len(rows), "dynamic store rows must not declare static actions")
 
 
 class LcdI18nTest(unittest.TestCase):
@@ -1553,8 +1558,9 @@ class RuntimePackContractTest(unittest.TestCase):
     def test_loader_falls_back_to_compile_time_caps(self):
         src = (LCD / "minihub_lcd_ui_contract.cpp").read_text(encoding="utf-8")
         self.assertIn("void fill_default_counts()", src)
-        self.assertIn("s_counts.device_slots = LCD_COUNT_DEVICE_SLOTS;", src)
-        self.assertIn("s_counts.rule_slots = LCD_COUNT_RULE_SLOTS;", src)
+        self.assertIn("s_counts.overview_tiles = LCD_COUNT_OVERVIEW_TILES;", src)
+        self.assertNotIn("s_counts.device_slots", src)
+        self.assertNotIn("s_counts.rule_slots", src)
 
 
 if __name__ == "__main__":

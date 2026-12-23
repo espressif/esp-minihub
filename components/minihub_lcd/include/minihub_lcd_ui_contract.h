@@ -10,25 +10,13 @@
 extern "C" {
 #endif
 
-/** Runtime slot counts declared by the active UI pack. */
+/** Runtime fixed-layout counts declared by the active UI pack. */
 typedef struct {
-    int adapter_filter_slots;
     int device_seg_slots;
-    int device_slots;
-    int device_tile_slots;
     int overview_device_tiles;
     int overview_metric_tiles;
     int overview_tiles;
     int pair_radio_slots;
-    int param_slots;
-    int adapter_device_slots;
-    int adapter_slots;
-    int rule_slots;
-    int scene_slots;
-    int store_avail_rows;
-    int store_row_slots;
-    int store_rows;
-    int store_upd_rows;
 } lcd_ui_runtime_counts_t;
 
 /**
