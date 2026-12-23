@@ -160,8 +160,7 @@ Product configuration notes
   ``MINIHUB_BOARD`` is the board ID in Store and upgrade requests, not the ``board``
   key in the hardware recipe.
 * **Network and radio:** ``MINIHUB_LCD_UI`` requires ``MINIHUB_NET_ETH`` off. On-chip
-  Zigbee or Thread limits with Wi-Fi are in :doc:`/device_connectivity/radios_and_access_overview`. ``MINIHUB_LOCAL_MAP`` is off
-  by default; when on, it contacts third-party location and map services.
+  Zigbee or Thread limits with Wi-Fi are in :doc:`/device_connectivity/radios_and_access_overview`.
 * **Provisioning and login:** Keep the default ``YOUR_SSID`` for ``MINIHUB_WIFI_SSID``
   so Wi-Fi credentials are not compiled into the application image. ``MINIHUB_WEB_LOGIN_AUTH_TOKEN``
   defaults to non-empty; configure auth before shipment per :doc:`/products_and_field/security_model`.

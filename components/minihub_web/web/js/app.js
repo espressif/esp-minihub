@@ -542,8 +542,7 @@ function mhHttpErrorKey(detail, status) {
 
 function switchView(v) {
 
-    if (v === 'devices') v = 'overview';
-    if (v === 'map' && window.minihubLocalMap === false) v = 'overview';
+    if (v === 'devices' || v === 'map') v = 'overview';
     view = v;
     document.querySelectorAll('.view').forEach(el => el.hidden = true);
     const viewEl = document.getElementById('view-' + v);
@@ -551,17 +550,6 @@ function switchView(v) {
     document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
     document.getElementById('page-title').textContent = mhTitle(v);
     document.getElementById('sidebar').classList.remove('open');
-    if (v === 'map') {
-        ensureLeaflet().then(async () => {
-            await renderMap();
-            setTimeout(() => {
-                if (leafletMap) leafletMap.invalidateSize();
-            }, 150);
-        }).catch(() => {
-            const info = document.getElementById('map-info');
-            if (info) info.textContent = t('app.map_lib_failed');
-        });
-    }
     if (v === 'store') {
         loadStoreConfig();
         renderStore();
@@ -773,7 +761,6 @@ async function loadPoints(forceRender) {
             }
             if (changed || forceRender) {
                 if (view === 'overview') renderOverview();
-                if (view === 'map' && window.L) renderMap();
 
                 if (typeof refreshDeviceDetail === 'function') refreshDeviceDetail();
             }
