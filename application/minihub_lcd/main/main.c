@@ -83,11 +83,25 @@ ESP_PRE_APP_MAIN_HANDLER_REGISTER(minihub_flash_dispatcher_init, 130)
     return ESP_OK;
 }
 
+static void sntp_sync_notification_cb(struct timeval *tv)
+{
+    (void)tv;
+    ESP_LOGI(TAG, "SNTP time synchronized");
+}
+
 static void sntp_init_sync(void)
 {
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, "pool.ntp.org");
+    esp_sntp_set_time_sync_notification_cb(sntp_sync_notification_cb);
     esp_sntp_init();
+}
+
+/* Called from minihub_net on_got_ip: restart SNTP now that a route exists. */
+void minihub_sntp_notify_got_ip(void)
+{
+    ESP_LOGI(TAG, "Network got IP — restarting SNTP");
+    esp_sntp_restart();
 }
 
 void app_main(void)
@@ -281,10 +295,11 @@ void app_main(void)
 
 #if CONFIG_MINIHUB_LCD_UI && CONFIG_MINIHUB_MATTER_ADAPTER
     /* BT controller needs internal DMA heap; init display after Matter/BLE.
-     * Backlight turns on inside this call — everything above is dark screen.
-     * Mount overview next so the user sees the shell before JS/cloud/MQTT
-     * client work; Wi-Fi STA + site MQTT broker already started above (async). */
-    ESP_LOGI(TAG, "LCD: start HW (backlight) after adapters/Matter");
+     * HW start fills a theme-coloured splash then turns the backlight on —
+     * everything above stays dark. Mount overview next so the shell appears
+     * before JS/cloud/MQTT client work; Wi-Fi STA + site MQTT broker already
+     * started above (async). */
+    ESP_LOGI(TAG, "LCD: start HW (splash+backlight) after adapters/Matter");
     err = minihub_lcd_start_hw();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LCD HW init failed: %s", esp_err_to_name(err));

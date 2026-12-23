@@ -1,0 +1,151 @@
+{
+  "schema": "minihub.lcd.capabilities/1",
+  "description": "What the LCD firmware paints per shell.layout, what a style pack must ship, and what theme keys are optional with fallbacks. Consumed by tools/check_lcd_ui_capabilities.py.",
+  "layouts": {
+    "sidebar": {
+      "examples": ["cobalt", "aurora"],
+      "c_chrome": [
+        {
+          "id": "sidebar_shell",
+          "summary": "Left rail + main split; geometry from shell.sidebar / shell.main"
+        },
+        {
+          "id": "status_strip",
+          "when": "status_strip_h_gt_0",
+          "summary": "Firmware paints clock/weather/net pills above main when status_strip.h > 0"
+        },
+        {
+          "id": "standby",
+          "when": "standby_enabled",
+          "summary": "Idle clock: screens/standby.json on GuiLayer::Top; pin to standby.panel {x,y,w,h}; C binds labels/net + idle/wake"
+        }
+      ],
+      "manifest_required": [
+        "shell.layout",
+        "shell.sidebar",
+        "shell.main"
+      ],
+      "manifest_recommended": [
+        "shell.device_grid",
+        "shell.status_strip.h",
+        "standby.enabled",
+        "standby.idle_seconds",
+        "standby.panel"
+      ]
+    },
+    "bottom": {
+      "examples": ["obsidian"],
+      "c_chrome": [
+        {
+          "id": "bottom_shell",
+          "summary": "Bottom tab strip + main above; geometry from shell.sidebar/main (tab as sidebar rect)"
+        },
+        {
+          "id": "bottom_status_bar",
+          "summary": "Firmware paints top status overlay from shell.bottom_status_bar (outer chips + clock/weather inner geoms)"
+        },
+        {
+          "id": "standby",
+          "when": "standby_enabled",
+          "summary": "Idle clock: screens/standby.json on GuiLayer::Top; pin to standby.panel {x,y,w,h}; C binds labels/net + idle/wake"
+        }
+      ],
+      "manifest_required": [
+        "shell.layout",
+        "shell.sidebar",
+        "shell.main",
+        "shell.bottom_status_bar"
+      ],
+      "manifest_recommended": [
+        "shell.device_grid",
+        "standby.enabled",
+        "standby.idle_seconds",
+        "standby.panel"
+      ]
+    },
+    "grid": {
+      "examples": ["halo"],
+      "c_chrome": [
+        {
+          "id": "channel_bar",
+          "summary": "Firmware paints top channel bar from shell.channel_bar (nav[] + net/device chips) on layer_top"
+        },
+        {
+          "id": "grid_shell",
+          "summary": "No left rail; main is full panel (shell.main); home uses overview tile grid"
+        },
+        {
+          "id": "standby",
+          "when": "standby_enabled",
+          "summary": "Idle clock: screens/standby.json on GuiLayer::Top; pin to standby.panel {x,y,w,h}; C binds labels/net + idle/wake"
+        }
+      ],
+      "manifest_required": [
+        "shell.layout",
+        "shell.main",
+        "shell.channel_bar",
+        "shell.channel_bar.nav"
+      ],
+      "manifest_recommended": [
+        "shell.device_grid",
+        "standby.enabled",
+        "standby.idle_seconds",
+        "standby.panel"
+      ]
+    }
+  },
+  "theme_required": [
+    "bg",
+    "sidebar",
+    "card",
+    "card2",
+    "tile",
+    "border",
+    "outline",
+    "text",
+    "muted",
+    "dim",
+    "accent",
+    "accent2",
+    "ok",
+    "warn",
+    "bad"
+  ],
+  "theme_optional": {
+    "standby_bg": { "fallback": "bg", "summary": "Idle clock background (light skins often override)" },
+    "standby_accent": { "fallback": "accent", "summary": "Idle clock accent" },
+    "standby_text": { "fallback": "text", "summary": "Idle clock primary text" },
+    "standby_muted": { "fallback": "dim", "summary": "Idle clock secondary text" },
+    "standby_ok": { "fallback": "ok", "summary": "Idle clock ok tint" },
+    "weather": { "fallback": "warn", "summary": "Sun / weather glyph fill" },
+    "badge_weather": { "fallback": "accent", "summary": "Overview weather badge" },
+    "badge_scene": { "fallback": "accent2", "summary": "Overview scene badge" },
+    "badge_rule": { "fallback": "accent", "summary": "Overview rule badge" },
+    "badge_idle": { "fallback": "dim", "summary": "Unused metric badge slot" },
+    "tone_brightness": { "fallback": "warn", "summary": "Brightness slider indicator" },
+    "tone_cct": { "fallback": "warn", "summary": "CCT slider indicator" },
+    "tone_volume": { "fallback": "accent", "summary": "Volume slider indicator" },
+    "tone_hue": { "fallback": "accent2", "summary": "Hue slider indicator" },
+    "chip": { "fallback": "card2", "summary": "Status capsule fill" },
+    "chip_border": { "fallback": "border", "summary": "Status capsule / strip border" },
+    "on_accent": { "fallback": "#ffffff", "summary": "Ink on filled accent / badges" }
+  },
+  "pack_required_files": [
+    "manifest.json",
+    "root.json",
+    "ui_contract.json",
+    "constants/theme.json",
+    "screens/standby.json"
+  ],
+  "notes": [
+    "Same-layout skin: JSON + theme only; do not edit C.",
+    "bottom_status_bar / channel_bar geometry and channel_bar.nav live in manifest.json; C builders read s_shell.",
+    "status_strip / overview_metrics / web_qr / map_canvas / floating_keyboard / overview_badges(+icons parts) / store_sections / pager.stations / wifi_icon_src / channel_bar.eth_draw also live in manifest.json → gen.h + s_shell.",
+    "Pager builds nav_<to>_from_<from> via LCD_SHELL_PAGER_NAV_FMT; screen ids use LCD_SCREEN_* from ui_contract enums.screens.",
+    "Wi-Fi/Eth pixel bitmaps (icons/*.inc) are firmware assets, not layout: recolor/scale from theme + wifi_icon_src; swapping art means replacing the .inc or a future pack PNG path — intentional exception to JSON-only geometry.",
+    "New layout or new firmware-painted chrome: edit C + capabilities.json + ui_contract.",
+    "ui_contract must declare every LCD_VIEW_/ACTION_/ENUM_/COUNT_/TEMPLATE_* macro the firmware reads for that style build.",
+    "Standby is not in flows/main.json screens; root.json assets lists screens/standby.json and C mounts it with push_transient_screen on GuiLayer::Top.",
+    "Standby geometry: manifest standby.panel {x,y,w,h} must match screens/standby.json placement; gen emits LCD_STANDBY_X/Y/W/H and C pins the transient to s_shell.standby_* (no display-resolution hardcode)."
+  ]
+}

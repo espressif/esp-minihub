@@ -11,6 +11,7 @@
 #include "minihub_lcd_keyboard.h"
 #include "ui_contract.gen.h"
 #include "minihub_lcd_i18n.h"
+#include "lcd_font_stream.h"
 #include "lcd_strings.gen.h"
 
 #include <sys/stat.h>
@@ -45,13 +46,10 @@ extern "C" bool minihub_auth_session_active(void);
 /* Log tag, not a UI action name; split the literal so the contract lint does
  * not misclassify it as a bare action macro name. */
 static const char *TAG = "auth" "_lcd";
-static const char *SC_FONT_PATH = "/data/ui/fonts/minihub_sc.otf";
+static const char *SC_FONT_PATH = LCD_SC_FONT_PATH;
 static const char *CAPTCHA_DIR = "/data/tmp";
 static const char *CAPTCHA_PATH_JPG = "/data/tmp/auth_captcha.jpg";
 static const char *CAPTCHA_PATH_PNG = "/data/tmp/auth_captcha.png";
-/* LVGL STDIO letter is 'A' (CONFIG_LV_FS_STDIO_LETTER=65). */
-static const char *CAPTCHA_LV_JPG = "A:/data/tmp/auth_captcha.jpg";
-static const char *CAPTCHA_LV_PNG = "A:/data/tmp/auth_captcha.png";
 
 namespace module_auth_lcd {
 namespace {
@@ -97,7 +95,9 @@ struct AuthLoginUi {
     /* Cleared SCROLLABLE for the duration of an action-button press so the
      * login root cannot absorb the tap as a vertical fling. */
     bool scroll_press_frozen = false;
-    char captcha_lv_path[48] = {};
+    char captcha_lv_path[72] = {};
+    char captcha_fs_path[64] = {};
+    uint32_t captcha_seq = 0;
 };
 
 AuthLoginUi s_ui;
@@ -235,9 +235,15 @@ void clear_captcha_image()
     if (s_ui.captcha_img && lv_obj_is_valid(s_ui.captcha_img)) {
         lv_image_set_src(s_ui.captcha_img, nullptr);
     }
+    if (s_ui.captcha_lv_path[0]) {
+        s_ui.captcha_lv_path[0] = '\0';
+    }
+    if (s_ui.captcha_fs_path[0]) {
+        unlink(s_ui.captcha_fs_path);
+        s_ui.captcha_fs_path[0] = '\0';
+    }
     unlink(CAPTCHA_PATH_JPG);
     unlink(CAPTCHA_PATH_PNG);
-    s_ui.captcha_lv_path[0] = '\0';
 }
 
 bool ensure_captcha_dir()
@@ -340,10 +346,10 @@ bool write_captcha_file(const char *b64, const char *mime, char *lv_path, size_t
     }
 
     const bool png = mime && strstr(mime, "png");
-    const char *path = png ? CAPTCHA_PATH_PNG : CAPTCHA_PATH_JPG;
-    const char *lv = png ? CAPTCHA_LV_PNG : CAPTCHA_LV_JPG;
-    unlink(CAPTCHA_PATH_JPG);
-    unlink(CAPTCHA_PATH_PNG);
+    const char *ext = png ? "png" : "jpg";
+    const uint32_t seq = ++s_ui.captcha_seq;
+    char path[64] = {};
+    snprintf(path, sizeof(path), "%s/auth_captcha_%lu.%s", CAPTCHA_DIR, (unsigned long)seq, ext);
 
     FILE *f = fopen(path, "wb");
     if (!f) {
@@ -358,7 +364,8 @@ bool write_captcha_file(const char *b64, const char *mime, char *lv_path, size_t
         unlink(path);
         return false;
     }
-    snprintf(lv_path, lv_path_len, "%s", lv);
+    snprintf(s_ui.captcha_fs_path, sizeof(s_ui.captcha_fs_path), "%s", path);
+    snprintf(lv_path, lv_path_len, "A:%s", path);
     return true;
 }
 
@@ -1031,7 +1038,7 @@ void refresh_captcha()
     minihub_lcd_floating_keyboard_hide();
     with_overlay_scroll_frozen([&]() {
         set_busy(true);
-        set_hint(lcd_tr(LCD_STR_AUTH_SENDING_CODE));
+        set_hint(lcd_tr(LCD_STR_AUTH_REFRESH_CAPTCHA));
     });
     post_fn([]() { run_verify_send_worker(std::string()); });
 }
@@ -1775,6 +1782,15 @@ void schedule_sync()
         return;
     }
     s_scheduler->post_delayed([]() { post_worker(run_sync_worker); }, 3000);
+}
+
+void schedule_logout()
+{
+    char adapter[32] = {};
+    if (!current_auth_adapter(adapter, sizeof(adapter))) {
+        return;
+    }
+    post_worker(run_logout_worker);
 }
 
 }  // namespace module_auth_lcd

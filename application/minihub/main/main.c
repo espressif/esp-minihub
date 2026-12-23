@@ -83,11 +83,25 @@ ESP_PRE_APP_MAIN_HANDLER_REGISTER(minihub_flash_dispatcher_init, 130)
     return ESP_OK;
 }
 
+static void sntp_sync_notification_cb(struct timeval *tv)
+{
+    (void)tv;
+    ESP_LOGI(TAG, "SNTP time synchronized");
+}
+
 static void sntp_init_sync(void)
 {
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, "pool.ntp.org");
+    esp_sntp_set_time_sync_notification_cb(sntp_sync_notification_cb);
     esp_sntp_init();
+}
+
+/* Called from minihub_net on_got_ip: restart SNTP now that a route exists. */
+void minihub_sntp_notify_got_ip(void)
+{
+    ESP_LOGI(TAG, "Network got IP — restarting SNTP");
+    esp_sntp_restart();
 }
 
 void app_main(void)

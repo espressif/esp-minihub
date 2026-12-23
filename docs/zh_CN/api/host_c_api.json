@@ -257,5 +257,9 @@
   "Network interface selector.": "网络接口类型。",
   "Values:": "枚举值：",
   "Ethernet uplink.": "以太网上行接口。",
-  "Wi-Fi STA uplink.": "Wi-Fi STA 上行接口。"
+  "Wi-Fi STA uplink.": "Wi-Fi STA 上行接口。",
+  "True when the Ethernet PHY reports cable/link up.": "以太网 PHY 报告网线已连接/链路就绪时为 true。",
+  "Hardware/driver available (ETH: netif started).": "硬件/驱动可用（以太网：netif 已启动）。",
+  "Cable/PHY link (ETH) or STA associated (Wi-Fi); IP implies link.": "网线/PHY 链路就绪（以太网）或 STA 已关联（Wi-Fi）；已有 IP 时隐含链路就绪。",
+  "Has usable IPv4.": "已获得可用的 IPv4 地址。"
 }

@@ -237,7 +237,7 @@ bash tools/ci/install_git_hooks.sh
 
 ## LCD 屏 UI（`lcd_ui_editor/`）
 
-设备小屏 UI 的树形编辑器：改 `components/minihub_lcd/ui/` 下的 Brookesia JSON 资产（screens / templates / flows）。纯标准库，只监听本机回环。
+设备小屏 UI 的树形编辑器：改 `components/minihub_lcd/ui_styles/<style>/` 下的 Brookesia JSON 资产（screens / templates / flows）。纯标准库，只监听本机回环。
 
 ```bash
 python3 tools/lcd_ui_editor/server.py            # 起服务并打开浏览器
@@ -252,7 +252,7 @@ python3 tools/lcd_ui_editor/server.py --port 8791 --no-open
 
 ## LCD 字体（`ui_font/`）
 
-为 `components/minihub_lcd/ui/fonts/minihub_sc.otf` 子集化思源黑体（UI 文案 ∪
+为 `components/minihub_lcd/ui_styles/_shared/fonts/minihub_sc.otf` 子集化思源黑体（UI 文案 ∪
 GB2312 一级汉字全集 3755 字）。需要 `pyftsubset` 与 LVGL 自带 OTF（或 `SRC_FONT`）。
 
 ```bash
@@ -264,7 +264,7 @@ MINIHUB_FONT_UI_ONLY=1 ./tools/ui_font/build_subset.sh   # 更小，仅 UI ASCII
 
 ## LCD 设备图标
 
-`components/minihub_lcd/ui/images/icon_*.png`（Brookesia `device_icons`）。
+`components/minihub_lcd/ui_styles/_shared/images/devices/*.png`（Brookesia `device_icons`）。
 不要用 Web 的 SVG 直接缩小到 32×32（会糊成斜条）；用专用几何图标脚本重画：
 
 ```bash

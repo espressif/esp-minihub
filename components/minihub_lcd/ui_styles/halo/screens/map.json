@@ -1,0 +1,2180 @@
+{
+  "type": "viewScreen",
+  "id": "map",
+  "mount_mode": "dynamic",
+  "style": {
+    "bgColor": "#101821",
+    "padding": "0dp"
+  },
+  "children": [
+    {
+      "type": "container",
+      "id": "sidebar",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "gap": "6dp"
+      },
+      "placement": {
+        "mode": "absolute",
+        "x": "0dp",
+        "y": "0dp",
+        "width": "112dp",
+        "height": "480dp"
+      },
+      "style": {
+        "bgColor": "#1a2433",
+        "borderWidth": "1dp",
+        "borderColor": "#3a4b60",
+        "padding": "4dp"
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "brand",
+          "labelProps": {
+            "text": "MiniHub"
+          },
+          "style": {
+            "textColor": "#6366f1",
+            "fontSize": "16sp"
+          }
+        },
+        {
+          "type": "button",
+          "id": "nav_overview",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_overview_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_overview_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_overview}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_map",
+          "style": {
+            "bgColor": "#6366f1",
+            "borderWidth": "1dp",
+            "borderColor": "#6366f1"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_map_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_map}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#f4f6fa"
+              }
+            }
+          ],
+          "commonProps": {
+            "hidden": true
+          }
+        },
+        {
+          "type": "button",
+          "id": "nav_rules",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_rules_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_rules_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_rules}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_scenes",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_scenes_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_scenes_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_scenes}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_store",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_store_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_store_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_store}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_config",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_config_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_config_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_config}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_system",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_system_from_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_system_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_system}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5"
+              }
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "sidebar_spacer",
+          "placement": {
+            "mode": "flow",
+            "width": "wrap",
+            "height": "wrap",
+            "flexGrow": 1
+          }
+        },
+        {
+          "type": "container",
+          "id": "web_qr_slot",
+          "placement": {
+            "width": "100dp",
+            "height": "84dp"
+          },
+          "style": {
+            "bgColor": "#1a2433",
+            "radius": "12dp"
+          }
+        },
+        {
+          "type": "button",
+          "id": "user_btn",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "user_tap_map"
+            }
+          ],
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "44dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "user_name",
+              "labelProps": {
+                "text": "${constant.strings.user_default_name}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#e4ebf5",
+                "fontSize": "12sp",
+                "bgOpa": "0"
+              }
+            }
+          ]
+        }
+      ],
+      "commonProps": {
+        "hidden": true,
+        "scrollable": false
+      }
+    },
+    {
+      "type": "container",
+      "id": "map_main",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "gap": "8dp"
+      },
+      "placement": {
+        "mode": "absolute",
+        "x": "0dp",
+        "y": "0dp",
+        "width": "100%",
+        "height": "100%"
+      },
+      "style": {
+        "bgColor": "#101821",
+        "paddingLeft": "0dp",
+        "paddingRight": "0dp",
+        "paddingTop": "12dp",
+        "paddingBottom": "12dp"
+      },
+      "children": [
+        {
+          "type": "container",
+          "id": "map_toprow",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "space_between",
+            "crossAlign": "center",
+            "gap": "12dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "48dp",
+            "flexGrow": 0
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "map_title_col",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "2dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "map_title",
+                  "labelProps": {
+                    "text": "${constant.strings.nav_map}"
+                  },
+                  "style": {
+                    "textColor": "#f4f6fa",
+                    "fontSize": "18sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "device_segments",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "end",
+                "crossAlign": "center",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "42dp",
+                "flexGrow": 0
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "device_seg_0",
+                  "style": {
+                    "bgColor": "#4f46e5",
+                    "borderWidth": "0dp",
+                    "borderColor": "#1a2433",
+                    "radius": "999dp",
+                    "paddingLeft": "16dp",
+                    "paddingRight": "16dp",
+                    "fontSize": "12sp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "34dp",
+                    "minWidth": "88dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "device_seg_0_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.device_seg_default}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#ffffff",
+                        "fontSize": "13sp"
+                      },
+                      "bindings": {
+                        "style.textColor": "device_seg.text"
+                      }
+                    }
+                  ],
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "device_seg_default"
+                    }
+                  ],
+                  "bindings": {
+                    "style.bgColor": "device_seg.bg",
+                    "style.borderColor": "device_seg.border"
+                  },
+                  "commonProps": {
+                    "hidden": false
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "device_seg_1",
+                  "style": {
+                    "bgColor": "#1a2433",
+                    "borderWidth": "0dp",
+                    "borderColor": "#1a2433",
+                    "radius": "999dp",
+                    "paddingLeft": "16dp",
+                    "paddingRight": "16dp",
+                    "fontSize": "12sp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "34dp",
+                    "minWidth": "88dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "device_seg_1_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.device_seg_rooms}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#c9d4e4",
+                        "fontSize": "13sp"
+                      },
+                      "bindings": {
+                        "style.textColor": "device_seg.text"
+                      }
+                    }
+                  ],
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "device_seg_rooms"
+                    }
+                  ],
+                  "bindings": {
+                    "style.bgColor": "device_seg.bg",
+                    "style.borderColor": "device_seg.border"
+                  },
+                  "commonProps": {
+                    "hidden": false
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "device_seg_2",
+                  "style": {
+                    "bgColor": "#1a2433",
+                    "borderWidth": "0dp",
+                    "borderColor": "#1a2433",
+                    "radius": "999dp",
+                    "paddingLeft": "16dp",
+                    "paddingRight": "16dp",
+                    "fontSize": "12sp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "34dp",
+                    "minWidth": "88dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "device_seg_2_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.device_seg_pair}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#c9d4e4",
+                        "fontSize": "13sp"
+                      },
+                      "bindings": {
+                        "style.textColor": "device_seg.text"
+                      }
+                    }
+                  ],
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "device_seg_pair"
+                    }
+                  ],
+                  "bindings": {
+                    "style.bgColor": "device_seg.bg",
+                    "style.borderColor": "device_seg.border"
+                  },
+                  "commonProps": {
+                    "hidden": false
+                  }
+                }
+              ],
+              "style": {
+                "bgColor": "#1a2433",
+                "borderWidth": "1dp",
+                "borderColor": "#3a4b60",
+                "radius": "999dp",
+                "paddingTop": "4dp",
+                "paddingBottom": "4dp",
+                "paddingLeft": "4dp",
+                "paddingRight": "4dp"
+              },
+              "commonProps": {
+                "hidden": false
+              }
+            }
+          ],
+          "style": {
+            "bgColor": "#101821",
+            "padding": "0dp"
+          },
+          "commonProps": {
+            "hidden": false
+          }
+        },
+        {
+          "type": "label",
+          "id": "map_hub",
+          "labelProps": {
+            "text": "Hub: locating..."
+          },
+          "style": {
+            "textColor": "#e4ebf5",
+            "fontSize": "13sp"
+          },
+          "commonProps": {
+            "hidden": true
+          }
+        },
+        {
+          "type": "label",
+          "id": "map_info",
+          "labelProps": {
+            "text": "Hub map (OpenStreetMap)"
+          },
+          "style": {
+            "textColor": "#c9d4e4",
+            "fontSize": "12sp"
+          },
+          "commonProps": {
+            "hidden": true
+          }
+        },
+        {
+          "type": "container",
+          "id": "device_grid",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "rowWrap",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "match",
+            "flexGrow": 1
+          },
+          "style": {
+            "bgColor": "#101821",
+            "padding": "0dp"
+          },
+          "children": [],
+          "commonProps": {
+            "scrollable": true
+          }
+        },
+        {
+          "type": "container",
+          "id": "plugin_section",
+          "commonProps": {
+            "hidden": true,
+            "scrollable": true
+          },
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "match",
+            "flexGrow": 1
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "plugin_empty",
+              "commonProps": {
+                "hidden": true
+              },
+              "labelProps": {
+                "text": "${constant.strings.tiles_no_devices}"
+              },
+              "style": {
+                "textColor": "#e4ebf5",
+                "fontSize": "12sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "pair_section",
+          "commonProps": {
+            "hidden": true
+          },
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 1
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "pair_cloud",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap"
+              },
+              "style": {
+                "bgColor": "#243041",
+                "borderWidth": "1dp",
+                "borderColor": "#3a4b60",
+                "radius": "14dp",
+                "padding": "14dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "pair_cloud_ic",
+                  "labelProps": {
+                    "text": "MI"
+                  },
+                  "placement": {
+                    "width": "40dp"
+                  },
+                  "style": {
+                    "textColor": "#6366f1",
+                    "fontSize": "16sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "pair_cloud_title",
+                  "labelProps": {
+                    "text": "${constant.strings.auth_cloud}"
+                  },
+                  "placement": {
+                    "width": "120dp"
+                  },
+                  "style": {
+                    "textColor": "#f4f6fa",
+                    "fontSize": "14sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "pair_cloud_status",
+                  "labelProps": {
+                    "text": ""
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "textColor": "#e4ebf5",
+                    "fontSize": "13sp"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "pair_cloud_login",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "device_pair_login"
+                    }
+                  ],
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp"
+                  },
+                  "style": {
+                    "bgColor": "#4f46e5",
+                    "borderWidth": "1dp",
+                    "borderColor": "#6366f1",
+                    "radius": "12dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_cloud_login_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.auth_login}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#ffffff",
+                        "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "pair_cloud_sync",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "device_pair_sync"
+                    }
+                  ],
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "12dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_cloud_sync_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.auth_sync}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "12sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "pair_radio_grid",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "rowWrap",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "pair_radio_0",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "379dp",
+                    "height": "118dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_radio_0_title",
+                      "labelProps": {
+                        "text": "${constant.strings.zigbee_section}"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pair_radio_0_status",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "pair_radio_0_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "device_pair_radio_0"
+                        }
+                      ],
+                      "placement": {
+                        "width": "140dp",
+                        "height": "32dp"
+                      },
+                      "style": {
+                        "bgColor": "#4f46e5",
+                        "borderWidth": "1dp",
+                        "borderColor": "#6366f1",
+                        "radius": "12dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "pair_radio_0_btn_lbl",
+                          "labelProps": {
+                            "text": ""
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#ffffff",
+                            "fontSize": "12sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "pair_radio_1",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "379dp",
+                    "height": "118dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_radio_1_title",
+                      "labelProps": {
+                        "text": "${constant.strings.ble_mesh_section}"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pair_radio_1_status",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "pair_radio_1_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "device_pair_radio_1"
+                        }
+                      ],
+                      "placement": {
+                        "width": "140dp",
+                        "height": "32dp"
+                      },
+                      "style": {
+                        "bgColor": "#4f46e5",
+                        "borderWidth": "1dp",
+                        "borderColor": "#6366f1",
+                        "radius": "12dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "pair_radio_1_btn_lbl",
+                          "labelProps": {
+                            "text": ""
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#ffffff",
+                            "fontSize": "12sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "pair_radio_2",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "379dp",
+                    "height": "118dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_radio_2_title",
+                      "labelProps": {
+                        "text": "${constant.strings.matter_section}"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pair_radio_2_status",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "pair_radio_2_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "device_pair_radio_2"
+                        }
+                      ],
+                      "placement": {
+                        "width": "140dp",
+                        "height": "32dp"
+                      },
+                      "style": {
+                        "bgColor": "#4f46e5",
+                        "borderWidth": "1dp",
+                        "borderColor": "#6366f1",
+                        "radius": "12dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "pair_radio_2_btn_lbl",
+                          "labelProps": {
+                            "text": ""
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#ffffff",
+                            "fontSize": "12sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "pair_radio_3",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "379dp",
+                    "height": "118dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "pair_radio_3_title",
+                      "labelProps": {
+                        "text": "Thread"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "pair_radio_3_status",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "pair_radio_3_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "device_pair_radio_3"
+                        }
+                      ],
+                      "placement": {
+                        "width": "140dp",
+                        "height": "32dp"
+                      },
+                      "style": {
+                        "bgColor": "#4f46e5",
+                        "borderWidth": "1dp",
+                        "borderColor": "#6366f1",
+                        "radius": "12dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "pair_radio_3_btn_lbl",
+                          "labelProps": {
+                            "text": ""
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#ffffff",
+                            "fontSize": "12sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "map_canvas_wrap",
+          "placement": {
+            "width": "100%",
+            "height": "316dp"
+          },
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60",
+            "radius": "20dp"
+          },
+          "children": [
+            {
+              "type": "image",
+              "id": "map_image",
+              "imageProps": {
+                "src": ""
+              },
+              "placement": {
+                "width": "664dp",
+                "height": "316dp"
+              },
+              "style": {
+                "bgColor": "#243041"
+              }
+            },
+            {
+              "type": "label",
+              "id": "map_status",
+              "labelProps": {
+                "text": "Updating map..."
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap"
+              },
+              "style": {
+                "textColor": "#e4ebf5",
+                "fontSize": "14sp"
+              },
+              "commonProps": {
+                "hidden": true
+              }
+            }
+          ],
+          "commonProps": {
+            "hidden": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "id": "device_detail_modal",
+      "commonProps": {
+        "hidden": true
+      },
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "center",
+        "crossAlign": "center"
+      },
+      "placement": {
+        "x": "0dp",
+        "y": "0dp",
+        "width": "800dp",
+        "height": "480dp"
+      },
+      "style": {
+        "bgColor": "#101821"
+      },
+      "children": [
+        {
+          "type": "container",
+          "id": "device_detail_card",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "mainAlign": "start",
+            "crossAlign": "stretch",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "740dp",
+            "height": "440dp"
+          },
+          "style": {
+            "bgColor": "#243041",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60",
+            "radius": "20dp",
+            "padding": "16dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "device_detail_header",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "spaceBetween",
+                "crossAlign": "center",
+                "gap": "12dp"
+              },
+              "placement": {
+                "width": "708dp",
+                "height": "wrap"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "device_detail_titles",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "gap": "4dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "flexGrow": 1,
+                    "height": "wrap"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "device_detail_title",
+                      "commonProps": {
+                        "clickable": true
+                      },
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "map_device_rename"
+                        }
+                      ],
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.title"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "18sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "device_detail_meta",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.meta"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "device_detail_actions",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "end",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "device_detail_info_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "map_device_detail_info"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#4f46e5",
+                        "borderWidth": "1dp",
+                        "borderColor": "#3a4b60",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "100dp",
+                        "height": "40dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "device_detail_info_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.detail_info}"
+                          },
+                          "bindings": {
+                            "labelProps.text": "detail.info_btn"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f4f6fa",
+                            "fontSize": "15sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "device_detail_close",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "map_device_detail_close"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#243041",
+                        "borderWidth": "1dp",
+                        "borderColor": "#3a4b60",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "100dp",
+                        "height": "40dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "device_detail_close_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.detail_close}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f4f6fa",
+                            "fontSize": "15sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "label",
+              "id": "device_detail_empty",
+              "labelProps": {
+                "text": "${constant.strings.detail_empty}"
+              },
+              "commonProps": {
+                "hidden": true
+              },
+              "style": {
+                "textColor": "#e4ebf5",
+                "fontSize": "15sp"
+              }
+            },
+            {
+              "type": "container",
+              "id": "device_detail_params",
+              "commonProps": {
+                "scrollable": true
+              },
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "stretch",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "708dp",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "media_bar",
+                  "commonProps": {
+                    "hidden": true
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "12dp"
+                  },
+                  "placement": {
+                    "width": "700dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "padding": "14dp",
+                    "radius": "20dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "media_bar_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_media_controls}"
+                      },
+                      "placement": {
+                        "width": "140dp",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "15sp"
+                      }
+                    },
+                    {
+                      "type": "container",
+                      "id": "media_btns",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "end",
+                        "crossAlign": "center",
+                        "gap": "10dp"
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1,
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "btn_mute",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "map_device_media_mute"
+                            }
+                          ],
+                          "placement": {
+                            "width": "56dp",
+                            "height": "40dp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          },
+                          "style": {
+                            "bgColor": "#243041",
+                            "borderWidth": "1dp",
+                            "borderColor": "#c9d4e4",
+                            "radius": "24dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_mute_lbl",
+                              "labelProps": {
+                                "text": ""
+                              },
+                              "bindings": {
+                                "labelProps.text": "detail.media_mute"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f4f6fa",
+                                "fontSize": "16sp"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_prev",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "map_device_media_prev"
+                            }
+                          ],
+                          "placement": {
+                            "width": "56dp",
+                            "height": "40dp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          },
+                          "style": {
+                            "bgColor": "#243041",
+                            "borderWidth": "1dp",
+                            "borderColor": "#c9d4e4",
+                            "radius": "24dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_prev_lbl",
+                              "labelProps": {
+                                "text": ""
+                              },
+                              "bindings": {
+                                "labelProps.text": "detail.media_prev"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f4f6fa",
+                                "fontSize": "16sp"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_play",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "map_device_media_play"
+                            }
+                          ],
+                          "placement": {
+                            "width": "56dp",
+                            "height": "40dp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          },
+                          "style": {
+                            "bgColor": "#243041",
+                            "borderWidth": "1dp",
+                            "borderColor": "#c9d4e4",
+                            "radius": "24dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_play_lbl",
+                              "labelProps": {
+                                "text": ""
+                              },
+                              "bindings": {
+                                "labelProps.text": "detail.media_play"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f4f6fa",
+                                "fontSize": "16sp"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "btn_next",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "map_device_media_next"
+                            }
+                          ],
+                          "placement": {
+                            "width": "56dp",
+                            "height": "40dp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          },
+                          "style": {
+                            "bgColor": "#243041",
+                            "borderWidth": "1dp",
+                            "borderColor": "#c9d4e4",
+                            "radius": "24dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "btn_next_lbl",
+                              "labelProps": {
+                                "text": ""
+                              },
+                              "bindings": {
+                                "labelProps.text": "detail.media_next"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f4f6fa",
+                                "fontSize": "16sp"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "device_detail_info",
+              "commonProps": {
+                "scrollable": true,
+                "hidden": true
+              },
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "stretch",
+                "gap": "6dp"
+              },
+              "placement": {
+                "width": "708dp",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "info_row_id",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_id_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_id}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_id_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_id"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_type",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_type_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_type}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_type_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_type"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_adapter",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_adapter_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_adapter}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_adapter_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_adapter"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_status",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_status_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_status}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_status_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_status"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_mfr",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_mfr_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_mfr}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_mfr_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_mfr"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_model",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_model_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_model}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_model_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_model"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_sw",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_sw_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_sw}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_sw_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_sw"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "info_row_hw",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "spaceBetween",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "placement": {
+                    "width": "708dp",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "14dp",
+                    "radius": "18dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "info_row_hw_k",
+                      "labelProps": {
+                        "text": "${constant.strings.detail_info_hw}"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "info_row_hw_v",
+                      "labelProps": {
+                        "text": ""
+                      },
+                      "bindings": {
+                        "labelProps.text": "detail.info_hw"
+                      },
+                      "placement": {
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

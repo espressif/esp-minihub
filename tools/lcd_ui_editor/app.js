@@ -1,6 +1,6 @@
 /* MiniHub LCD UI editor - front end.
  *
- * Edits the Brookesia JSON assets under components/minihub_lcd/ui/ through a
+ * Edits the Brookesia JSON assets under components/minihub_lcd/ui_styles/<style>/ through a
  * tree: left = structure, right = properties of the selected node.
  *
  * The authoritative check is the contract suite run by the server on save
@@ -309,13 +309,14 @@ function renderPreviewPane(panel) {
   panel.appendChild(resBar);
 
   const note = el('div', 'pv-note');
-  note.textContent = '模拟 ' + PV.W + '×' + PV.H + ' · density '
-    + PV.density.toFixed(2) + ' · 字号 ×' + pvFontFactor().toFixed(2)
-    + '：dp/sp 已按 Brookesia 的 density 与 font_scale 缩放，基准几何来自 '
-    + (PV.base.source || '默认值') + '。'
-    + '橙色虚线是 pin_shell_geometry() 用裸 px 钉死的位置，density≠1 时会与真实布局错开。'
-    + '图标位图与 CJK 字体在设备上不随 density 缩放，本预览未建模；'
-    + '字体仍用浏览器字体，用来看布局而非逐像素效果。点画面元素可跳到左树对应节点。';
+  const mx = PV.base.mainX, my = PV.base.mainY, mw = PV.base.main, mh = PV.base.mainH;
+  const ch = PV.base.channelH;
+  note.textContent = '模拟 ' + PV.W + '×' + PV.H
+    + ' · shell.main=(' + mx + ',' + my + ') ' + mw + '×' + mh
+    + (ch ? (' · 顶栏频道 ' + ch + 'px') : '')
+    + ' · 蓝斜纹=四边留白（改 manifest.json shell.main 可见）'
+    + ' · density ' + PV.density.toFixed(2)
+    + '。勾选「显示 C++ 固定几何」可叠加橙色虚线。点画面元素可跳到左树。';
   panel.appendChild(note);
 
   const wrap = el('div', 'pv-wrap');
@@ -832,7 +833,7 @@ async function validate() {
 }
 
 async function save() {
-  if (!confirm('保存到 components/minihub_lcd/ui/ ?')) return;
+  if (!confirm('保存到 components/minihub_lcd/ui_styles/<style>/ ?')) return;
   setStatus('保存中…');
   const res = await fetch('/api/save', {
     method: 'POST',

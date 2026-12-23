@@ -110,6 +110,10 @@ esp_err_t minihub_net_get_iface_status(minihub_net_iface_t iface, minihub_net_if
     }
     esp_netif_t *netif = netif_for(iface);
     if (!netif) {
+        /* ETH compiled in but PHY/driver not started → treat as absent (hide chip). */
+        if (iface == MINIHUB_NET_IF_ETH) {
+            out->present = false;
+        }
         return ESP_OK;
     }
     esp_netif_ip_info_t info = {0};
@@ -120,6 +124,12 @@ esp_err_t minihub_net_get_iface_status(minihub_net_iface_t iface, minihub_net_if
     }
     /* up = has IPv4; netif existing alone used to look "connected" with blank fields. */
     out->up = out->ip[0] != '\0';
+    if (iface == MINIHUB_NET_IF_ETH) {
+        /* Green=up, yellow=link&&!up, grey=!link — IP implies link. */
+        out->link = minihub_net_eth_link_up() || out->up;
+    } else {
+        out->link = out->up || esp_netif_is_netif_up(netif);
+    }
     if (out->up) {
         fill_dns_str(netif, ESP_NETIF_DNS_MAIN, out->dns_main, sizeof(out->dns_main));
         fill_dns_str(netif, ESP_NETIF_DNS_BACKUP, out->dns_backup, sizeof(out->dns_backup));

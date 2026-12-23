@@ -125,6 +125,14 @@ recipe, replace ``app2`` with ``--restore`` in the command above. To restore onl
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
+- ``tools/test_lcd_ui_contract.py`` checks ``ui/**/*.json`` against
+  ``components/minihub_lcd/ui_styles/<style>/ui_contract.json``. Every view path and action name the
+  firmware reads must exist in the JSON. ``root.json`` must carry the version the
+  contract expects. The device-slot count must match the template. A rename that
+  the firmware does not know about fails ``idf.py`` configure, not the panel.
+- ``CONFIG_MINIHUB_STORAGE_MIN_FREE_BYTES`` (checked in the Store install path)
+  refuses a package that would eat the headroom the UI and device state need.
+
 ``--restore`` copies ``variants/default.yml`` to ``app.yml``. It does not reset
 ``sdkconfig`` or remember the last variant in use.
 

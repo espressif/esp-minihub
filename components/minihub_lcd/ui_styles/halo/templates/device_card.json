@@ -1,0 +1,242 @@
+{
+  "type": "viewTemplate",
+  "id": "device_card",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "gap": "8dp"
+    },
+    "placement": {
+      "width": "320dp",
+      "height": "wrap"
+    },
+    "style": {
+      "bgColor": "#1a2433",
+      "borderWidth": "1dp",
+      "borderColor": "#3a4b60",
+      "padding": "12dp",
+      "radius": "20dp"
+    },
+    "children": [
+      {
+        "type": "container",
+        "id": "top",
+        "commonProps": {
+          "clickable": false
+        },
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "start",
+          "crossAlign": "center",
+          "gap": "10dp"
+        },
+        "placement": {
+          "width": "296dp",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "image",
+            "id": "icon",
+            "imageProps": {
+              "src": "${image.device}"
+            },
+            "events": [
+              {
+                "type": "clicked",
+                "action": "device_detail"
+              }
+            ],
+            "placement": {
+              "width": "56dp",
+              "height": "56dp"
+            },
+            "commonProps": {
+              "clickable": true
+            }
+          },
+          {
+            "type": "label",
+            "id": "name",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.name"
+            },
+            "placement": {
+              "width": "wrap",
+              "flexGrow": 1
+            },
+            "style": {
+              "textColor": "#f4f6fa",
+              "fontSize": "16sp"
+            }
+          },
+          {
+            "type": "label",
+            "id": "type",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.type"
+            },
+            "style": {
+              "textColor": "#6366f1",
+              "fontSize": "12sp",
+              "bgColor": "#243041",
+              "padding": "3dp",
+              "radius": "8dp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "label",
+        "id": "meta",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "card.meta"
+        },
+        "style": {
+          "textColor": "#c9d4e4",
+          "fontSize": "12sp"
+        }
+      },
+      {
+        "type": "container",
+        "id": "power_row",
+        "commonProps": {
+          "clickable": false
+        },
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center",
+          "gap": "8dp"
+        },
+        "placement": {
+          "width": "296dp",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "val",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.value",
+              "style.textColor": "card.value_color"
+            },
+            "placement": {
+              "width": "wrap",
+              "flexGrow": 1
+            },
+            "style": {
+              "textColor": "#22c55e",
+              "fontSize": "18sp"
+            }
+          },
+          {
+            "type": "button",
+            "id": "power_sw",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "device_power"
+              }
+            ],
+            "bindings": {
+              "style.bgColor": "card.power_bg"
+            },
+            "style": {
+              "bgColor": "#3a4b60",
+              "radius": "24dp",
+              "borderWidth": "1dp",
+              "borderColor": "#c9d4e4"
+            },
+            "placement": {
+              "width": "64dp",
+              "height": "36dp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "container",
+        "id": "actions",
+        "commonProps": {
+          "clickable": false
+        },
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "start",
+          "crossAlign": "center",
+          "gap": "16dp"
+        },
+        "placement": {
+          "width": "296dp",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "button",
+            "id": "delete_btn",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "device_delete"
+              }
+            ],
+            "bindings": {
+              "style.bgColor": "card.delete_bg"
+            },
+            "placement": {
+              "width": "88dp",
+              "height": "28dp"
+            },
+            "style": {
+              "bgColor": "#c45c48",
+              "borderWidth": "1dp",
+              "borderColor": "#e07864",
+              "radius": "12dp"
+            },
+            "children": [
+              {
+                "type": "label",
+                "id": "delete_btn_lbl",
+                "labelProps": {
+                  "text": "${constant.strings.ov_delete}"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center"
+                },
+                "style": {
+                  "textColor": "#ffffff",
+                  "fontSize": "13sp"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "clicked",
+        "action": "device_tap"
+      }
+    ]
+  }
+}

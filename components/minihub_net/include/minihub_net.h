@@ -109,6 +109,11 @@ void minihub_net_dns_probe(const char *hostname);
 esp_netif_t *minihub_net_eth_netif(void);
 
 /**
+ * @brief True when the Ethernet PHY reports cable/link up.
+ */
+bool minihub_net_eth_link_up(void);
+
+/**
  * @brief Wi-Fi STA netif, or NULL if not built/started.
  */
 esp_netif_t *minihub_net_wifi_netif(void);

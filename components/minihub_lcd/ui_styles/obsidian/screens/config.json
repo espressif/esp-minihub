@@ -1,0 +1,2623 @@
+{
+  "mount_mode": "dynamic",
+  "type": "viewScreen",
+  "id": "config",
+  "style": {
+    "bgColor": "#0d1117"
+  },
+  "children": [
+    {
+      "type": "container",
+      "id": "sidebar",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "row",
+        "mainAlign": "spaceAround",
+        "crossAlign": "center",
+        "gap": "0dp"
+      },
+      "placement": {
+        "mode": "absolute",
+        "x": "0dp",
+        "y": "0dp",
+        "width": "800dp",
+        "height": "62dp"
+      },
+      "style": {
+        "bgColor": "#121a24",
+        "borderWidth": "1dp",
+        "borderColor": "#263141",
+        "padding": "6dp 8dp"
+      },
+      "children": [
+        {
+          "type": "button",
+          "id": "nav_overview",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_overview_from_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_overview_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_overview}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_map",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_map_from_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_map_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_map}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_rules",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_rules_from_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_rules_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_rules}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_scenes",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_scenes_from_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_scenes_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_scenes}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_store",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_store_from_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_store_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_store}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_config",
+          "style": {
+            "bgColor": "#5b8cff",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_config_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_config}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#ffffff",
+                "fontSize": "11sp"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_system",
+          "style": {
+            "bgColor": "#1d2632",
+            "borderWidth": "0dp",
+            "borderColor": "#1d2632",
+            "radius": "12dp",
+            "padAll": "0dp"
+          },
+          "placement": {
+            "width": "106dp",
+            "height": "46dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_system_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_system}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#aab6c8",
+                "fontSize": "11sp"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_system_from_config"
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "web_qr_slot",
+          "placement": {
+            "width": "100dp",
+            "height": "84dp"
+          },
+          "style": {
+            "bgColor": "#0e1320",
+            "radius": "6dp"
+          },
+          "commonProps": {
+            "hidden": true
+          }
+        },
+        {
+          "type": "button",
+          "id": "user_btn",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "user_tap_config"
+            }
+          ],
+          "style": {
+            "bgColor": "#1a2238",
+            "borderWidth": "1dp",
+            "borderColor": "#243049"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "44dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "user_name",
+              "labelProps": {
+                "text": "${constant.strings.user_default_name}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#8b9bb4",
+                "fontSize": "12sp"
+              }
+            }
+          ],
+          "commonProps": {
+            "hidden": true
+          }
+        }
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
+    },
+    {
+      "type": "container",
+      "id": "config_main",
+      "commonProps": {
+        "scrollable": true
+      },
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "gap": "12dp"
+      },
+      "placement": {
+        "mode": "absolute",
+        "x": "0dp",
+        "y": "0dp",
+        "width": "100%",
+        "height": "100%"
+      },
+      "style": {
+        "bgColor": "#0d1117",
+        "paddingLeft": "0dp",
+        "paddingRight": "0dp",
+        "paddingTop": "60dp",
+        "paddingBottom": "16dp"
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "config_title",
+          "labelProps": {
+            "text": "${constant.strings.nav_config}"
+          },
+          "style": {
+            "textColor": "#f2f5fa",
+            "fontSize": "20sp"
+          },
+          "commonProps": {
+            "hidden": true
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_grid",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "mainAlign": "start",
+            "crossAlign": "stretch",
+            "gap": "14dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 1
+          },
+          "style": {
+            "bgColor": "#0d1117",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_wifi_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "stretch",
+                "gap": "12dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#0d1117",
+                "padding": "0dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_card_wifi",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "stretch",
+                    "gap": "6dp"
+                  },
+                  "placement": {
+                    "width": "378dp",
+                    "height": "wrap",
+                    "minHeight": "200dp",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "16dp",
+                    "paddingTop": "14dp",
+                    "paddingBottom": "14dp",
+                    "paddingLeft": "14dp",
+                    "paddingRight": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "container",
+                      "id": "sys_wifi_title_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "container",
+                          "id": "sys_wifi_dot",
+                          "placement": {
+                            "width": "10dp",
+                            "height": "10dp"
+                          },
+                          "style": {
+                            "bgColor": "#5b6b86",
+                            "radius": "5dp",
+                            "borderWidth": "0dp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_wifi_title",
+                          "labelProps": {
+                            "text": "Wi-Fi STA"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "17sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_wifi_status",
+                          "labelProps": {
+                            "text": "${constant.strings.net_disconnected}"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#5b6b86",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_wifi_val",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#aab6c8",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "wifi_ssid_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.wifi_ssid_label}"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "12sp"
+                      }
+                    },
+                    {
+                      "type": "textInput",
+                      "id": "wifi_ssid_input",
+                      "textInputProps": {
+                        "placeholder": "${constant.strings.wifi_ssid}",
+                        "maxLength": 32
+                      },
+                      "bindings": {
+                        "textInputProps.text": "wifi.ssid"
+                      },
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "wifi_ssid_changed"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "100%",
+                        "height": "36dp",
+                        "alignSelf": "stretch"
+                      },
+                      "style": {
+                        "bgColor": "#0d1117",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "padding": "4dp",
+                        "textColor": "#f2f5fa",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "wifi_pass_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.wifi_pass_label}"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "12sp"
+                      }
+                    },
+                    {
+                      "type": "container",
+                      "id": "wifi_pass_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "mode": "flow",
+                        "width": "100%",
+                        "alignSelf": "stretch"
+                      },
+                      "children": [
+                        {
+                          "type": "textInput",
+                          "id": "wifi_pass_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_password}",
+                            "maxLength": 63,
+                            "password": true
+                          },
+                          "bindings": {
+                            "textInputProps.text": "wifi.password",
+                            "textInputProps.password": "wifi.pass_masked"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "wifi_pass_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "button",
+                          "id": "wifi_pass_show_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "wifi_pass_show_toggle"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "64dp",
+                            "height": "36dp"
+                          },
+                          "style": {
+                            "bgColor": "#1c2531",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp",
+                            "radius": "14dp",
+                            "padding": "6dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "wifi_pass_show_btn_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.wifi_pass_show}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "13sp"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "wifi_open_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "wifi_open_toggle"
+                        }
+                      ],
+                      "placement": {
+                        "width": "wrap",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "textColor": "#f2f5fa",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "wifi_open_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_open_network}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "wifi_save_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "wifi_save"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "110dp",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#274c9e",
+                        "borderWidth": "0dp",
+                        "textColor": "#ffffff",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "wifi_save_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_save}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "wifi_edit_open"
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "sys_card_wifi_dhcp",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "stretch",
+                    "gap": "6dp"
+                  },
+                  "placement": {
+                    "width": "378dp",
+                    "height": "wrap",
+                    "minHeight": "200dp",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "16dp",
+                    "paddingTop": "14dp",
+                    "paddingBottom": "14dp",
+                    "paddingLeft": "14dp",
+                    "paddingRight": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "wifi_dhcp_title",
+                      "labelProps": {
+                        "text": "${constant.strings.wifi_sta_dhcp_title}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#f2f5fa",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "net_mode_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "net_mode_toggle"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "wrap",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "textColor": "#f2f5fa",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_mode_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_mode_auto}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "net_ip_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_ip_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_ip}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "wifi_dhcp_ip",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "net_ip_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_ip}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "net.ip"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "net_ip_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "net_gw_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_gw_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_gateway}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "wifi_dhcp_gw",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "net_gw_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_gateway}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "net.gw"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "net_gw_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "net_mask_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_mask_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_netmask}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "wifi_dhcp_mask",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "net_mask_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_netmask}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "net.netmask"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "net_mask_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "net_dns_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_dns_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_dns}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "wifi_dhcp_dns",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "net_dns_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_dns}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "net.dns"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "net_dns_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "net_save_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "net_save"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "110dp",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#274c9e",
+                        "borderWidth": "0dp",
+                        "textColor": "#ffffff",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "net_save_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_net_save}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "wifi_dhcp_edit_open"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_eth_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "stretch",
+                "gap": "12dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#0d1117",
+                "padding": "0dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_card_eth",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "stretch",
+                    "gap": "6dp"
+                  },
+                  "placement": {
+                    "width": "378dp",
+                    "height": "wrap",
+                    "minHeight": "200dp",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "16dp",
+                    "paddingTop": "14dp",
+                    "paddingBottom": "14dp",
+                    "paddingLeft": "14dp",
+                    "paddingRight": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "container",
+                      "id": "sys_eth_title_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "container",
+                          "id": "sys_eth_dot",
+                          "placement": {
+                            "width": "10dp",
+                            "height": "10dp"
+                          },
+                          "style": {
+                            "bgColor": "#5b6b86",
+                            "radius": "5dp",
+                            "borderWidth": "0dp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_eth_title",
+                          "labelProps": {
+                            "text": "${constant.strings.net_eth}"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "17sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_eth_status",
+                          "labelProps": {
+                            "text": "${constant.strings.net_disconnected}"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#5b6b86",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_eth_val",
+                      "labelProps": {
+                        "text": "${constant.strings.net_disconnected}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      },
+                      "style": {
+                        "textColor": "#aab6c8",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_eth_ip",
+                      "labelProps": {
+                        "text": "IP —"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#aab6c8",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_eth_dns",
+                      "labelProps": {
+                        "text": "DNS —"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#aab6c8",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_eth_hint",
+                      "labelProps": {
+                        "text": "${constant.strings.eth_lcd_shared_hint}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#5b6b86",
+                        "fontSize": "11sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "sys_card_eth_dhcp",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "stretch",
+                    "gap": "6dp"
+                  },
+                  "placement": {
+                    "width": "378dp",
+                    "height": "wrap",
+                    "minHeight": "200dp",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "16dp",
+                    "paddingTop": "14dp",
+                    "paddingBottom": "14dp",
+                    "paddingLeft": "14dp",
+                    "paddingRight": "14dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "eth_dhcp_title",
+                      "labelProps": {
+                        "text": "${constant.strings.eth_dhcp_title}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#f2f5fa",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "eth_net_mode_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "eth_net_mode_toggle"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "wrap",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "textColor": "#f2f5fa",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_mode_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_mode_auto}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "eth_net_ip_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_ip_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_ip}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "eth_dhcp_ip",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "eth_net_ip_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_ip}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "eth.ip"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "eth_net_ip_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "eth_net_gw_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_gw_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_gateway}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "eth_dhcp_gw",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "eth_net_gw_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_gateway}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "eth.gw"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "eth_net_gw_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "eth_net_mask_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_mask_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_netmask}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "eth_dhcp_mask",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "eth_net_mask_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_netmask}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "eth.netmask"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "eth_net_mask_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "eth_net_dns_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "start",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_dns_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_dns}"
+                          },
+                          "placement": {
+                            "width": "88dp",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#e4ebf5",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "eth_dhcp_dns",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "13sp"
+                          }
+                        },
+                        {
+                          "type": "textInput",
+                          "id": "eth_net_dns_input",
+                          "textInputProps": {
+                            "placeholder": "${constant.strings.wifi_dns}",
+                            "maxLength": 15,
+                            "text": ""
+                          },
+                          "bindings": {
+                            "textInputProps.text": "eth.dns"
+                          },
+                          "events": [
+                            {
+                              "type": "valueChanged",
+                              "action": "eth_net_dns_changed"
+                            }
+                          ],
+                          "placement": {
+                            "mode": "flow",
+                            "width": "wrap",
+                            "height": "36dp",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "bgColor": "#0d1117",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "14dp",
+                            "padding": "4dp",
+                            "textColor": "#f2f5fa",
+                            "fontSize": "14sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "eth_net_save_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "eth_net_save"
+                        }
+                      ],
+                      "placement": {
+                        "mode": "flow",
+                        "width": "110dp",
+                        "height": "36dp"
+                      },
+                      "style": {
+                        "bgColor": "#274c9e",
+                        "borderWidth": "0dp",
+                        "textColor": "#ffffff",
+                        "fontSize": "13sp",
+                        "radius": "14dp",
+                        "padding": "6dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "eth_net_save_btn_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.wifi_net_save}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_adapters",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "stretch",
+                "gap": "8dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#0d1117",
+                "borderWidth": "0dp",
+                "padding": "0dp",
+                "radius": "0dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_adapters_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_adapters_title}"
+                  },
+                  "style": {
+                    "textColor": "#aab6c8",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_adapters_hint",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_adapters_hint}"
+                  },
+                  "style": {
+                    "textColor": "#aab6c8",
+                    "fontSize": "11sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
+                },
+                {
+                  "type": "container",
+                  "id": "sys_adapter_rows",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "rowWrap",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "10dp"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_wifi",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_wifi"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_wifi",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_wifi}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_wifi",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_0"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_0"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_mqtt_broker",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_mqtt_broker"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_mqtt_broker",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_mqtt_broker}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_mqtt_broker",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_1"
+                          }
+                        }
+                      ],
+                      "commonProps": {
+                        "hidden": true
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_1"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_thread",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_thread"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_thread",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_thread}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_thread",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_2"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_2"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_matter",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_matter"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_matter",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_matter}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_matter",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_3"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_3"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_zigbee",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_zigbee"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_zigbee",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_zigbee}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_zigbee",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_4"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_4"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_ble_mesh",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_ble_mesh"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_ble_mesh",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_ble_mesh}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_ble_mesh",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_5"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_5"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "adapter_btn_modbus",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_adapter_modbus"
+                        }
+                      ],
+                      "placement": {
+                        "width": "249dp",
+                        "height": "72dp",
+                        "flexGrow": 0
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "borderWidth": "1dp",
+                        "borderColor": "#2c3848",
+                        "radius": "14dp",
+                        "paddingTop": "14dp",
+                        "paddingBottom": "14dp",
+                        "paddingLeft": "24dp",
+                        "paddingRight": "24dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "adapter_k_modbus",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_adapter_modbus}"
+                          },
+                          "style": {
+                            "textColor": "#aab6c8",
+                            "fontSize": "14sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "adapter_v_modbus",
+                          "labelProps": {
+                            "text": "${constant.strings.cmd_on}"
+                          },
+                          "style": {
+                            "textColor": "#22c55e",
+                            "fontSize": "18sp"
+                          },
+                          "bindings": {
+                            "style.textColor": "adapters.color_6"
+                          }
+                        }
+                      ],
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "3dp"
+                      },
+                      "bindings": {
+                        "style.borderColor": "adapters.frame_6"
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#0d1117",
+                    "padding": "0dp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_adapters_runtime",
+                  "commonProps": {
+                    "hidden": true
+                  },
+                  "labelProps": {
+                    "text": ""
+                  },
+                  "style": {
+                    "textColor": "#aab6c8",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "sys_adapters_save_btn",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "system_adapters_save"
+                    }
+                  ],
+                  "placement": {
+                    "mode": "flow",
+                    "width": "wrap"
+                  },
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "18dp",
+                    "padding": "6dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_adapters_save_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.common_save}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#f2f5fa",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ],
+                  "commonProps": {
+                    "hidden": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "id": "confirm_modal",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "center",
+        "crossAlign": "center"
+      },
+      "placement": {
+        "x": "0dp",
+        "y": "0dp",
+        "width": "800dp",
+        "height": "480dp"
+      },
+      "style": {
+        "bgColor": "#0d1117"
+      },
+      "children": [
+        {
+          "type": "container",
+          "id": "confirm_card",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "mainAlign": "start",
+            "crossAlign": "stretch",
+            "gap": "14dp"
+          },
+          "placement": {
+            "width": "420dp",
+            "height": "wrap"
+          },
+          "style": {
+            "bgColor": "#1c2531",
+            "borderWidth": "1dp",
+            "borderColor": "#2c3848",
+            "radius": "20dp",
+            "padding": "16dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "confirm_title",
+              "labelProps": {
+                "text": "${constant.strings.confirm_title}"
+              },
+              "style": {
+                "textColor": "#f2f5fa",
+                "fontSize": "18sp"
+              }
+            },
+            {
+              "type": "label",
+              "id": "confirm_msg",
+              "labelProps": {
+                "text": ""
+              },
+              "style": {
+                "textColor": "#e4ebf5",
+                "fontSize": "14sp"
+              }
+            },
+            {
+              "type": "container",
+              "id": "confirm_btn_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "end",
+                "crossAlign": "center",
+                "gap": "12dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap"
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "confirm_cancel",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "confirm_config_cancel"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#1c2531",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "18dp"
+                  },
+                  "placement": {
+                    "width": "100dp",
+                    "height": "36dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "confirm_cancel_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.common_cancel}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "confirm_ok",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "confirm_config_ok"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#ff6b6b",
+                    "borderWidth": "1dp",
+                    "borderColor": "#ff6b6b",
+                    "radius": "18dp"
+                  },
+                  "placement": {
+                    "width": "100dp",
+                    "height": "36dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "confirm_ok_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.common_ok}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#ffffff",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "commonProps": {
+        "hidden": true
+      }
+    }
+  ]
+}

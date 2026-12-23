@@ -1,0 +1,2034 @@
+{
+  "mount_mode": "dynamic",
+  "type": "viewScreen",
+  "id": "system",
+  "style": {
+    "bgColor": "#eef2f7"
+  },
+  "children": [
+    {
+      "type": "container",
+      "id": "sidebar",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "gap": "6dp"
+      },
+      "placement": {
+        "x": "0dp",
+        "y": "0dp",
+        "width": "112dp",
+        "height": "480dp"
+      },
+      "style": {
+        "bgColor": "#141c2e",
+        "borderWidth": "1dp",
+        "borderColor": "#2b3a58",
+        "padding": "4dp"
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "brand",
+          "labelProps": {
+            "text": "MiniHub"
+          },
+          "style": {
+            "textColor": "#ffffff",
+            "fontSize": "13sp"
+          }
+        },
+        {
+          "type": "button",
+          "id": "nav_overview",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_overview_from_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_overview_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_overview}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_map",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_map_from_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_map_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_map}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ],
+          "commonProps": {
+            "hidden": false
+          }
+        },
+        {
+          "type": "button",
+          "id": "nav_rules",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_rules_from_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_rules_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_rules}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_scenes",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_scenes_from_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_scenes_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_scenes}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_store",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_store_from_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_store_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_store}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_config",
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_config_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_config}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "clicked",
+              "action": "nav_config_from_system"
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "id": "nav_system",
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#26334f",
+            "radius": "10dp"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "36dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "nav_system_lbl",
+              "labelProps": {
+                "text": "${constant.strings.nav_system}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#ffffff"
+              }
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "sidebar_spacer",
+          "placement": {
+            "mode": "flow",
+            "width": "wrap",
+            "height": "wrap",
+            "flexGrow": 1
+          }
+        },
+        {
+          "type": "container",
+          "id": "web_qr_slot",
+          "placement": {
+            "width": "100dp",
+            "height": "84dp"
+          },
+          "style": {
+            "bgColor": "#0a101c",
+            "borderWidth": "1dp",
+            "borderColor": "#3a4b60",
+            "radius": "10dp"
+          }
+        },
+        {
+          "type": "button",
+          "id": "user_btn",
+          "events": [
+            {
+              "type": "clicked",
+              "action": "user_tap_system"
+            }
+          ],
+          "style": {
+            "bgColor": "#26334f",
+            "borderWidth": "1dp",
+            "borderColor": "#2b3a58"
+          },
+          "placement": {
+            "width": "100dp",
+            "height": "44dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "user_name",
+              "labelProps": {
+                "text": "${constant.strings.user_default_name}"
+              },
+              "placement": {
+                "mode": "relative",
+                "align": "center"
+              },
+              "style": {
+                "textColor": "#93a2bb",
+                "fontSize": "12sp"
+              }
+            }
+          ],
+          "commonProps": {
+            "hidden": true
+          }
+        }
+      ],
+      "commonProps": {
+        "scrollable": false
+      }
+    },
+    {
+      "type": "container",
+      "id": "system_main",
+      "commonProps": {
+        "scrollable": true
+      },
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "gap": "12dp"
+      },
+      "placement": {
+        "x": "112dp",
+        "y": "0dp",
+        "width": "688dp",
+        "height": "480dp"
+      },
+      "style": {
+        "padding": "16dp"
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "system_title",
+          "labelProps": {
+            "text": "${constant.strings.nav_system}"
+          },
+          "style": {
+            "textColor": "#162033",
+            "fontSize": "22sp"
+          },
+          "commonProps": {
+            "hidden": true
+          }
+        },
+        {
+          "type": "label",
+          "id": "sys_sec_status",
+          "labelProps": {
+            "text": "${constant.strings.sys_sec_status}"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "textColor": "#52627a",
+            "fontSize": "11sp",
+            "paddingTop": "8dp",
+            "paddingBottom": "4dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_metrics_1",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "rowWrap",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#eef2f7",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_card_fw",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "76dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_fw_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_fw}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_fw_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_uptime",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "76dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_uptime_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_uptime}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_uptime_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_ram",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "76dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_ram_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_memory}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_ram_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "sys_metrics_2",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "rowWrap",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#eef2f7",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_card_psram",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "96dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_psram_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_psram}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_psram_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_chip",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "96dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_chip_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_chip}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_chip_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_flash_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "12sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_storage",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "212dp",
+                "height": "96dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_storage_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_storage}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_storage_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "sys_metrics_3",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "rowWrap",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "8dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#eef2f7",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_card_modstore",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "start",
+                "crossAlign": "start",
+                "gap": "3dp"
+              },
+              "placement": {
+                "width": "660dp",
+                "height": "56dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "14dp",
+                "paddingTop": "10dp",
+                "paddingBottom": "10dp",
+                "paddingLeft": "12dp",
+                "paddingRight": "12dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_modstore_title",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_modstore}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#334155",
+                    "fontSize": "10sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_modstore_val",
+                  "labelProps": {
+                    "text": "—"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "id": "sys_sec_update",
+          "labelProps": {
+            "text": "${constant.strings.sys_sec_update}"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "textColor": "#52627a",
+            "fontSize": "11sp",
+            "paddingTop": "8dp",
+            "paddingBottom": "4dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_row_update",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#eef2f7",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_card_ota",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "16dp",
+                "paddingTop": "20dp",
+                "paddingBottom": "20dp",
+                "paddingLeft": "24dp",
+                "paddingRight": "24dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_card_ota_ic",
+                  "labelProps": {
+                    "text": "↑"
+                  },
+                  "placement": {
+                    "width": "56dp",
+                    "height": "56dp",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "bgColor": "#2f6bff",
+                    "textColor": "#ffffff",
+                    "fontSize": "28sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
+                  }
+                },
+                {
+                  "type": "container",
+                  "id": "sys_card_ota_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#f7f9fc",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_card_ota_title",
+                      "labelProps": {
+                        "text": "${constant.strings.sys_fw_update}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_ota_status",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "style": {
+                        "textColor": "#334155",
+                        "fontSize": "14sp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_ota_val",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "18sp"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "sys_ota_btn_row",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "end",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "sys_ota_check_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_check_update"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#f7f9fc",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "12dp"
+                      },
+                      "placement": {
+                        "width": "80dp",
+                        "height": "36dp",
+                        "flexGrow": 0
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ota_check_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_check_update}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "14sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "sys_ota_upgrade_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_do_ota"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#2f6bff",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ota_upgrade_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_upgrade_now}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "14sp"
+                          }
+                        }
+                      ],
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_ota_target_label",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_ota_target_label}"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "13sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
+                },
+                {
+                  "type": "container",
+                  "id": "sys_ota_target_row",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "start",
+                    "crossAlign": "center",
+                    "gap": "12dp"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "sys_ota_sel_sd",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_ota_target_sd"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#f7f9fc",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ota_sel_sd_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_target_sd}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "16sp"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "button",
+                      "id": "sys_ota_sel_usb",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_ota_target_usb"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#f7f9fc",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ota_sel_usb_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_target_usb}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "16sp"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "commonProps": {
+                    "hidden": true
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_ota_target_hint",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_ota_target_hint}"
+                  },
+                  "style": {
+                    "textColor": "#162033",
+                    "fontSize": "14sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_card_ui",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "16dp",
+                "paddingTop": "20dp",
+                "paddingBottom": "20dp",
+                "paddingLeft": "24dp",
+                "paddingRight": "24dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_card_ui_ic",
+                  "labelProps": {
+                    "text": "UI"
+                  },
+                  "placement": {
+                    "width": "56dp",
+                    "height": "56dp",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "bgColor": "#2f6bff",
+                    "textColor": "#ffffff",
+                    "fontSize": "28sp",
+                    "radius": "12dp",
+                    "textAlign": "center"
+                  }
+                },
+                {
+                  "type": "container",
+                  "id": "sys_card_ui_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#f7f9fc",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_card_ui_title",
+                      "labelProps": {
+                        "text": "${constant.strings.sys_ui_update}"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_ui_status",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "style": {
+                        "textColor": "#334155",
+                        "fontSize": "14sp"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "wrap"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_ui_val",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "18sp"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "container",
+                  "id": "sys_ui_btn_row",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "mainAlign": "end",
+                    "crossAlign": "center",
+                    "gap": "8dp"
+                  },
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "sys_ui_check_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_check_ui"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#f7f9fc",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "18dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ui_check_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_check_update}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "14sp"
+                          }
+                        }
+                      ],
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "id": "sys_ui_upgrade_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_do_ui"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#2f6bff",
+                        "borderWidth": "1dp",
+                        "borderColor": "#cbd5e1",
+                        "radius": "12dp"
+                      },
+                      "placement": {
+                        "width": "80dp",
+                        "height": "36dp",
+                        "flexGrow": 0
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ui_upgrade_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_upgrade_now}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#162033",
+                            "fontSize": "14sp"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "id": "sys_sec_pref",
+          "labelProps": {
+            "text": "${constant.strings.sys_sec_pref}"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "textColor": "#52627a",
+            "fontSize": "11sp",
+            "paddingTop": "8dp",
+            "paddingBottom": "4dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_row_pref",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "start",
+            "crossAlign": "start",
+            "gap": "10dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#eef2f7",
+            "padding": "0dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_lang_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "16dp",
+                "paddingTop": "16dp",
+                "paddingBottom": "16dp",
+                "paddingLeft": "24dp",
+                "paddingRight": "24dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_lang_row_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#f7f9fc",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_lang_title",
+                      "labelProps": {
+                        "text": "${constant.strings.sys_language}"
+                      },
+                      "placement": {
+                        "width": "110dp"
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_lang_hint",
+                      "labelProps": {
+                        "text": "${constant.strings.sys_language_hint}"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#334155",
+                        "fontSize": "14sp"
+                      },
+                      "commonProps": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "dropdown",
+                  "id": "sys_lang_val",
+                  "bindings": {
+                    "dropdownProps.options": "lang.options",
+                    "dropdownProps.selectedIndex": "lang.selected"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "system_lang_pick"
+                    }
+                  ],
+                  "dropdownProps": {
+                    "options": [
+                      "${constant.strings.lang_zh}",
+                      "${constant.strings.lang_en}"
+                    ],
+                    "selectedIndex": 0
+                  },
+                  "placement": {
+                    "width": "140dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "bgColor": "#eef2f7",
+                    "borderWidth": "1dp",
+                    "borderColor": "#cbd5e1",
+                    "padding": "10dp",
+                    "textColor": "#162033"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "sys_tz_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#f7f9fc",
+                "borderWidth": "1dp",
+                "borderColor": "#e3e8f0",
+                "radius": "16dp",
+                "paddingTop": "16dp",
+                "paddingBottom": "16dp",
+                "paddingLeft": "24dp",
+                "paddingRight": "24dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_tz_row_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#f7f9fc",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_tz_title",
+                      "labelProps": {
+                        "text": "${constant.strings.sys_timezone}"
+                      },
+                      "placement": {
+                        "width": "110dp"
+                      },
+                      "style": {
+                        "textColor": "#162033",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_tz_now",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#334155",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "dropdown",
+                  "id": "sys_tz_val",
+                  "bindings": {
+                    "dropdownProps.options": "tz.options",
+                    "dropdownProps.selectedIndex": "tz.selected"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "system_tz_pick"
+                    }
+                  ],
+                  "dropdownProps": {
+                    "options": [
+                      "UTC+8"
+                    ],
+                    "selectedIndex": 0
+                  },
+                  "placement": {
+                    "width": "140dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "bgColor": "#eef2f7",
+                    "borderWidth": "1dp",
+                    "borderColor": "#cbd5e1",
+                    "padding": "10dp",
+                    "textColor": "#162033"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "label",
+          "id": "sys_sec_ops",
+          "labelProps": {
+            "text": "${constant.strings.sys_sec_ops}"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "textColor": "#52627a",
+            "fontSize": "11sp",
+            "paddingTop": "8dp",
+            "paddingBottom": "4dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_btn_row",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "start",
+            "crossAlign": "center",
+            "gap": "12dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "padding": "0dp",
+            "paddingTop": "4dp"
+          },
+          "children": [
+            {
+              "type": "button",
+              "id": "factory_btn",
+              "events": [
+                {
+                  "type": "clicked",
+                  "action": "system_factory_reset"
+                }
+              ],
+              "style": {
+                "bgColor": "#e25757",
+                "borderWidth": "1dp",
+                "borderColor": "#e25757",
+                "radius": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "48dp",
+                "flexGrow": 0
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "factory_lbl",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_factory_device}"
+                  },
+                  "placement": {
+                    "mode": "relative",
+                    "align": "center"
+                  },
+                  "style": {
+                    "textColor": "#ffffff",
+                    "fontSize": "15sp"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "reboot_btn",
+              "events": [
+                {
+                  "type": "clicked",
+                  "action": "system_reboot"
+                }
+              ],
+              "style": {
+                "bgColor": "#e25757",
+                "borderWidth": "1dp",
+                "borderColor": "#e25757",
+                "radius": "14dp"
+              },
+              "placement": {
+                "width": "323dp",
+                "height": "48dp",
+                "flexGrow": 0
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "reboot_lbl",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_reboot_device}"
+                  },
+                  "placement": {
+                    "mode": "relative",
+                    "align": "center"
+                  },
+                  "style": {
+                    "textColor": "#ffffff",
+                    "fontSize": "15sp"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "id": "confirm_modal",
+      "layout": {
+        "type": "flex",
+        "flexFlow": "column",
+        "mainAlign": "center",
+        "crossAlign": "center"
+      },
+      "placement": {
+        "x": "0dp",
+        "y": "0dp",
+        "width": "800dp",
+        "height": "480dp"
+      },
+      "style": {
+        "bgColor": "#eef2f7"
+      },
+      "children": [
+        {
+          "type": "container",
+          "id": "confirm_card",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "mainAlign": "start",
+            "crossAlign": "stretch",
+            "gap": "12dp"
+          },
+          "placement": {
+            "width": "420dp",
+            "height": "wrap"
+          },
+          "style": {
+            "bgColor": "#f7f9fc",
+            "borderWidth": "1dp",
+            "borderColor": "#e3e8f0",
+            "radius": "14dp",
+            "padding": "16dp"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "confirm_title",
+              "labelProps": {
+                "text": "${constant.strings.confirm_title}"
+              },
+              "style": {
+                "textColor": "#162033",
+                "fontSize": "17sp"
+              }
+            },
+            {
+              "type": "label",
+              "id": "confirm_msg",
+              "labelProps": {
+                "text": ""
+              },
+              "style": {
+                "textColor": "#334155",
+                "fontSize": "13sp"
+              }
+            },
+            {
+              "type": "container",
+              "id": "confirm_btn_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "end",
+                "crossAlign": "center",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap"
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "confirm_cancel",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "confirm_system_cancel"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#f7f9fc",
+                    "borderWidth": "1dp",
+                    "borderColor": "#cbd5e1",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "100dp",
+                    "height": "36dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "confirm_cancel_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.common_cancel}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#334155",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "confirm_ok",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "confirm_system_ok"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#e25757",
+                    "borderWidth": "1dp",
+                    "borderColor": "#e25757",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "100dp",
+                    "height": "36dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "confirm_ok_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.common_ok}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#ffffff",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "commonProps": {
+        "hidden": true
+      }
+    }
+  ]
+}

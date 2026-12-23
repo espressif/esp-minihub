@@ -65,6 +65,14 @@ void wire_overview_auth_actions(
 void schedule_sync();
 
 /**
+ * @brief Queue a logout RPC for the current auth adapter.
+ *
+ * Same scheduler rules as `schedule_sync()` (no delay). Used by the device
+ * station cloud row when its primary button is in the logged-in (退出) state.
+ */
+void schedule_logout();
+
+/**
  * @brief Open the cloud-home list and sync the home the user taps.
  */
 void open_home_picker();

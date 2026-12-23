@@ -1,0 +1,262 @@
+{
+  "type": "viewTemplate",
+  "id": "device_param_row",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "row",
+      "mainAlign": "spaceBetween",
+      "crossAlign": "center",
+      "gap": "12dp"
+    },
+    "placement": {
+      "width": "700dp",
+      "height": "wrap"
+    },
+    "style": {
+      "bgColor": "#f7f9fc",
+      "borderWidth": "1dp",
+      "borderColor": "#e3e8f0",
+      "padding": "12dp",
+      "radius": "16dp"
+    },
+    "children": [
+      {
+        "type": "label",
+        "id": "label",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "param.label"
+        },
+        "placement": {
+          "width": "140dp",
+          "height": "wrap"
+        },
+        "style": {
+          "textColor": "#8895a8",
+          "fontSize": "15sp"
+        }
+      },
+      {
+        "type": "button",
+        "id": "sw",
+        "events": [
+          {
+            "type": "clicked",
+            "action": "device_param_toggle"
+          }
+        ],
+        "bindings": {
+          "style.bgColor": "param.sw_bg"
+        },
+        "style": {
+          "bgColor": "#d7dee8",
+          "radius": "20dp",
+          "borderWidth": "1dp",
+          "borderColor": "#4d5b70"
+        },
+        "placement": {
+          "width": "64dp",
+          "height": "36dp"
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "sw_lbl",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.sw_text"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#162033",
+              "fontSize": "15sp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "container",
+        "id": "sl_wrap",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "end",
+          "crossAlign": "center",
+          "gap": "10dp"
+        },
+        "placement": {
+          "width": "wrap",
+          "flexGrow": 1,
+          "height": "wrap"
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "children": [
+          {
+            "type": "slider",
+            "id": "sl",
+            "rangeProps": {
+              "value": 0,
+              "min": 0,
+              "max": 100,
+              "step": 1
+            },
+            "bindings": {
+              "rangeProps.value": "param.sl_value",
+              "rangeProps.min": "param.sl_min",
+              "rangeProps.max": "param.sl_max"
+            },
+            "events": [
+              {
+                "type": "valueChanged",
+                "action": "device_param_slider"
+              }
+            ],
+            "partStyles": {
+              "indicator": {
+                "bgColor": "#22c55e"
+              },
+              "knob": {
+                "style": {
+                  "bgColor": "#ffffff",
+                  "radius": "14dp"
+                }
+              }
+            },
+            "placement": {
+              "width": "380dp",
+              "height": "14dp"
+            }
+          },
+          {
+            "type": "label",
+            "id": "sl_val",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.sl_text"
+            },
+            "placement": {
+              "width": "72dp"
+            },
+            "style": {
+              "textColor": "#162033",
+              "fontSize": "15sp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "dropdown",
+        "id": "dd",
+        "dropdownProps": {
+          "options": [],
+          "selectedIndex": 0
+        },
+        "bindings": {
+          "dropdownProps.options": "param.dd_options",
+          "dropdownProps.selectedIndex": "param.dd_selected"
+        },
+        "events": [
+          {
+            "type": "valueChanged",
+            "action": "device_param_dropdown"
+          }
+        ],
+        "placement": {
+          "width": "280dp",
+          "height": "36dp"
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "style": {
+          "bgColor": "#162033",
+          "borderWidth": "1dp",
+          "borderColor": "#e3e8f0",
+          "radius": "12dp",
+          "textColor": "#162033",
+          "fontSize": "14sp"
+        }
+      },
+      {
+        "type": "button",
+        "id": "btn",
+        "events": [
+          {
+            "type": "clicked",
+            "action": "device_param_button"
+          }
+        ],
+        "placement": {
+          "width": "148dp",
+          "height": "36dp"
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "style": {
+          "bgColor": "#2454cf",
+          "borderWidth": "1dp",
+          "borderColor": "#e3e8f0",
+          "radius": "20dp"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "btn_lbl",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.btn_text"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#162033",
+              "fontSize": "15sp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "label",
+        "id": "ro",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "param.ro_text"
+        },
+        "placement": {
+          "width": "wrap",
+          "flexGrow": 1
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "style": {
+          "textColor": "#8895a8",
+          "fontSize": "15sp"
+        }
+      }
+    ]
+  }
+}

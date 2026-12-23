@@ -50,6 +50,7 @@ static bool s_eth_up;
 #if CONFIG_MINIHUB_NET_ETH
 static esp_netif_t *s_eth_netif;
 static esp_eth_handle_t s_eth_handle;
+static bool s_eth_link; /* ETHERNET_EVENT_CONNECTED vs DISCONNECTED */
 #endif
 #if CONFIG_MINIHUB_NET_WIFI_STA
 static esp_netif_t *s_sta_netif;
@@ -84,6 +85,12 @@ __attribute__((weak)) void minihub_mcp_notify_got_ip(void)
 }
 
 __attribute__((weak)) void minihub_tailscale_notify_got_ip(void)
+{
+}
+
+/* Product firmware can restart SNTP once a network interface has an IP.
+ * Core deliberately does not set time itself. */
+__attribute__((weak)) void minihub_sntp_notify_got_ip(void)
 {
 }
 
@@ -209,6 +216,7 @@ static void on_got_ip(const char *ifname, esp_netif_t *netif)
     (void)minihub_web_refresh_geo_async();
     minihub_mcp_notify_got_ip();
     minihub_tailscale_notify_got_ip();
+    minihub_sntp_notify_got_ip();
     minihub_lcd_request_refresh();
 }
 
@@ -394,6 +402,7 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base, int32_t ev
 
     switch (event_id) {
     case ETHERNET_EVENT_CONNECTED:
+        s_eth_link = true;
         esp_eth_ioctl(eth_handle, ETH_CMD_G_MAC_ADDR, mac_addr);
         ESP_LOGI(TAG, "Ethernet link up, MAC %02x:%02x:%02x:%02x:%02x:%02x",
                  mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
@@ -406,6 +415,7 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base, int32_t ev
         }
         break;
     case ETHERNET_EVENT_DISCONNECTED:
+        s_eth_link = false;
         ESP_LOGW(TAG, "Ethernet link down");
         refresh_default_netif();
         break;
@@ -413,6 +423,7 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base, int32_t ev
         ESP_LOGI(TAG, "Ethernet started");
         break;
     case ETHERNET_EVENT_STOP:
+        s_eth_link = false;
         ESP_LOGI(TAG, "Ethernet stopped");
         break;
     default:
@@ -457,6 +468,7 @@ static void eth_teardown(esp_eth_mac_t *mac, esp_eth_phy_t *phy,
                          esp_eth_netif_glue_handle_t glue)
 {
     s_eth_up = false;
+    s_eth_link = false;
     bool installed = (s_eth_handle != NULL);
     if (installed) {
         (void)esp_eth_stop(s_eth_handle);
@@ -777,6 +789,15 @@ esp_netif_t *minihub_net_eth_netif(void)
     return s_eth_netif;
 #else
     return NULL;
+#endif
+}
+
+bool minihub_net_eth_link_up(void)
+{
+#if CONFIG_MINIHUB_NET_ETH
+    return s_eth_link;
+#else
+    return false;
 #endif
 }
 

@@ -1,11 +1,107 @@
 menu "LCD UI"
+    depends on !MINIHUB_NET_ETH
+    help
+        Hidden when Ethernet is on (EMAC and RGB LCD share pin groups on
+        Korvo1). Use --app minihub_lcd, or turn off MINIHUB_NET_ETH first.
 
     config MINIHUB_LCD_UI
         bool "Enable LCD UI (esp-brookesia JSON UI)"
-        depends on !MINIHUB_NET_ETH
         default n
         help
             Mutually exclusive with Ethernet on some boards (EMAC vs RGB LCD).
+
+    config MINIHUB_LCD_FONT_PAGE_CACHE
+        bool "Cache shared FreeType font reads in PSRAM"
+        depends on MINIHUB_LCD_UI && SPIRAM && LV_USE_FREETYPE && !LV_FREETYPE_USE_LVGL_PORT
+        default y
+        help
+            Cache small random reads of minihub_sc.otf across glyph sizes.
+            Uses 128 KiB plus metadata for one face, and falls back to normal
+            file access if the allocation fails. Disable for timing comparisons.
+
+    config MINIHUB_LCD_IDLE_PREWARM
+        bool "Stage up to six retained LCD screens while the home page is idle"
+        depends on MINIHUB_LCD_UI && SPIRAM && BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS
+        depends on !BROOKESIA_GUI_INTERFACE_PREWARM_DYNAMIC_SCREENS
+        default n
+        help
+            Start one second after the Home cards are ready, with at least
+            3 MiB free PSRAM. Release the lock for at least 100 ms between
+            builds and wait for two idle seconds after input on the display.
+            Each individual build holds the display lock;
+            disable if responsiveness to the first touch is more important.
+
+    menu "Preinstall LCD UI styles (PACK)"
+        depends on MINIHUB_LCD_UI
+        help
+            Styles minified into /data/ui/styles/<id>/ at build time (plus
+            shared/). At least one must be selected; the DEFAULT choice below
+            must be one of the packed styles.
+
+        config MINIHUB_LCD_UI_PACK_AURORA
+            bool "Aurora"
+            default n
+        config MINIHUB_LCD_UI_PACK_COBALT
+            bool "Cobalt"
+            default n
+        config MINIHUB_LCD_UI_PACK_HALO
+            bool "Halo"
+            default y
+        config MINIHUB_LCD_UI_PACK_OBSIDIAN
+            bool "Obsidian"
+            default n
+    endmenu
+
+    choice MINIHUB_LCD_UI_DEFAULT
+        prompt "Default LCD UI style (first boot active.json)"
+        depends on MINIHUB_LCD_UI
+        default MINIHUB_LCD_UI_DEFAULT_HALO
+        help
+            Written into /data/ui/active.json on a fresh image. Must be one of
+            the PACK styles. Firmware shell-layout/theme factory defaults also
+            come from this style; runtime still overlays the active pack's
+            manifest/theme.json when present.
+
+        config MINIHUB_LCD_UI_DEFAULT_AURORA
+            bool "Aurora"
+            depends on MINIHUB_LCD_UI_PACK_AURORA
+        config MINIHUB_LCD_UI_DEFAULT_COBALT
+            bool "Cobalt"
+            depends on MINIHUB_LCD_UI_PACK_COBALT
+        config MINIHUB_LCD_UI_DEFAULT_HALO
+            bool "Halo"
+            depends on MINIHUB_LCD_UI_PACK_HALO
+        config MINIHUB_LCD_UI_DEFAULT_OBSIDIAN
+            bool "Obsidian"
+            depends on MINIHUB_LCD_UI_PACK_OBSIDIAN
+    endchoice
+
+    menu "Union-contract extras (not preinstalled, OTA prep)"
+        depends on MINIHUB_LCD_UI
+        help
+            Styles that are NOT packed into the image, but whose ui_contract.json
+            is merged into the firmware union contract so a later OTA/Store
+            install can switch to them without rebuilding C for missing macros.
+            Packed styles are always part of the union; do not enable CONTRACT
+            for a style that is already PACKed.
+
+        config MINIHUB_LCD_UI_CONTRACT_AURORA
+            bool "Include Aurora in union contract"
+            depends on !MINIHUB_LCD_UI_PACK_AURORA
+            default n
+        config MINIHUB_LCD_UI_CONTRACT_COBALT
+            bool "Include Cobalt in union contract"
+            depends on !MINIHUB_LCD_UI_PACK_COBALT
+            default n
+        config MINIHUB_LCD_UI_CONTRACT_HALO
+            bool "Include Halo in union contract"
+            depends on !MINIHUB_LCD_UI_PACK_HALO
+            default n
+        config MINIHUB_LCD_UI_CONTRACT_OBSIDIAN
+            bool "Include Obsidian in union contract"
+            depends on !MINIHUB_LCD_UI_PACK_OBSIDIAN
+            default n
+    endmenu
 
     config MINIHUB_LCD_UI_REFRESH_MS
         int "LCD UI fallback resync period (ms)"
@@ -20,13 +116,12 @@ menu "LCD UI"
             (default 30 s).
 
     config MINIHUB_LCD_UI_VERSION
-        string "LCD UI bundle version"
+        string "LCD UI bundle version override (blank = style manifest)"
         depends on MINIHUB_LCD_UI
-        default MINIHUB_VERSION
+        default ""
         help
-            Version stamped into /data/ui/version.txt and published under
-            LCD_UI/v<ver>/ for GET /api/ui. Independent of firmware and web so a
-            panel-only fix can ship without bumping either. Defaults to the
-            product MINIHUB_VERSION.
+            Version stamped into packed style version.txt and published under
+            LCD_UI/<style>/v<ver>/ for GET /api/ui. Blank uses each style's
+            manifest.json version. Set explicitly only for a one-off override.
 
 endmenu

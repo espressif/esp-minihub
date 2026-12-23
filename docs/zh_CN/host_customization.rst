@@ -113,6 +113,14 @@ Host 二次开发
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
+- ``tools/test_lcd_ui_contract.py`` 拿 ``ui/**/*.json`` 对照
+  ``components/minihub_lcd/ui_styles/<style>/ui_contract.json`` 校验。固件会读的每个 view 路径和
+  action 名都必须存在于 JSON 里。 ``root.json`` 必须带上契约要求的版本。device
+  槽位数必须与模板一致。固件不认识的改名会让 ``idf.py`` configure 失败，而不是
+  等到屏上才出错。
+- ``CONFIG_MINIHUB_STORAGE_MIN_FREE_BYTES`` （在 Store 安装路径上检查）会拒绝
+  吃掉 UI 与设备状态所需余量的包。
+
 ``--restore`` 将 ``variants/default.yml`` 复制为 ``app.yml``，不重置 ``sdkconfig``，
 也不恢复上一次使用的配方。
 

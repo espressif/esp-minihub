@@ -33,8 +33,9 @@ typedef enum {
  * @brief Runtime interface status snapshot.
  */
 typedef struct {
-    bool present;
-    bool up;
+    bool present; /*!< Hardware/driver available (ETH: netif started). */
+    bool link;    /*!< Cable/PHY link (ETH) or STA associated (Wi-Fi); IP implies link. */
+    bool up;      /*!< Has usable IPv4. */
     bool dhcp;
     char ip[16];
     char netmask[16];

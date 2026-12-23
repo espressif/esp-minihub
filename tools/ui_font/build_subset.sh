@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP_DIR="${MINIHUB_APP_DIR:-$ROOT/application/minihub}"
 SRC_FONT="${SRC_FONT:-$APP_DIR/managed_components/lvgl__lvgl/scripts/built_in_font/SourceHanSansSC-Normal.otf}"
-OUT="$ROOT/components/minihub_lcd/ui/fonts/minihub_sc.otf"
+OUT="$ROOT/components/minihub_lcd/ui_styles/_shared/fonts/minihub_sc.otf"
 PYFT="${PYFT:-pyftsubset}"
 # Set MINIHUB_FONT_UI_ONLY=1 for a small UI-only subset (~70 KiB).
 UI_ONLY="${MINIHUB_FONT_UI_ONLY:-}"

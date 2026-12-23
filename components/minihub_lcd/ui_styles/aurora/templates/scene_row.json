@@ -1,0 +1,176 @@
+{
+  "type": "viewTemplate",
+  "id": "scene_row",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "mainAlign": "start",
+      "crossAlign": "start",
+      "gap": "6dp"
+    },
+    "placement": {
+      "width": "158dp",
+      "height": "204dp"
+    },
+    "style": {
+      "bgColor": "#f7f9fc",
+      "borderWidth": "1dp",
+      "borderColor": "#e3e8f0",
+      "padding": "10dp",
+      "radius": "12dp",
+      "paddingTop": "12dp",
+      "paddingBottom": "12dp"
+    },
+    "children": [
+      {
+        "type": "label",
+        "id": "ic",
+        "labelProps": {
+          "text": "S"
+        },
+        "placement": {
+          "width": "36dp",
+          "height": "36dp"
+        },
+        "style": {
+          "bgColor": "#2f6bff",
+          "textColor": "#ffffff",
+          "radius": "11dp",
+          "fontSize": "14sp",
+          "padding": "6dp"
+        }
+      },
+      {
+        "type": "label",
+        "id": "name",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "card.name"
+        },
+        "placement": {
+          "width": "wrap",
+          "flexGrow": 1
+        },
+        "style": {
+          "textColor": "#162033",
+          "fontSize": "15sp"
+        }
+      },
+      {
+        "type": "label",
+        "id": "meta",
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "card.meta"
+        },
+        "style": {
+          "textColor": "#64748b",
+          "fontSize": "13sp"
+        }
+      },
+      {
+        "type": "container",
+        "id": "actions",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "end",
+          "crossAlign": "center",
+          "gap": "8dp"
+        },
+        "placement": {
+          "width": "wrap",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "button",
+            "id": "rename",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "scene_rename"
+              }
+            ],
+            "style": {
+              "bgColor": "#f7f9fc",
+              "borderWidth": "1dp",
+              "borderColor": "#a4b0c2",
+              "radius": "12dp"
+            },
+            "placement": {
+              "width": "56dp",
+              "height": "30dp"
+            },
+            "children": [
+              {
+                "type": "label",
+                "id": "rename_lbl",
+                "labelProps": {
+                  "text": "${constant.strings.ov_rename}"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center"
+                },
+                "style": {
+                  "textColor": "#a4b0c2",
+                  "fontSize": "12sp"
+                }
+              }
+            ]
+          },
+          {
+            "type": "button",
+            "id": "delete",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "scene_delete"
+              }
+            ],
+            "style": {
+              "bgColor": "#f7f9fc",
+              "borderWidth": "1dp",
+              "borderColor": "#e25757",
+              "radius": "12dp"
+            },
+            "placement": {
+              "width": "72dp",
+              "height": "30dp"
+            },
+            "children": [
+              {
+                "type": "label",
+                "id": "delete_lbl",
+                "labelProps": {
+                  "text": "${constant.strings.common_delete}"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center"
+                },
+                "style": {
+                  "textColor": "#e25757",
+                  "fontSize": "12sp"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "clicked",
+        "action": "scene_invoke"
+      }
+    ]
+  }
+}

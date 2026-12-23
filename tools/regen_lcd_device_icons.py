@@ -28,10 +28,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "components" / "minihub_device_widget" / "images" / "devices"
-DST_DIR = ROOT / "components" / "minihub_lcd" / "ui" / "images" / "devices"
-ICONS_JSON = ROOT / "components" / "minihub_lcd" / "ui" / "assets" / "device_icons.json"
-ICON_IDS_INC = ROOT / "components" / "minihub_lcd" / "ui" / "assets" / "device_icon_ids.inc"
-LEGACY_GLOB = ROOT / "components" / "minihub_lcd" / "ui" / "images" / "icon_*.png"
+_SHARED = ROOT / "components" / "minihub_lcd" / "ui_styles" / "_shared"
+DST_DIR = _SHARED / "images" / "devices"
+ICONS_JSON = _SHARED / "assets" / "device_icons.json"
+ICON_IDS_INC = _SHARED / "assets" / "device_icon_ids.inc"
+LEGACY_GLOB = _SHARED / "images" / "icon_*.png"
 TRANSPARENT = (0, 0, 0, 0)
 
 

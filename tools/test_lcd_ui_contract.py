@@ -22,14 +22,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from test_lcd_recipe import composed, STORE_C  # noqa: E402  (one source of symbols)
+from lcd_ui_style import available_styles, resolve  # noqa: E402
 
 LCD = ROOT / "components" / "minihub_lcd"
 LCD_H = LCD / "include" / "minihub_lcd.h"
 LCD_C = LCD / "minihub_lcd.c"
 LCD_APP_CPP = LCD / "minihub_lcd_app.cpp"
 LCD_OTA_C = ROOT / "components" / "minihub_ota" / "minihub_ota.c"
-CONTRACT = LCD / "ui_contract.json"
-UI = LCD / "ui"
+STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve()
+STYLE_ID = STYLE_MANIFEST["id"]
+CONTRACT = STYLE_DIR / "ui_contract.json"
+UI = STYLE_DIR
+SHARED = SHARED_DIR
 GEN = ROOT / "tools" / "gen_lcd_ui_contract.py"
 
 
@@ -41,11 +45,17 @@ def contract_root_assets() -> list[str]:
     return json.loads((UI / "root.json").read_text(encoding="utf-8"))["assets"]
 
 
+def asset_path(entry: str) -> Path:
+    """Resolve a root.json asset from the style layer, falling back to shared."""
+    path = UI / entry
+    return path if path.is_file() else SHARED / entry
+
+
 def ui_assets() -> list[dict]:
     out = []
     for entry in contract_root_assets():
-        path = UI / entry
-        assert path.is_file(), f"root.json lists {entry} but it is missing"
+        path = asset_path(entry)
+        assert path.is_file(), f"root.json lists {entry} but it is missing in {UI} or {SHARED}"
         out.append(json.loads(path.read_text(encoding="utf-8")))
     return out
 
@@ -124,6 +134,11 @@ def view_paths() -> tuple[set[str], set[str], set[str]]:
             # Only the shared action is real; template node ids stay relative.
             collect_actions(asset.get("node") or {}, actions)
         if isinstance(asset, dict) and asset.get("type") == "viewScreen":
+            screen_id = asset.get("id")
+            if isinstance(screen_id, str) and screen_id:
+                # Screen root itself (e.g. transient /standby) is a valid view path.
+                paths.add(f"/{screen_id}")
+                collect_actions(asset, actions)
             walk({"children": asset.get("children") or []}, f"/{asset['id']}")
     return paths, templates, actions
 
@@ -193,15 +208,41 @@ class ContractStructureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ui_contract.gen.h"
             subprocess.run(
-                [sys.executable, str(GEN), "--out", str(out)],
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
                 check=True, cwd=str(ROOT), capture_output=True, text=True,
             )
             text = out.read_text(encoding="utf-8")
         c = load_contract()
         self.assertIn(
-            f'#define LCD_COUNT_DEVICE_SLOTS {c["counts"]["device_slots"]}', text)
+            f'#define LCD_COUNT_OVERVIEW_TILES {c["counts"]["overview_tiles"]}', text)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", text)
         for key, val in c["views"].items():
             self.assertIn(f'#define LCD_VIEW_{key} "{val}"', text)
+
+    def test_firmware_macros_all_resolve(self):
+        """The opposite direction of every other check in this suite.
+
+        Firmware is built against the **union** of PACK ∪ CONTRACT styles, so
+        this check merges every shipped style's contract (not only the one
+        under test) before comparing to LCD_* macros in minihub_lcd_app.cpp.
+        """
+        # Put STYLE_ID first so baked paths match the style under test; other
+        # styles only contribute missing keys (first-wins merge).
+        others = [s for s in available_styles() if s != STYLE_ID]
+        styles_csv = ",".join([STYLE_ID] + others)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ui_contract.gen.h"
+            subprocess.run(
+                [sys.executable, str(GEN), "--styles", styles_csv, "--out", str(out)],
+                check=True, cwd=str(ROOT), capture_output=True, text=True,
+            )
+            defined = set(re.findall(r"#define\s+(LCD_[A-Z0-9_]+)",
+                                     out.read_text(encoding="utf-8")))
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        used = set(re.findall(r"\bLCD_(?:VIEW|ACTION|ENUM|COUNT|TEMPLATE)[A-Z0-9_]*", src))
+        self.assertEqual([], sorted(used - defined),
+                         "union ui_contract does not declare everything the firmware reads")
 
     def test_binding_keys_match_what_the_json_declares(self):
         """A binding the C++ writes but no node declares is applied nowhere: the
@@ -209,7 +250,7 @@ class ContractStructureTest(unittest.TestCase):
         contract's list and the JSON's declarations the same set."""
         declared = set()
         for entry in contract_root_assets():
-            asset = json.loads((UI / entry).read_text(encoding="utf-8"))
+            asset = json.loads(asset_path(entry).read_text(encoding="utf-8"))
 
             def walk(node):
                 if isinstance(node, dict):
@@ -255,27 +296,22 @@ class ContractCoverageTest(unittest.TestCase):
                 self.assertIn(made, actions, f"action pattern {key}: {made} missing")
 
     def test_counts_match_the_json_not_the_other_way_round(self):
-        """12 slots is a claim about the device-card template, not a magic 12.
-
-        Task 8 replaced the 12 pre-instantiated dev_N subtrees with one template
-        plus runtime create_view(), so the evidence moved from overview.json to
-        the contract + generated header + template asset.
-        """
+        """Device cards are dynamic: one template plus runtime create_view()
+        per filtered device, with no slot-count ceiling in the contract."""
         c = load_contract()
         spec = c["templates"]["DEVICE_CARD"]
-        self.assertEqual(spec["count_key"], "device_slots")
-        self.assertEqual(c["counts"][spec["count_key"]], c["counts"]["device_slots"])
+        self.assertNotIn("count_key", spec)
+        self.assertNotIn("device_slots", c["counts"])
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "ui_contract.gen.h"
             subprocess.run(
-                [sys.executable, str(GEN), "--out", str(out)],
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
                 check=True, cwd=str(ROOT), capture_output=True, text=True,
             )
             text = out.read_text(encoding="utf-8")
-        self.assertIn(
-            f'#define LCD_COUNT_DEVICE_SLOTS {c["counts"]["device_slots"]}', text)
-        self.assertIn(
-            f'#define LCD_TEMPLATE_DEVICE_CARD_COUNT {c["counts"]["device_slots"]}', text)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", text)
+        self.assertNotIn("LCD_TEMPLATE_DEVICE_CARD_COUNT", text)
         ids = template_children(spec["template_id"])
         self.assertTrue(set(spec["children"]).issubset(ids),
                         f"template is missing children: {set(spec['children']) - ids}")
@@ -307,18 +343,20 @@ class NoBareLiteralsTest(unittest.TestCase):
                 if ('"nav_' in line or '"filter_' in line or '"auth_' in line
                     or '"user_tap' in line or '"device_tap' in line)
                 and "LCD_ACTION" not in line
+                and "LCD_STR" not in line
+                # Manifest chrome keys (nav_button_w / nav_font_px), not actions.
+                and "read_chrome_" not in line
             ]
             self.assertEqual([], offenders, f"{f.name} still hard-codes action names")
 
     def test_slot_count_comes_from_the_contract(self):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
-        self.assertIn(
-            "constexpr int kOverviewDeviceSlots = LCD_COUNT_DEVICE_SLOTS;", src)
-        self.assertNotIn("constexpr int kOverviewDeviceSlots = 12;", src)
-        # Rule/scene form device dropdown must share the overview ceiling.
-        self.assertIn(
-            "kFormMaxDevices = static_cast<size_t>(LCD_COUNT_DEVICE_SLOTS)", src)
-        self.assertNotIn("kFormMaxDevices = 12", src)
+        # Device lists are dynamic (vector cache grown to the filtered count);
+        # no compile-time slot ceiling may come back.
+        self.assertIn("std::vector<OverviewCardCache> s_card_cache;", src)
+        self.assertNotIn("LCD_COUNT_DEVICE_SLOTS", src)
+        self.assertNotIn("kFormMaxDevices", src)
+        self.assertNotIn("UI_COUNT(device_slots)", src)
 
 
 class FilterChipTemplateTest(unittest.TestCase):
@@ -347,7 +385,8 @@ class FilterChipTemplateTest(unittest.TestCase):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
         self.assertIn("LCD_TEMPLATE_FILTER_ADAPTER_CHIP_ID", src)
         self.assertIn("LCD_ACTION_FILTER_ADAPTER", src)
-        self.assertIn("LCD_COUNT_ADAPTER_FILTER_SLOTS", src)
+        self.assertIn("ensure_adapter_filter_chip", src)
+        self.assertNotIn("UI_COUNT(adapter_filter_slots)", src)
 
 
 class DeviceTemplateTest(unittest.TestCase):
@@ -358,8 +397,133 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertEqual(spec["parent"], "/overview/overview_main/device_list")
         self.assertEqual(
             spec["children"],
-            ["icon", "name", "type", "meta", "val", "power_sw", "delete_btn", "rename_btn"])
+            ["icon", "name", "type", "meta", "val", "power_sw", "delete_btn"])
         self.assertNotIn("DEVICE_CARD", c["view_patterns"])
+
+    def test_device_card_icon_opens_detail(self):
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "templates" / "device_card.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            found = {}
+            containers = {}
+
+            def walk(node):
+                if isinstance(node, dict):
+                    nid = node.get("id")
+                    if nid == "icon":
+                        found[nid] = node
+                    if nid in ("top", "power_row", "actions"):
+                        containers[nid] = node
+                    for child in node.get("children") or []:
+                        walk(child)
+                    if isinstance(node.get("node"), dict):
+                        walk(node["node"])
+                elif isinstance(node, list):
+                    for child in node:
+                        walk(child)
+
+            walk(data)
+            self.assertEqual(1, len(found), f"{style}: device_card needs one icon")
+            icon = found["icon"]
+            self.assertTrue(any(
+                e.get("action") == "device_detail" for e in icon.get("events") or []),
+                f"{style}: icon must trigger device_detail")
+            self.assertTrue(
+                (icon.get("commonProps") or {}).get("clickable") is True,
+                f"{style}: icon must be clickable")
+            for cid in ("top", "power_row", "actions"):
+                self.assertIn(cid, containers, f"{style}: missing {cid}")
+                self.assertIs(
+                    (containers[cid].get("commonProps") or {}).get("clickable"), False,
+                    f"{style}/{cid}: must pass clicks to the card")
+
+    def test_device_tile_children_pass_clicks_to_parent(self):
+        # The home device grid puts the detail action on the tile button.
+        # Containers and images are clickable by default in Brookesia, so they
+        # swallow taps and leave only the bare tile background able to open the
+        # sheet. The map screen now builds scrollable device cards dynamically.
+        for style in ("aurora", "halo", "obsidian"):
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "screens" / "overview.json"
+            if not p.exists():
+                continue
+            data = json.loads(p.read_text(encoding="utf-8"))
+            found = []
+
+            def walk(node, in_device_grid=False):
+                if isinstance(node, dict):
+                    nid = node.get("id") or ""
+                    inside = in_device_grid or nid == "device_grid"
+                    if inside and re.fullmatch(r"tile_\d+_(?:lead|txt|ic)", nid):
+                        found.append((nid, node))
+                    for child in node.get("children") or []:
+                        walk(child, inside)
+
+            walk(data)
+            self.assertTrue(found, f"{style}/overview.json: no device tiles")
+            for nid, node in found:
+                self.assertIs(
+                    (node.get("commonProps") or {}).get("clickable"), False,
+                    f"{style}/overview.json/{nid}: must pass clicks to the tile button")
+
+        for style in ("aurora", "halo", "obsidian"):
+            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                "screens" / "map.json"
+            data = json.loads(p.read_text(encoding="utf-8"))
+            nodes = {}
+
+            def index_nodes(node):
+                if isinstance(node, dict):
+                    nid = node.get("id")
+                    if nid:
+                        nodes[nid] = node
+                    for child in node.get("children") or []:
+                        index_nodes(child)
+
+            index_nodes(data)
+            for container_id in ("device_grid", "plugin_section"):
+                self.assertIn(container_id, nodes, f"{style}/map.json: missing {container_id}")
+                self.assertIs(
+                    (nodes[container_id].get("commonProps") or {}).get("scrollable"), True,
+                    f"{style}/map.json/{container_id}: must be scrollable")
+            self.assertEqual(
+                nodes["device_grid"].get("children") or [], [],
+                f"{style}/map.json/device_grid: dynamic grid must not keep static slots")
+
+    def test_detail_title_click_starts_rename(self):
+        c = load_contract()
+        title = c["view_patterns"]["DEVICE_DETAIL_TITLE"]["format"]
+        self.assertIn("device_detail_title", title)
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            for screen in ("overview", "map"):
+                p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
+                    "screens" / f"{screen}.json"
+                if not p.exists():
+                    continue
+                data = json.loads(p.read_text(encoding="utf-8"))
+                found = []
+
+                def walk(node):
+                    if isinstance(node, dict):
+                        if node.get("id") == "device_detail_title":
+                            found.append(node)
+                        for child in node.get("children") or []:
+                            walk(child)
+                    elif isinstance(node, list):
+                        for child in node:
+                            walk(child)
+
+                walk(data)
+                if not found:
+                    continue
+                expected = "device_rename" if screen == "overview" else "map_device_rename"
+                self.assertTrue(any(
+                    any(e.get("action") == expected for e in n.get("events") or [])
+                    for n in found), f"{style}/{screen}: detail title lacks {expected}")
+                self.assertTrue(any(
+                    (n.get("commonProps") or {}).get("clickable") is True
+                    for n in found), f"{style}/{screen}: detail title must be clickable")
 
     def test_template_exists_and_has_no_indexed_slots(self):
         _, templates, actions = view_paths()
@@ -391,7 +555,11 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertIn("->destroy_view(", src)
         self.assertIn("ev.path", src)
         self.assertIn("LCD_ACTION_DEVICE_TAP", src)
-        self.assertNotIn("device_tap_%d", src)
+        # No bare literal format string for device taps; C++ must use the
+        # generated LCD_ACTION_PATTERN_* macros. Comments may mention the
+        # legacy name (e.g. "prefer overview_device_tap_%d"), so only reject
+        # an actual string literal passed to snprintf.
+        self.assertNotIn('"device_tap_%d"', src)
 
     def test_instance_prefix_and_format_agree(self):
         spec = load_contract()["templates"]["DEVICE_CARD"]
@@ -406,11 +574,12 @@ class DeviceTemplateTest(unittest.TestCase):
         c = load_contract()
         spec = c["templates"]["DEVICE_PARAM_ROW"]
         self.assertEqual(spec["template_id"], "device_param_row")
-        self.assertEqual(spec["count_key"], "param_slots")
-        self.assertEqual(c["counts"]["param_slots"], 16)
+        self.assertNotIn("count_key", spec)
+        self.assertNotIn("param_slots", c["counts"])
+        # Detail modal is hosted on overview or map; parent keeps %s for detail_host_screen().
         self.assertEqual(
             spec["parent"],
-            "/overview/device_detail_modal/device_detail_card/device_detail_params")
+            "/%s/device_detail_modal/device_detail_card/device_detail_params")
         paths, templates, actions = view_paths()
         self.assertIn("device_param_row", templates)
         self.assertIn("/overview/device_detail_modal", paths)
@@ -422,6 +591,7 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertIn("LCD_TEMPLATE_DEVICE_PARAM_ROW_ID", src)
         self.assertIn("LCD_ACTION_DEVICE_DETAIL_CLOSE", src)
         self.assertIn("refresh_device_detail", src)
+        self.assertIn("std::vector<DetailParamSlot> s_detail_params;", src)
 
     def test_template_image_refs_exist_in_image_sets(self):
         """Brookesia fails UI load if a template default `${image.id}` is missing."""
@@ -481,7 +651,16 @@ class FontContractTest(unittest.TestCase):
 
     def test_freetype_sc_font_is_required(self):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
-        self.assertIn("/data/ui/fonts/minihub_sc.otf", src)
+        # Shared layer (fonts/icons/i18n) stages to /data/ui/shared, not a flat
+        # /data/ui tree; every consumer of the subset must use the shared path.
+        font_header = (LCD / "lcd_font_stream.h").read_text(encoding="utf-8")
+        self.assertIn('#define LCD_SC_FONT_PATH "/data/ui/shared/fonts/minihub_sc.otf"', font_header)
+        self.assertIn("kScFontPath = LCD_SC_FONT_PATH;", src)
+        self.assertIn("sc.primary_src = kScFontPath;", src)
+        overlay = (LCD / "minihub_lcd_module_auth.cpp").read_text(encoding="utf-8")
+        self.assertIn("SC_FONT_PATH = LCD_SC_FONT_PATH;", overlay,
+                      "module-auth overlay stats a stale font path and falls back to "
+                      "LV_FONT_DEFAULT, so its CJK labels render as tofu")
         self.assertIn('sc.id = "sc_14"', src)
         self.assertIn('set_default_font_for_language("zh", "sc_14")', src)
         self.assertNotIn('"cjk_16"', src)
@@ -618,13 +797,10 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_contract_declares_the_store_row_tap_pattern(self):
         c = load_contract()
-        patterns = c["action_patterns"]
-        self.assertIn("STORE_ROW_TAP", patterns)
-        spec = patterns["STORE_ROW_TAP"]
-        self.assertEqual("store_row_tap_%s_%d", spec["format"])
-        self.assertEqual(["store_row_prefixes", "store_row_slots"], spec["args"])
         self.assertNotIn("STORE_ROW_TAP", c["actions"],
-                         "the shared row action is exactly what the loader rejects")
+                         "the shared row action must not exist")
+        self.assertNotIn("STORE_ROW_TAP", c["action_patterns"],
+                         "store rows are created dynamically without static slot actions")
 
     def test_contract_declares_the_choice_sheet_views(self):
         views = load_contract()["views"]
@@ -634,21 +810,16 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_every_store_row_owns_a_unique_tap_action(self):
         store = screen_asset("store")
-        c = load_contract()
-        prefixes = c["enums"]["store_row_prefixes"]
-        slots = c["counts"]["store_row_slots"]
-        seen = []
-        for prefix in prefixes:
-            for i in range(slots):
-                ident = f"{prefix}_row_{i}"
-                node = find_node(store, ident)
-                self.assertIsNotNone(node, f"store.json has no row {ident}")
-                expected = f"store_row_tap_{prefix}_{i}"
-                self.assertEqual([expected], node_actions(node),
-                                 f"row {ident} must own exactly {expected}")
-                seen.append(expected)
-        self.assertEqual(len(seen), len(set(seen)),
-                         "every row needs its own action name")
+        for sec_id in ("avail_section", "pack_section", "mod_section"):
+            sec = find_node(store, sec_id)
+            self.assertIsNotNone(sec, f"store.json has no {sec_id}")
+            for ch in sec.get("children") or []:
+                self.assertFalse(
+                    re.fullmatch(r"(avail|pack|mod|upd)_row_\d+", ch.get("id") or ""),
+                    f"{sec_id} must not keep static row {ch.get('id')}")
+        avail = find_node(store, "avail_section")
+        self.assertIs((avail.get("commonProps") or {}).get("scrollable"), True,
+                      "avail_section must be scrollable")
 
     def test_choice_sheet_is_a_hidden_sibling_of_store_main(self):
         store = screen_asset("store")
@@ -671,10 +842,10 @@ class StoreActionsTest(unittest.TestCase):
 
     def test_cpp_reads_the_row_index_from_the_event_path(self):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
-        self.assertTrue("LCD_ACTION_PATTERN_STORE_ROW_TAP" in src,
-                        "C++ is missing LCD_ACTION_PATTERN_STORE_ROW_TAP")
+        self.assertIn("create_dynamic_store_row(", src,
+                      "C++ must build scrollable store rows dynamically")
         self.assertNotIn("LCD_ACTION_STORE_ROW_TAP", src,
-                         "the shared row action is gone; the pattern replaced it")
+                         "the shared row action must not return")
         for macro in ("LCD_VIEW_STORE_MODAL", "LCD_VIEW_STORE_MODAL_TITLE",
                       "LCD_VIEW_STORE_MODAL_MSG", "LCD_VIEW_STORE_MODAL_INSTALL",
                       "LCD_VIEW_STORE_MODAL_UNINSTALL"):
@@ -712,7 +883,7 @@ class StoreActionsTest(unittest.TestCase):
         predicate = src[src.index("bool store_is_plugin("):src.index("void refresh_store_rows(")]
         self.assertIn('!cJSON_IsFalse(cJSON_GetObjectItem(item, "managed"))', predicate)
         rows = src[src.index("void refresh_store_rows("):src.index("cJSON *read_local_store_catalog()")]
-        self.assertIn("!store_is_plugin(item)", rows[:rows.index("match_at[nmatch++]")])
+        self.assertIn("!store_is_plugin(item)", rows[:rows.index("s_store_rows[section].push_back")])
         self.assertNotIn("adapter: ", rows)
         for field in ('"config_only"', '"upgrade_available"', '"binary_stale"'):
             self.assertIn(field, rows)
@@ -758,12 +929,16 @@ class StoreActionsTest(unittest.TestCase):
         body = body[:body.index("\n}")]
         self.assertFalse("store_set_tab(true);" in body,
                          "a refresh must re-apply the current tab, not reset it")
-        self.assertTrue("store_set_tab(s_store_tab_available);" in body,
+        self.assertTrue("store_set_tab(s_store_tab);" in body,
                         "refresh must re-apply the remembered tab")
-        tab = src[src.index("void store_set_tab(bool available)"):]
+        tab = src[src.index("void store_set_tab(StoreTab tab)"):]
         tab = tab[:tab.index("\n}")]
-        self.assertTrue("s_store_tab_available = available;" in tab,
+        self.assertTrue("s_store_tab = tab;" in tab,
                         "store_set_tab must remember the choice")
+        self.assertIn("LCD_ACTION_STORE_TAB_UPDATES", src,
+                      "the third 更新 tab must be wired")
+        self.assertIn("create_dynamic_store_row(sec_obj, 3,", src,
+                      "updates rows must open the same choice sheet")
 
     def test_sheet_acts_on_the_identity_captured_when_it_opened(self):
         """The row cache is rebuilt by every refresh, so an index held while the
@@ -772,11 +947,11 @@ class StoreActionsTest(unittest.TestCase):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
         self.assertTrue("StoreRowInfo s_store_selected{};" in src,
                         "the sheet needs a snapshot of the row it was opened on")
-        show = src[src.index("void store_sheet_show("):]
+        show = src[src.index("void store_sheet_show(int section, int index)\n{"):]
         show = show[:show.index("\n}")]
         self.assertTrue("s_store_selected = info;" in show,
                         "store_sheet_show must capture the row")
-        run = src[src.index("void store_sheet_run("):]
+        run = src[src.index("void store_sheet_run(StoreOp op)\n{"):]
         run = run[:run.index("\n}")]
         self.assertFalse("s_store_index" in run,
                          "the button must not re-resolve a live row index")
@@ -789,27 +964,54 @@ class TimezonePickerTest(unittest.TestCase):
     def test_contract_declares_the_dropdown_and_action(self):
         c = load_contract()
         self.assertIn("SYSTEM_TZ", c["views"])
-        self.assertEqual("/system/system_main/sys_grid/sys_tz_row/sys_tz_val",
-                         c["views"]["SYSTEM_TZ"])
+        path = c["views"]["SYSTEM_TZ"]
+        self.assertTrue(path.endswith("/sys_tz_val"),
+                        f"SYSTEM_TZ must end with /sys_tz_val, got {path!r}")
+        # Packed styles use sys_row_pref; cobalt classic uses sys_grid.
+        self.assertIsNotNone(find_node(screen_asset("system"), "sys_tz_val"))
         self.assertIn("SYSTEM_TZ_PICK", c["actions"])
         self.assertEqual("system_tz_pick", c["actions"]["SYSTEM_TZ_PICK"])
 
     def test_tz_and_lang_rows_sit_after_modstore_before_wifi(self):
-        """User asked for tz/lang AFTER 模块仓库; network moved to the Config page."""
+        """Lang/tz live on System; Wi-Fi stays on Config (layout varies by style)."""
         system = screen_asset("system")
         main = next(n for n in system["children"] if n["id"] == "system_main")
-        grid = next(n for n in main["children"] if n["id"] == "sys_grid")
-        ids = [n["id"] for n in grid["children"]]
-        self.assertIn("sys_tz_row", ids)
-        self.assertIn("sys_lang_row", ids)
-        self.assertLess(ids.index("sys_card_modstore"), ids.index("sys_tz_row"))
-        self.assertNotIn("sys_card_wifi", ids)
-        config = screen_asset("config")
-        cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
-        cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
-        cfg_ids = [n["id"] for n in cfg_grid["children"]]
-        self.assertIn("sys_card_wifi", cfg_ids)
-        self.assertIn("sys_card_adapters", cfg_ids)
+        ids = [n["id"] for n in main["children"]]
+        self.assertNotIn("sys_card_wifi", ids,
+                         "Wi-Fi card must not sit on the System screen")
+        if "sys_row_pref" in ids:
+            # Packed styles (aurora/halo/obsidian): metrics → pref (lang/tz).
+            self.assertIn("sys_metrics_3", ids)
+            self.assertLess(ids.index("sys_metrics_3"), ids.index("sys_row_pref"))
+            pref = next(n for n in main["children"] if n["id"] == "sys_row_pref")
+            pref_ids = [n["id"] for n in pref["children"]]
+            self.assertIn("sys_tz_row", pref_ids)
+            self.assertIn("sys_lang_row", pref_ids)
+            config = screen_asset("config")
+            cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
+            cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
+            cfg_ids = [n["id"] for n in cfg_grid["children"]]
+            self.assertIn("sys_wifi_row", cfg_ids)
+            self.assertIn("sys_eth_row", cfg_ids)
+            self.assertIn("sys_card_adapters", cfg_ids)
+            wifi_row = next(n for n in cfg_grid["children"] if n["id"] == "sys_wifi_row")
+            net_ids = [n["id"] for n in wifi_row["children"]]
+            self.assertIn("sys_card_wifi", net_ids)
+            self.assertLess(cfg_ids.index("sys_wifi_row"), cfg_ids.index("sys_card_adapters"))
+        else:
+            # Cobalt classic: tz/lang under sys_grid; Wi-Fi/adapters on Config.
+            self.assertIn("sys_grid", ids)
+            grid = next(n for n in main["children"] if n["id"] == "sys_grid")
+            grid_ids = [n["id"] for n in grid["children"]]
+            self.assertIn("sys_tz_row", grid_ids)
+            self.assertIn("sys_lang_row", grid_ids)
+            config = screen_asset("config")
+            cfg_main = next(n for n in config["children"] if n["id"] == "config_main")
+            cfg_grid = next(n for n in cfg_main["children"] if n["id"] == "sys_grid")
+            cfg_ids = [n["id"] for n in cfg_grid["children"]]
+            self.assertIn("sys_card_wifi", cfg_ids)
+            self.assertIn("sys_card_adapters", cfg_ids)
+            self.assertLess(cfg_ids.index("sys_card_wifi"), cfg_ids.index("sys_card_adapters"))
 
     def test_system_json_uses_a_dropdown_node(self):
         system = screen_asset("system")
@@ -848,6 +1050,246 @@ class TimezonePickerTest(unittest.TestCase):
             self.assertTrue(f'"{key}"' in src, f"C++ never writes binding key {key}")
 
 
+class ShellLayoutTest(unittest.TestCase):
+    """Shell geometry and the QR slot lookup must follow the selected style."""
+
+    def test_pin_shell_geometry_uses_generated_layout(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("#include \"lcd_shell_layout.gen.h\"", src)
+        self.assertIn("LCD_SHELL_SIDEBAR_W", src)
+        self.assertIn("LCD_SHELL_MAIN_W", src)
+        self.assertNotIn("lv_obj_set_size(sidebar, kShellSidebarW", src,
+                         "shell geometry fell back to the hard-coded left rail")
+        pin = src[src.index("void pin_shell_geometry("):]
+        pin = pin[:pin.index("\nvoid pin_screen_shell_layout(")]
+        self.assertIn("s_shell.channel_bar.h", pin)
+        self.assertIn("status_strip_h", pin)
+        self.assertNotIn("kChannelBarH", pin)
+        self.assertNotIn("kChannelBarReserve", pin)
+        self.assertIn("shell_main_content_h()", src)
+        self.assertIn("panel_width()", src)
+        self.assertNotIn("lv_obj_set_size(s_channel_bar, 800,", src)
+        self.assertNotIn("lv_obj_set_size(s_sb_root, 800,", src)
+        self.assertIn("overview_device_page_slots()", src)
+        self.assertNotIn("LCD_COUNT_OVERVIEW_TILES < 8", src,
+                         "do not hard-require eight overview tiles in C")
+
+    def test_qr_slot_lookup_is_path_based(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_VIEW_PATTERN_WEB_QR_SLOT", src)
+        body = src[src.index("static lv_obj_t *find_visible_web_qr_slot()"):]
+        body = body[:body.index("\n}")]
+        self.assertIn("find_view", body,
+                      "QR slot must be resolved from the declared view path")
+
+    def test_device_grid_comes_from_the_manifest(self):
+        """The tile grid is declared, not branched.
+
+        The firmware used to pick cols / tile height with shell_is_bottom(), which
+        forced every non-bottom style into 2x2 tiles. manifest.json ->
+        shell.device_grid now carries it, so a style that draws 4 across says so.
+        """
+        manifest = json.loads((STYLE_DIR / "manifest.json").read_text(encoding="utf-8"))
+        declared = (manifest.get("shell") or {}).get("device_grid") or {}
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "layout.h"
+            subprocess.run([sys.executable, str(script), "--style", STYLE_ID,
+                            "--out", str(out)], check=True, capture_output=True)
+            h = out.read_text(encoding="utf-8")
+        for key, macro in (("cols", "LCD_SHELL_DEVICE_COLS"),
+                           ("rows", "LCD_SHELL_DEVICE_ROWS"),
+                           ("tile_h", "LCD_SHELL_DEVICE_TILE_H"),
+                           ("gap", "LCD_SHELL_DEVICE_GAP"),
+                           ("row_gap", "LCD_SHELL_DEVICE_ROW_GAP")):
+            if key in declared:
+                self.assertIn(f"#define {macro:<24s} {declared[key]}", h,
+                              f"manifest device_grid.{key} did not reach {macro}")
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        # C++ now defines shell_device_tile_h() without `inline`; match the
+        # definition, not the old signature.
+        def_start = src.index("static lv_coord_t shell_device_tile_h()")
+        body = src[def_start:]
+        body = body[:body.index("/* Device card width")]
+        self.assertNotIn("shell_is_bottom()", body,
+                         "the tile grid fell back to a per-shell branch")
+        self.assertIn("s_shell.device_cols", src)
+
+    def test_generated_shell_header_matches_manifest(self):
+        manifest = json.loads((STYLE_DIR / "manifest.json").read_text(encoding="utf-8"))
+        shell = manifest.get("shell") or {}
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "layout.h"
+            subprocess.run([sys.executable, str(script), "--style", STYLE_ID,
+                            "--out", str(out)], check=True, capture_output=True)
+            h = out.read_text(encoding="utf-8")
+        expected_mode = {"sidebar": 0, "bottom": 1, "grid": 2}[shell.get("layout", "sidebar")]
+        self.assertIn(f'#define LCD_UI_STYLE_ID          "{STYLE_ID}"', h)
+        self.assertIn(f"#define LCD_SHELL_LAYOUT_MODE    {expected_mode}", h)
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_UI_STYLE_ID", src)
+        self.assertNotIn("CONFIG_MINIHUB_LCD_UI_DEFAULT_AURORA", src,
+                         "C must not re-list DEFAULT style ids; use LCD_UI_STYLE_ID")
+        bsb = shell.get("bottom_status_bar") or {}
+        if "h" in bsb:
+            self.assertIn(f"#define LCD_SHELL_BOTTOM_SB_H            {bsb['h']}", h)
+            self.assertIn("s_shell.bottom_status_bar", src)
+            self.assertNotIn("kBottomStatusBarH", src)
+            self.assertNotIn("kSbClockW", src)
+            clk = (bsb.get("clock") or {}).get("time") or {}
+            if "font_px" in clk:
+                self.assertIn(
+                    f"#define LCD_SHELL_BOTTOM_SB_CLOCK_TIME_FONT_PX {clk['font_px']}", h)
+                self.assertIn("sb.clock_time", src)
+                self.assertNotIn("sb_label(clock, 10, 3, 96, 18", src)
+        # Button chrome must not overwrite JSON size/radius.
+        self.assertNotIn("lv_obj_set_size(obj, width, height)", src,
+                         "apply_button_chrome_at must not force button geometry")
+        chrome = src[src.index("static void apply_button_chrome_at("):]
+        chrome = chrome[:chrome.index("\nstatic void apply_detail_button_chrome(")]
+        self.assertNotIn("lv_obj_set_style_radius(obj, radius", chrome)
+        ch = shell.get("channel_bar") or {}
+        if "h" in ch:
+            self.assertIn(f"#define LCD_SHELL_CHANNEL_H              {ch['h']}", h)
+            self.assertIn("s_shell.channel_bar", src)
+            self.assertNotIn("kChannelBarH", src)
+            self.assertNotIn("kChannelSlotToPager", src)
+            self.assertIsInstance(ch.get("nav"), list)
+            self.assertGreaterEqual(len(ch["nav"]), 1)
+        # Remaining chrome: strip / metrics / qr / map / keyboard / badges / pager.
+        self.assertNotIn("kStatusPillH", src)
+        self.assertNotIn("kWebQrSize", src)
+        self.assertNotIn("kMapCanvasW", src)
+        self.assertNotIn("kOverviewMetricsMinH", src)
+        self.assertNotIn("kPagerStationCount", src)
+        self.assertIn("s_shell.status_strip", src)
+        self.assertIn("s_shell.overview_metrics", src)
+        self.assertIn("s_shell.web_qr", src)
+        self.assertIn("s_shell.map_canvas", src)
+        self.assertIn("s_shell.floating_keyboard", src)
+        self.assertIn("s_shell.overview_badges", src)
+        self.assertIn("s_shell.pager", src)
+        self.assertIn("LCD_SHELL_PAGER_NAV_FMT", src)
+        self.assertIn("LCD_SCREEN_OVERVIEW", src)
+        pager = shell.get("pager") or {}
+        if "stations" in pager:
+            self.assertIn(f"#define LCD_SHELL_PAGER_N                {len(pager['stations'])}", h)
+            self.assertIn("LCD_SHELL_PAGER_SCREENS", h)
+        st = shell.get("status_strip") or {}
+        if "pill_h" in st:
+            self.assertIn(f"#define LCD_SHELL_STRIP_PILL_H           {st['pill_h']}", h)
+        om = shell.get("overview_metrics") or {}
+        if "min_row_h" in om:
+            self.assertIn(f"#define LCD_SHELL_OM_MIN_ROW_H           {om['min_row_h']}", h)
+        self.assertNotIn("lv_obj_set_size(face, 18, 18)", src)
+        self.assertNotIn("lv_obj_set_size(s_channel_eth_icon, 24, 24)", src)
+        self.assertIn("s_shell.overview_badges.icon_time", src)
+        self.assertIn("s_shell.eth_draw", src)
+        self.assertIn("LCD_SHELL_STORE_SECTIONS_MAX", src)
+        self.assertIn("s_shell.wifi_icon_src_w", src)
+        ob = shell.get("overview_badges") or {}
+        if (ob.get("icons") or {}).get("time"):
+            face = (ob["icons"]["time"].get("face") or {})
+            if "size" in face:
+                self.assertIn(
+                    f"#define LCD_SHELL_BADGE_FACE_SIZE        {face['size']}", h)
+
+    def test_standby_clock_enabled_for_shipped_styles(self):
+        styles = LCD / "ui_styles"
+        # Cobalt is the classic always-on panel; the three preview skins idle into
+        # the standby clock. Keyed per style so a new style cannot skip this gate.
+        expected = {"aurora": True, "cobalt": False, "halo": True, "obsidian": True}
+        self.assertEqual(sorted(expected), sorted(available_styles()),
+                         "ui_styles/index.json drifted from the standby expectation table")
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        for style_id, enabled in expected.items():
+            manifest = json.loads(
+                (styles / style_id / "manifest.json").read_text(encoding="utf-8"))
+            standby = manifest.get("standby") or {}
+            self.assertEqual(enabled, bool(standby.get("enabled")),
+                             f"{style_id}: standby.enabled")
+            self.assertEqual(30, standby.get("idle_seconds"),
+                             f"{style_id}: standby.idle_seconds")
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / "layout.h"
+                subprocess.run([sys.executable, str(script), "--style", style_id,
+                                "--out", str(out)], check=True, capture_output=True)
+                h = out.read_text(encoding="utf-8")
+            self.assertIn(f"#define LCD_STANDBY_ENABLED      {1 if enabled else 0}", h)
+            if enabled:
+                self.assertIn("#define LCD_STANDBY_IDLE_MS      30000", h)
+            panel = standby.get("panel") or {}
+            self.assertEqual(
+                {"x", "y", "w", "h"}, set(panel.keys()),
+                f"{style_id}: standby.panel must declare x/y/w/h")
+            for key in ("x", "y", "w", "h"):
+                self.assertIsInstance(panel[key], int, f"{style_id}: panel.{key}")
+            self.assertGreaterEqual(panel["w"], 1)
+            self.assertGreaterEqual(panel["h"], 1)
+            self.assertIn(f"#define LCD_STANDBY_X            {panel['x']}", h)
+            self.assertIn(f"#define LCD_STANDBY_Y            {panel['y']}", h)
+            self.assertIn(f"#define LCD_STANDBY_W            {panel['w']}", h)
+            self.assertIn(f"#define LCD_STANDBY_H            {panel['h']}", h)
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("lv_display_get_inactive_time", src)
+        self.assertIn("standby_poll()", src)
+        self.assertIn("push_transient_screen", src)
+        self.assertIn("pop_transient_screen", src)
+        self.assertIn("LCD_ACTION_STANDBY_WAKE", src)
+        self.assertIn("LCD_VIEW_STANDBY_TIME", src)
+        # Pin uses s_shell.standby_* from JSON — not display-resolution literals.
+        self.assertIn("s_shell.standby_x", src)
+        self.assertIn("s_shell.standby_w", src)
+        self.assertIn('cJSON_GetObjectItem(standby, "panel")', src)
+        for style_id in expected:
+            standby = json.loads(
+                (styles / style_id / "screens" / "standby.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(standby.get("id"), "standby")
+            place = standby.get("placement") or {}
+            panel = (json.loads(
+                (styles / style_id / "manifest.json").read_text(encoding="utf-8")
+            ).get("standby") or {}).get("panel") or {}
+            self.assertEqual(place.get("x"), f"{panel['x']}dp",
+                             f"{style_id}: standby.json placement.x vs manifest panel")
+            self.assertEqual(place.get("y"), f"{panel['y']}dp",
+                             f"{style_id}: standby.json placement.y vs manifest panel")
+            self.assertEqual(place.get("width"), f"{panel['w']}dp",
+                             f"{style_id}: standby.json placement.width vs manifest panel")
+            self.assertEqual(place.get("height"), f"{panel['h']}dp",
+                             f"{style_id}: standby.json placement.height vs manifest panel")
+            # Brookesia Absolute mode ignores align and uses raw x/y — negative
+            # bottom/right offsets then hang past the top-left of the screen.
+            def _aligned_must_be_relative(node, where):
+                if isinstance(node, dict):
+                    pl = node.get("placement") or {}
+                    if (pl.get("mode") == "absolute" and "align" in pl
+                            and node.get("id") != "standby"):
+                        self.fail(
+                            f"{style_id} {where}: absolute+align is ignored; use relative")
+                    for i, c in enumerate(node.get("children") or []):
+                        _aligned_must_be_relative(
+                            c, f"{where}/{node.get('id', i)}")
+            _aligned_must_be_relative(standby, "standby")
+            self.assertNotIn(
+                "standby",
+                json.loads((styles / style_id / "flows" / "main.json").read_text(
+                    encoding="utf-8")).get("screens") or [],
+                f"{style_id}: standby must stay out of main flow screens")
+            root_assets = json.loads(
+                (styles / style_id / "root.json").read_text(encoding="utf-8")
+            ).get("assets") or []
+            self.assertIn("screens/standby.json", root_assets)
+            contract = json.loads(
+                (styles / style_id / "ui_contract.json").read_text(encoding="utf-8"))
+            for key in ("STANDBY", "STANDBY_TIME", "STANDBY_DATE", "STANDBY_ENV",
+                        "STANDBY_STATUS", "STANDBY_HINT", "STANDBY_WIFI",
+                        "STANDBY_ETH", "STANDBY_WIFI_CAP", "STANDBY_ETH_CAP"):
+                self.assertIn(key, contract["views"], f"{style_id} missing view {key}")
+            self.assertEqual(contract["actions"].get("STANDBY_WAKE"), "standby_wake")
+
+
 class CommonPropsSchemaTest(unittest.TestCase):
     """A commonProps key written at node top level is silently dropped.
 
@@ -884,10 +1326,49 @@ class CommonPropsSchemaTest(unittest.TestCase):
                     walk(item, where)
 
         for entry in contract_root_assets():
-            path = UI / entry
+            path = asset_path(entry)
             walk(json.loads(path.read_text(encoding="utf-8")), entry)
         self.assertEqual([], offenders,
                          "move these into commonProps; the parser drops them silently")
+
+
+class NodePropsSchemaTest(unittest.TestCase):
+    """Type-specific *Props must sit on a node that accepts them.
+
+    Brookesia's parser rejects `labelProps` on anything but label/checkbox
+    (parser_node.cpp). This is a runtime parse error: the whole document fails
+    to mount and the panel stays blank. The contract suite must catch it
+    statically; `device_segments` once shipped three `button` nodes carrying
+    `labelProps` directly and bricked the UI on the board.
+    """
+
+    TYPE_PROPS = {"labelProps": ("label", "checkbox")}
+
+    def test_type_specific_props_match_node_type(self):
+        offenders = []
+
+        def walk(node, where):
+            if isinstance(node, dict):
+                here = f"{where}/{node['id']}" if node.get("id") else where
+                t = node.get("type")
+                for key, allowed in self.TYPE_PROPS.items():
+                    if key in node and t not in allowed:
+                        offenders.append(
+                            f"{here}: '{key}' on type '{t}' (allowed: {allowed})")
+                for child in (node.get("children") or []):
+                    walk(child, here)
+                if isinstance(node.get("node"), dict):
+                    walk(node["node"], here)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item, where)
+
+        files = [asset_path(e) for e in contract_root_assets()]
+        files += sorted((UI / "templates").glob("*.json"))
+        for path in files:
+            walk(json.loads(path.read_text(encoding="utf-8")), str(path.relative_to(ROOT)))
+        self.assertEqual([], offenders,
+                         "Brookesia rejects these at parse time; wrap in a child node")
 
 
 class ActionUniquenessTest(unittest.TestCase):
@@ -926,7 +1407,7 @@ class ActionUniquenessTest(unittest.TestCase):
                     walk(item, rel, prefix)
 
         for entry in contract_root_assets():
-            path = UI / entry
+            path = asset_path(entry)
             if not path.is_file():
                 continue
             asset = json.loads(path.read_text(encoding="utf-8"))
@@ -947,14 +1428,45 @@ class ActionUniquenessTest(unittest.TestCase):
             "one action name may own only one node; the loader rejects the whole "
             "document otherwise (brookesia validator.cpp:564)")
 
+    def test_every_style_has_unique_action_owners(self):
+        """The on-device loader parses the selected style, not just the
+        default one. A duplicate action in any pack fails the whole UI mount."""
+        from pathlib import Path as _Path
+
+        offenders = []
+        for style in ("cobalt", "aurora", "halo", "obsidian"):
+            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / style
+            owners: dict[str, set[str]] = {}
+
+            def walk(node, prefix: str, sink: dict[str, set[str]]) -> None:
+                if not isinstance(node, dict):
+                    return
+                ident = node.get("id")
+                here = f"{prefix}/{ident}" if ident else prefix
+                for e in node.get("events") or []:
+                    if isinstance(e, dict) and isinstance(e.get("action"), str):
+                        sink.setdefault(e["action"], set()).add(here)
+                for child in node.get("children") or []:
+                    walk(child, here, sink)
+
+            screen_owners: dict[str, set[str]] = {}
+            for path in sorted((base / "screens").glob("*.json")):
+                asset = json.loads(path.read_text(encoding="utf-8"))
+                if asset.get("type") == "viewScreen":
+                    walk(asset, f"{asset.get('id')}/", screen_owners)
+            owners = screen_owners
+            for action, owned in owners.items():
+                if len(owned) > 1:
+                    offenders.append(f"{style}: {action} -> {sorted(owned)}")
+        self.assertEqual([], offenders,
+                         "each style pack must have globally unique action owners")
+
     def test_the_shared_row_action_does_not_come_back(self):
-        """Regression guard for the exact shape that broke the device."""
+        """Regression guard: static shared store_row_tap actions must stay absent."""
         owners = self.owners()
         self.assertNotIn("store_row_tap", owners)
         rows = [a for a in owners if a.startswith("store_row_tap_")]
-        self.assertEqual(12, len(rows), "the twelve store rows each own one action")
-        for action in rows:
-            self.assertEqual(1, len(owners[action]), f"{action} owns {owners[action]}")
+        self.assertEqual(0, len(rows), "dynamic store rows must not declare static actions")
 
 
 class LcdI18nTest(unittest.TestCase):
@@ -962,28 +1474,93 @@ class LcdI18nTest(unittest.TestCase):
 
     def test_generated_language_assets_are_current(self):
         result = subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "gen_lcd_i18n.py"), "--check"],
+            [sys.executable, str(ROOT / "tools" / "gen_lcd_i18n.py"),
+             "--source", str(SHARED / "i18n" / "strings.json"),
+             "--constants", str(SHARED / "constants"), "--check"],
             cwd=str(ROOT), capture_output=True, text=True)
         self.assertEqual(
             0, result.returncode,
             "run tools/gen_lcd_i18n.py to refresh the language assets: "
             + result.stdout + result.stderr)
 
+    def test_standby_clock_strings_are_translated(self):
+        strings = json.loads(
+            (SHARED / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
+        keys = ("standby_wake_hint", "standby_date_fmt", "standby_weekdays",
+                "standby_temp_lbl", "standby_humidity_lbl", "standby_on_lbl",
+                "standby_no_data", "standby_status_fmt", "standby_status_ok",
+                "standby_clock_unset", "standby_time_pending")
+        for key in keys:
+            self.assertIn(key, strings, f"missing standby i18n key {key}")
+            self.assertTrue(strings[key].get("zh") and strings[key].get("en"),
+                            f"standby i18n key {key} needs zh and en")
+
     def test_every_string_reference_has_a_dictionary_key(self):
         strings = json.loads(
-            (UI / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
+            (SHARED / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
         refs = set()
-        for path in UI.rglob("*.json"):
-            rel = path.relative_to(UI).as_posix()
-            if rel == "i18n/strings.json" or rel.startswith("constants/i18n_"):
-                continue
-            refs.update(re.findall(
-                r"\$\{constant\.strings\.([a-z0-9_]+)\}",
-                path.read_text(encoding="utf-8")))
+        for base in (UI, SHARED):
+            for path in base.rglob("*.json"):
+                rel = path.relative_to(base).as_posix()
+                if (rel in ("i18n/strings.json", "manifest.json", "index.json",
+                            "ui_contract.json") or rel.startswith("constants/i18n_")):
+                    continue
+                refs.update(re.findall(
+                    r"\$\{constant\.strings\.([a-z0-9_]+)\}",
+                    path.read_text(encoding="utf-8")))
         missing = sorted(refs - set(strings))
         self.assertEqual([], missing,
                          "UI JSON references undefined i18n keys: " + repr(missing))
         self.assertTrue(refs, "no ${constant.strings.*} references found")
+
+
+class RuntimePackContractTest(unittest.TestCase):
+    """The flashed UI pack is the runtime source of view paths and slot counts.
+
+    Firmware keeps baked paths only as fallbacks for packs that omit a key;
+    the pack's own ui_contract.json is loaded lazily for the active style.
+    """
+
+    def test_pack_contract_is_shipped(self):
+        src = (ROOT / "tools" / "minify_lcd_ui_assets.py").read_text(encoding="utf-8")
+        self.assertNotIn('"ui_contract.json",  # Host compile-time', src,
+                         "ui_contract.json must be published inside the UI pack")
+
+    def test_generated_header_exposes_runtime_key_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ui_contract.gen.h"
+            subprocess.run(
+                [sys.executable, str(GEN), "--contract", str(CONTRACT),
+                 "--style", STYLE_ID, "--out", str(out)],
+                check=True, cwd=str(ROOT), capture_output=True, text=True,
+            )
+            text = out.read_text(encoding="utf-8")
+        c = load_contract()
+        self.assertIn("struct LcdUiContractEntry", text)
+        self.assertIn("inline constexpr LcdUiContractEntry kLcdViewContract[]", text)
+        self.assertIn("inline constexpr LcdUiContractEntry kLcdActionContract[]", text)
+        for key in c["views"]:
+            self.assertIn(f"#define LCD_VIEW_KEY_{key} \"{key}\"", text)
+        for key in c["actions"]:
+            self.assertIn(f"#define LCD_ACTION_KEY_{key} \"{key}\"", text)
+
+    def test_firmware_routes_paths_and_counts_through_the_pack(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn('#include "minihub_lcd_ui_contract.h"', src)
+        self.assertIn("lcd_ui_contract_load(s_ui_style_id)", src)
+        self.assertIn("return s_lcd.runtime->find_view(s_lcd.document_id, lcd_ui_remap_view(path));",
+                      src)
+        self.assertIn("s_lcd.document_id, lcd_ui_remap_action(action)", src)
+        self.assertIn("#define UI_COUNT(field) (lcd_ui_runtime_counts()->field)", src)
+        self.assertNotIn("for (int i = 0; i < LCD_COUNT_OVERVIEW_TILES; i++)", src)
+        self.assertNotIn("for (int i = 0; i < LCD_COUNT_STORE_AVAIL_ROWS; i++)", src)
+
+    def test_loader_falls_back_to_compile_time_caps(self):
+        src = (LCD / "minihub_lcd_ui_contract.cpp").read_text(encoding="utf-8")
+        self.assertIn("void fill_default_counts()", src)
+        self.assertIn("s_counts.overview_tiles = LCD_COUNT_OVERVIEW_TILES;", src)
+        self.assertNotIn("s_counts.device_slots", src)
+        self.assertNotIn("s_counts.rule_slots", src)
 
 
 if __name__ == "__main__":

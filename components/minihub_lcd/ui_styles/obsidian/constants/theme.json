@@ -1,0 +1,44 @@
+{
+  "type": "constant",
+  "data": {
+    "theme": {
+      "bg": "#0d1117",
+      "sidebar": "#121a24",
+      "card": "#1c2531",
+      "card2": "#253040",
+      "tile": "#1c2531",
+      "border": "#2c3848",
+      "outline": "#2c3848",
+      "text": "#f2f5fa",
+      "muted": "#aab6c8",
+      "dim": "#758399",
+      "accent": "#5b8cff",
+      "accent2": "#8fb2ff",
+      "ok": "#2fd39b",
+      "warn": "#f2b84b",
+      "bad": "#ff6b6b",
+      "weather": "#f0b429",
+      "badge_weather": "#2c6f9e",
+      "badge_scene": "#7855a8",
+      "badge_rule": "#3d5a8f",
+      "badge_idle": "#546074",
+      "tone_brightness": "#fbbf24",
+      "tone_cct": "#fb923c",
+      "tone_volume": "#5b8cff",
+      "tone_hue": "#a78bfa",
+      "chip": "#1a2330",
+      "chip_border": "#2c3848",
+      "on_accent": "#ffffff",
+      "standby_bg": "#070b12",
+      "standby_accent": "#5b8cff",
+      "standby_text": "#f2f5fa",
+      "standby_muted": "#758399",
+      "standby_ok": "#2fd39b"
+    },
+    "stats": {
+      "devices": "0",
+      "online": "0",
+      "adapters": "0"
+    }
+  }
+}

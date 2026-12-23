@@ -255,7 +255,7 @@ bash tools/ci/install_git_hooks.sh
 
 ## LCD screen UI (`lcd_ui_editor/`)
 
-Tree editor for the device screen UI: the Brookesia JSON assets under `components/minihub_lcd/ui/` (screens / templates / flows). Stdlib only, loopback only.
+Tree editor for the device screen UI: the Brookesia JSON assets under `components/minihub_lcd/ui_styles/<style>/` (screens / templates / flows). Stdlib only, loopback only.
 
 ```bash
 python3 tools/lcd_ui_editor/server.py            # serve + open a browser
@@ -277,7 +277,7 @@ The contract rules stay single-sourced, and a broken UI cannot land on disk. The
 
 ## LCD font (`ui_font/`)
 
-Subset Source Han Sans for `components/minihub_lcd/ui/fonts/minihub_sc.otf`
+Subset Source Han Sans for `components/minihub_lcd/ui_styles/_shared/fonts/minihub_sc.otf`
 (UI strings ∪ full GB2312 level-1, 3755 Hanzi). Needs `pyftsubset` and the LVGL
 bundled OTF (or `SRC_FONT`).
 
@@ -290,7 +290,7 @@ MINIHUB_FONT_UI_ONLY=1 ./tools/ui_font/build_subset.sh   # smaller, UI ASCII onl
 
 ## LCD device icons
 
-32×32 PNGs under `components/minihub_lcd/ui/images/icon_*.png` (Brookesia
+32×32 PNGs under `components/minihub_lcd/ui_styles/_shared/images/devices/*.png` (Brookesia
 `device_icons` imageSet). Regenerated with purpose-drawn glyphs — do not
 downscale the Web SVGs; at 32px they become unreadable:
 

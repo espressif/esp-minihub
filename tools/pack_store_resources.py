@@ -8,7 +8,7 @@ This tool emits separate upload ZIPs with content at the archive root:
 
   minihub-web-<ver>-plain.zip
   minihub-web-<ver>-gzip.zip
-  minihub-ui-<ver>.zip
+  minihub-ui-<style>-<ver>.zip
   minihub-assets.zip
 
 Build markers (``.stamp``, ``.DS_Store``, other dotfiles) are never included.
@@ -26,12 +26,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import gen_deploy_index  # noqa: E402
+import lcd_ui_style  # noqa: E402
 import minify_lcd_ui_assets  # noqa: E402
 import minify_web_assets  # noqa: E402
 
 _CFG_WEB = re.compile(r'^CONFIG_MINIHUB_WEB_VERSION="([^"]*)"', re.M)
 _CFG_UI = re.compile(r'^CONFIG_MINIHUB_LCD_UI_VERSION="([^"]*)"', re.M)
-_CFG_FW = re.compile(r'^CONFIG_MINIHUB_VERSION="([^"]*)"', re.M)
 
 
 def _skip_path(rel: Path) -> bool:
@@ -57,9 +57,9 @@ def zip_tree(src: Path, zip_path: Path) -> int:
     return n
 
 
-def read_versions(sdkconfig: Path | None) -> tuple[str, str]:
+def read_versions(sdkconfig: Path | None, ui_default: str = "0.1.0") -> tuple[str, str]:
     web = "0.1.0"
-    ui = "0.1.0"
+    ui = ui_default
     if sdkconfig and sdkconfig.is_file():
         text = sdkconfig.read_text(encoding="utf-8", errors="replace")
         m = _CFG_WEB.search(text)
@@ -68,11 +68,25 @@ def read_versions(sdkconfig: Path | None) -> tuple[str, str]:
         m = _CFG_UI.search(text)
         if m and m.group(1).strip():
             ui = m.group(1).strip()
-        else:
-            m = _CFG_FW.search(text)
-            if m and m.group(1).strip():
-                ui = m.group(1).strip()
     return web, ui
+
+
+def read_ui_default(sdkconfig: Path | None) -> str | None:
+    """DEFAULT style from sdkconfig (falls back to legacy STYLE_* choice)."""
+    if sdkconfig and sdkconfig.is_file():
+        text = sdkconfig.read_text(encoding="utf-8", errors="replace")
+        for sid in lcd_ui_style.available_styles():
+            if re.search(rf"^CONFIG_MINIHUB_LCD_UI_DEFAULT_{sid.upper()}=y$", text, re.M):
+                return sid
+        for sid in lcd_ui_style.available_styles():
+            if re.search(rf"^CONFIG_MINIHUB_LCD_UI_STYLE_{sid.upper()}=y$", text, re.M):
+                return sid
+    return None
+
+
+def read_ui_style(sdkconfig: Path | None) -> str | None:
+    """Compat alias for read_ui_default()."""
+    return read_ui_default(sdkconfig)
 
 
 def folder_version(ver: str) -> str:
@@ -87,13 +101,35 @@ def pack(
     out_dir: Path,
     web_src: Path,
     ui_src: Path | None,
+    ui_style: str | None = None,
+    ui_styles: list[str] | None = None,
+    all_ui_styles: bool = False,
     device_widget: Path,
     sdkconfig: Path | None,
     quiet: bool,
 ) -> list[Path]:
-    web_ver, ui_ver = read_versions(sdkconfig)
+    if all_ui_styles:
+        style_ids = list(lcd_ui_style.available_styles())
+    elif ui_styles:
+        style_ids = list(ui_styles)
+    elif ui_style:
+        style_ids = [ui_style]
+    else:
+        style_ids = [read_ui_default(sdkconfig) or "cobalt"]
+
+    first_dir, shared_dir, first_manifest = lcd_ui_style.resolve(style_ids[0])
+    if ui_src is not None and (ui_src / "root.json").is_file() and len(style_ids) == 1:
+        # Legacy single override path (tests / one-off packs).
+        style_ids = [first_manifest["id"]]
+        style_sources = [(ui_src, first_manifest["id"], first_manifest["version"])]
+    else:
+        style_sources = []
+        for sid in style_ids:
+            sdir, _, man = lcd_ui_style.resolve(sid)
+            style_sources.append((sdir, man["id"], man["version"]))
+
+    web_ver, _ = read_versions(sdkconfig, first_manifest["version"])
     web_canon = minify_web_assets.canonical_version(web_ver)
-    ui_canon = minify_web_assets.canonical_version(ui_ver)
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
 
@@ -133,29 +169,46 @@ def pack(
             print(f"web plain zip: {z_plain.name} ({n1} files)")
             print(f"web gzip zip:  {z_gzip.name} ({n2} files)")
 
-        if ui_src and (ui_src / "root.json").is_file():
-            ui_folder = folder_version(ui_ver)
+        shared_published = False
+        for sdir, style_id, man_ver in style_sources:
+            if not (sdir / "root.json").is_file():
+                if not quiet:
+                    print(f"ui zip:        skip {style_id} (no root.json)")
+                continue
+            _, ui_ver = read_versions(sdkconfig, man_ver)
+            ui_canon = minify_web_assets.canonical_version(ui_ver)
             ui_argv = [
                 "--src",
-                str(ui_src),
+                str(sdir),
+                "--shared",
+                str(shared_dir),
                 "--deploy-root",
                 str(deploy),
                 "--ui-version",
-                ui_folder,
+                folder_version(ui_ver),
+                "--style",
+                style_id,
                 "-q",
             ]
-            ui_notes = ui_src / "release_notes.txt"
+            ui_notes = sdir / "release_notes.txt"
             if ui_notes.is_file():
                 ui_argv.extend(["--notes", str(ui_notes)])
             minify_lcd_ui_assets.main(ui_argv)
-            ui_root = deploy / "LCD_UI" / ui_folder
-            z_ui = out_dir / f"minihub-ui-{ui_canon}.zip"
-            n3 = zip_tree(ui_root, z_ui)
+            # Deploy layout is LCD_UI/<style>/v<ver>/ (+ _shared once).
+            style_root = deploy / "LCD_UI" / style_id / folder_version(ui_ver)
+            if not style_root.is_dir():
+                # Older minify wrote LCD_UI/v<ver>/ — accept either.
+                legacy = deploy / "LCD_UI" / folder_version(ui_ver)
+                style_root = legacy if legacy.is_dir() else style_root
+            z_ui = out_dir / f"minihub-ui-{style_id}-{ui_canon}.zip"
+            n3 = zip_tree(style_root if style_root.is_dir() else deploy / "LCD_UI", z_ui)
             written.append(z_ui)
             if not quiet:
                 print(f"ui zip:        {z_ui.name} ({n3} files)")
-        elif not quiet:
-            print("ui zip:        skipped (no root.json)")
+            shared_published = True
+        if not style_sources and not quiet:
+            print("ui zip:        skipped (no styles)")
+        _ = shared_published
 
         rc = gen_deploy_index.main(
             [
@@ -199,9 +252,18 @@ def main(argv: list[str] | None = None) -> int:
         default=ROOT / "components" / "minihub_web" / "web",
     )
     ap.add_argument(
+        "--ui-style",
+        help="LCD UI style id (default: sdkconfig DEFAULT or cobalt)",
+    )
+    ap.add_argument(
+        "--all-ui-styles",
+        action="store_true",
+        help="minify+zip every style in ui_styles/index.json (CI default)",
+    )
+    ap.add_argument(
         "--ui-src",
         type=Path,
-        default=ROOT / "components" / "minihub_lcd" / "ui",
+        help="override a single style's source directory",
     )
     ap.add_argument(
         "--device-widget",
@@ -216,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=args.out_dir.resolve(),
         web_src=args.web_src.resolve(),
         ui_src=args.ui_src.resolve() if args.ui_src else None,
+        ui_style=args.ui_style,
+        all_ui_styles=args.all_ui_styles,
         device_widget=args.device_widget.resolve(),
         sdkconfig=args.sdkconfig.resolve() if args.sdkconfig else None,
         quiet=args.quiet,

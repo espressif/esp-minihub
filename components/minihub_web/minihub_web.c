@@ -1398,6 +1398,7 @@ static cJSON *iface_status_json(minihub_net_iface_t iface)
         return NULL;
     }
     cJSON_AddBoolToObject(o, "present", st.present);
+    cJSON_AddBoolToObject(o, "link", st.link);
     cJSON_AddBoolToObject(o, "up", st.up);
     cJSON_AddBoolToObject(o, "dhcp", st.dhcp);
     cJSON_AddStringToObject(o, "ip", st.ip);

@@ -27,8 +27,9 @@
 # sync -- a web-only fix bumps the web version without touching the firmware.
 # It is also what the Host build stamps into the storage image, so published and
 # freshly flashed bundles always report the same version.
-# LCD Brookesia UI (LCD_UI/<vX>/ → /data/ui) uses CONFIG_MINIHUB_LCD_UI_VERSION the
-# same way; panel-only fixes bump it without a firmware or web release.
+# LCD Brookesia UI (LCD_UI/v<ver>/ → /data/ui) uses a per-style version from
+# ui_styles/<style>/manifest.json (or CONFIG_MINIHUB_LCD_UI_VERSION to override);
+# panel-only fixes bump it without a firmware or web release.
 # All three are read from the built sdkconfig; see the "Release versions" note
 # right after the argument parsing.
 #
@@ -43,7 +44,8 @@
 #   --fw-note <file>     file copied to Firmwares/<chip>/<version>/release_notes.txt
 #                        (default: application/<app>/release_notes.txt, else build/)
 #   --web-version <ver>  Webs/<ver>/ (default: v + CONFIG_MINIHUB_WEB_VERSION, else v + git describe)
-#   --ui-version <ver>   LCD_UI/<ver>/ (default: v + CONFIG_MINIHUB_LCD_UI_VERSION, else v + git describe)
+#   --ui-style <id>      LCD UI style: cobalt/aurora/obsidian/halo (default: sdkconfig or cobalt)
+#   --ui-version <ver>   LCD_UI/<ver>/ (default: selected style manifest version)
 #   --no-firmware        skip the firmware publish step
 #   -h | --help          show this help
 set -euo pipefail
@@ -60,6 +62,7 @@ FW_NOTE=""
 SKIP_FW=0
 WEB_VERSION=""
 UI_VERSION=""
+UI_STYLE=""
 
 usage() {
   grep -E '^#' "$0" | sed 's/^# \{0,1\}//'
@@ -80,6 +83,8 @@ while [[ $# -gt 0 ]]; do
       WEB_VERSION="$2"; shift 2;;
     --ui-version)
       UI_VERSION="$2"; shift 2;;
+    --ui-style)
+      UI_STYLE="$2"; shift 2;;
     --no-firmware)
       SKIP_FW=1; shift;;
     -h|--help)
@@ -116,7 +121,10 @@ sdkconfig_value() {  # $1 = sdkconfig path, $2 = config key
   echo "$v"
 }
 
-if [[ -z "$FW_VERSION" || -z "$WEB_VERSION" || -z "$UI_VERSION" ]]; then
+PY=python3
+command -v python3 >/dev/null 2>&1 || PY=python
+
+if [[ -z "$FW_VERSION" || -z "$WEB_VERSION" || -z "$UI_VERSION" || -z "$UI_STYLE" ]]; then
   SDKCONFIG="$ROOT/application/$APP/build/sdkconfig"
   if [[ ! -f "$SDKCONFIG" ]]; then
     SDKCONFIG="$ROOT/application/$APP/sdkconfig"
@@ -128,14 +136,38 @@ if [[ -z "$FW_VERSION" || -z "$WEB_VERSION" || -z "$UI_VERSION" ]]; then
     WEB_VERSION="v$(printf '%s' "$(sdkconfig_value "$SDKCONFIG" CONFIG_MINIHUB_WEB_VERSION)" \
       | sed -E 's/^v//')"
   fi
+  if [[ -z "$UI_STYLE" ]]; then
+    for _candidate in cobalt aurora obsidian halo; do
+      _key="CONFIG_MINIHUB_LCD_UI_DEFAULT_$(printf '%s' "$_candidate" | tr '[:lower:]' '[:upper:])"
+      if grep -q "^${_key}=y" "$SDKCONFIG" 2>/dev/null; then
+        UI_STYLE="$_candidate"
+        break
+      fi
+    done
+  fi
+  if [[ -z "$UI_STYLE" ]]; then
+    # Legacy single STYLE_* choice (pre multi-pack).
+    for _candidate in cobalt aurora obsidian halo; do
+      _key="CONFIG_MINIHUB_LCD_UI_STYLE_$(printf '%s' "$_candidate" | tr '[:lower:]' '[:upper:])"
+      if grep -q "^${_key}=y" "$SDKCONFIG" 2>/dev/null; then
+        UI_STYLE="$_candidate"
+        break
+      fi
+    done
+  fi
+  if [[ -z "$UI_STYLE" ]]; then
+    UI_STYLE="${MINIHUB_LCD_UI_STYLE:-cobalt}"
+  fi
   if [[ -z "$UI_VERSION" ]]; then
-    UI_VERSION="v$(printf '%s' "$(sdkconfig_value "$SDKCONFIG" CONFIG_MINIHUB_LCD_UI_VERSION)" \
-      | sed -E 's/^v//')"
+    # Empty Kconfig value means "use the selected style's manifest version".
+    _raw_ui_ver="$(grep -E '^CONFIG_MINIHUB_LCD_UI_VERSION=' "$SDKCONFIG" 2>/dev/null \
+      | head -n1 | sed -E 's/^[^=]*="?([^"]*)"?$/\1/' || true)"
+    if [[ -z "$_raw_ui_ver" ]]; then
+      _raw_ui_ver="$("$PY" "$ROOT/tools/lcd_ui_style.py" --style "$UI_STYLE" version)"
+    fi
+    UI_VERSION="v${_raw_ui_ver#v}"
   fi
 fi
-
-PY=python3
-command -v python3 >/dev/null 2>&1 || PY=python
 
 if [[ -n "${MINIHUB_DEPLOY_DIR:-}" ]]; then
   DEPLOY_ROOT="${MINIHUB_DEPLOY_DIR}"
@@ -164,19 +196,21 @@ $PY tools/minify_web_assets.py --src components/minihub_web/web \
   --encoding both \
   $_MINIFY_NOTES_FLAG
 
-# 2) LCD UI: minify components/minihub_lcd/ui -> LCD_UI/<UI_VERSION>/
-echo "==> [2/5] LCD UI (LCD_UI/$UI_VERSION)"
-_UI_NOTES="components/minihub_lcd/ui/release_notes.txt"
+# 2) LCD UI: minify ui_styles/<style> + _shared -> LCD_UI/<UI_VERSION>/
+echo "==> [2/5] LCD UI ($UI_STYLE, LCD_UI/$UI_VERSION)"
+_UI_SRC="components/minihub_lcd/ui_styles/$UI_STYLE"
+_UI_SHARED="components/minihub_lcd/ui_styles/_shared"
+_UI_NOTES="$_UI_SRC/release_notes.txt"
 _UI_NOTES_FLAG=""
 if [ -f "$_UI_NOTES" ]; then
   _UI_NOTES_FLAG="--notes $_UI_NOTES"
 fi
-if [ -f components/minihub_lcd/ui/root.json ]; then
-  $PY tools/minify_lcd_ui_assets.py --src components/minihub_lcd/ui \
-    --deploy-root "$DEPLOY_ROOT" --ui-version "$UI_VERSION" \
+if [ -f "$_UI_SRC/root.json" ]; then
+  $PY tools/minify_lcd_ui_assets.py --src "$_UI_SRC" --shared "$_UI_SHARED" \
+    --deploy-root "$DEPLOY_ROOT" --ui-version "$UI_VERSION" --style "$UI_STYLE" \
     $_UI_NOTES_FLAG
 else
-  echo "==> skip LCD UI: no components/minihub_lcd/ui/root.json"
+  echo "==> skip LCD UI: no $_UI_SRC/root.json"
 fi
 
 # 3) Device-type registry. Web / UI / asset manifests are served dynamically by

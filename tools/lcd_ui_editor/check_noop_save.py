@@ -22,7 +22,10 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-UI_DIR = ROOT / "components" / "minihub_lcd" / "ui"
+sys.path.insert(0, str(ROOT / "tools"))
+from lcd_ui_style import resolve  # noqa: E402
+
+UI_DIR = resolve()[0]
 
 
 def snapshot() -> dict:

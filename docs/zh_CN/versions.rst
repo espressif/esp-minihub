@@ -22,6 +22,25 @@
 设置发布版本
 ------------
 
+LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.minihub` ）：
+
+* ``MINIHUB_LCD_UI_PACK_*``（多选）— 预装进 ``/data/ui/styles/<id>/``
+* ``MINIHUB_LCD_UI_DEFAULT_*``（单选，须 ⊆ PACK）— 首次启动的 ``active.json`` 与工厂
+  shell/theme 头文件
+* ``MINIHUB_LCD_UI_CONTRACT_*``（多选，且未 PACK）— 并入固件并集 ``ui_contract.gen.h``，
+  供 OTA/Store 换皮预留，不预装资源
+
+可选皮：``aurora`` 、 ``cobalt``（原有）、``halo`` 、 ``obsidian`` 。预装皮写入
+``/data/ui/styles/<style>/`` 与 ``/data/ui/shared/`` ，``/data/ui/active.json`` 记 DEFAULT。每套的版本号在 ``ui_styles/<style>/manifest.json`` 中独立维护；显式设置
+``MINIHUB_LCD_UI_VERSION`` 才会覆盖它。Host 构建写入
+``/data/ui/styles/<style>/version.txt`` ；``tools/deploy.sh`` 发布
+``LCD_UI/<style>/v<ver>/`` 与 ``LCD_UI/_shared/v<ver>/`` ，清单为 ``GET /api/ui`` 。
+``POST /api/update/apply`` 配 ``"type":"ui"`` 写入 ``/data/ui`` ，之后需重启。
+
+``aurora`` 、 ``halo`` 、 ``obsidian`` 三套在 manifest 中通过 ``standby.enabled`` 和
+``standby.idle_seconds`` 开启待机环境钟：30 秒无触摸操作后，面板显示时间、日期、环境读数与设备状态；
+轻触唤醒。``cobalt`` 的 ``standby.enabled`` 保持为 false 。
+
 在产品配置中使用不带前导 ``v`` 的点分数字版本。``tools/deploy.sh`` 先查找产品目录下的
 ``build/sdkconfig``，文件不存在时读取 ``sdkconfig``。以版本 ``0.1.0``、芯片 ``esp32s31`` 为例：
 

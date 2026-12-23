@@ -58,6 +58,8 @@ LCD_EXTRA_SYMBOLS = (
     "、。：「」【】《》！？，；（）"
     # arrows / UI marks
     "←→↑↓✓"
+    # favorite star (device cards) — must be in subset; geometric draw is fallback-only
+    "★☆"
 )
 
 
@@ -89,8 +91,9 @@ def load_gb2312_l1() -> str:
 def collect_ui_chars() -> set[str]:
     chars: set[str] = set()
 
-    ui_dir = ROOT / "components" / "minihub_lcd" / "ui"
-    for path in ui_dir.rglob("*.json"):
+    # Subset must cover every style: a runtime build can pick any of them.
+    styles_dir = ROOT / "components" / "minihub_lcd" / "ui_styles"
+    for path in styles_dir.rglob("*.json"):
         walk_json(json.loads(path.read_text(encoding="utf-8")), chars)
 
     cpp = (ROOT / "components" / "minihub_lcd" / "minihub_lcd_app.cpp").read_text(encoding="utf-8")

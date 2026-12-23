@@ -4,7 +4,7 @@
 """LCD UI visual editor - local server (stdlib only).
 
 The device screen UI is a set of Brookesia JSON assets under
-``components/minihub_lcd/ui/`` (screens / templates / flows / constants).
+``components/minihub_lcd/ui_styles/<style>/`` (screens / templates / flows / constants).
 This tool edits them through a tree UI instead of by hand-editing JSON.
 
 Design rules:
@@ -18,7 +18,7 @@ Design rules:
   content is written, the suite runs, and if the suite fails the files are
   restored and the save is rejected. A broken UI cannot be left on disk.
 - **Write scope is narrow.** Only ``*.json`` paths under
-  ``components/minihub_lcd/ui/`` are writable, and the server binds to
+  ``components/minihub_lcd/ui_styles/<style>/`` are writable, and the server binds to
   127.0.0.1. ``ui_contract.json`` is NOT writable here (it is the C++ side
   contract, not the visual tree).
 - Stdlib only - no third-party dependency.
@@ -44,8 +44,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-UI_DIR = ROOT / "components" / "minihub_lcd" / "ui"
-CONTRACT = ROOT / "components" / "minihub_lcd" / "ui_contract.json"
+sys.path.insert(0, str(ROOT / "tools"))
+from lcd_ui_style import resolve  # noqa: E402
+
+STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve()
+STYLE_ID = STYLE_MANIFEST["id"]
+UI_DIR = STYLE_DIR
+CONTRACT = UI_DIR / "ui_contract.json"
 CPP_APP = ROOT / "components" / "minihub_lcd" / "minihub_lcd_app.cpp"
 SUITE = "tools.test_lcd_ui_contract"
 
@@ -73,6 +78,19 @@ def safe_target(rel: str) -> Path | None:
     except ValueError:
         return None
     return target
+
+
+def asset_target(rel: str) -> Path | None:
+    """Read-only asset lookup: style layer first, then shared layer."""
+    if not isinstance(rel, str) or not SAFE_REL.match(rel):
+        return None
+    if ".." in rel.split("/"):
+        return None
+    for base in (UI_DIR, SHARED_DIR):
+        candidate = base / rel
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def load_json(path: Path):
@@ -242,14 +260,34 @@ def screen_profile() -> dict:
                       text)
         return float(m.group(1)) if m else default
 
-    sidebar = number("kShellSidebarW", 112)
-    main = number("kShellMainW", 688)
-    height = number("kShellScreenH", 480)
+    # Shell geometry now comes from the selected style manifest (the firmware
+    # generates lcd_shell_layout.gen.h from it). Fall back to the classic rail
+    # geometry for older style manifests that have no `shell` block.
+    shell = STYLE_MANIFEST.get("shell") or {}
+    sidebar_box = shell.get("sidebar") or {}
+    main_box = shell.get("main") or {}
+    sidebar_x = int(sidebar_box.get("x", 0))
+    sidebar = int(sidebar_box.get("w", number("kShellSidebarW", 112)))
+    main_x = int(main_box.get("x", sidebar if main_box else number("kShellSidebarW", 112)))
+    main_y = int(main_box.get("y", 0))
+    main = int(main_box.get("w", number("kShellMainW", 688)))
+    height = int(main_box.get("h", number("kShellScreenH", 480)))
+    layout = shell.get("layout") or "sidebar"
+    # Grid styles draw a top channel bar in C (kChannelBarH); preview mirrors it.
+    channel_h = int(number("kChannelBarH", 52)) if layout == "grid" else 0
+    # Full panel: Halo 16+768+16 × 16+448+16 → 800×480.
+    base_w = max(800, main_x + main, sidebar_x + sidebar + main)
+    base_h = max(480, main_y + height)
     return {
-        "base_width": int(sidebar + main),
-        "base_height": int(height),
+        "base_width": int(base_w),
+        "base_height": int(base_h),
         "sidebar_width": int(sidebar),
+        "main_x": int(main_x),
+        "main_y": int(main_y),
         "main_width": int(main),
+        "main_height": int(height),
+        "channel_bar_h": int(channel_h),
+        "shell_layout": layout,
         "density": number("env.density", 1.0),
         "font_scale": number("env.font_scale", 1.0),
         "source": str(CPP_APP.relative_to(ROOT)) if text else None,
@@ -260,8 +298,8 @@ def load_ui() -> dict:
     root = load_json(UI_DIR / "root.json")
     assets = {}
     for rel in root.get("assets") or []:
-        target = safe_target(rel)
-        if target is None or not target.is_file():
+        target = asset_target(rel)
+        if target is None:
             continue
         assets[rel] = load_json(target)
     contract = load_json(CONTRACT) if CONTRACT.is_file() else {}
@@ -270,10 +308,11 @@ def load_ui() -> dict:
 
 
 def run_suite() -> tuple[bool, str]:
-    """Run the authoritative LCD UI contract suite."""
+    """Run the authoritative LCD UI contract suite for the active style."""
+    env = dict(os.environ, MINIHUB_LCD_UI_STYLE=STYLE_ID)
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", SUITE, "-v"],
-        cwd=str(ROOT), capture_output=True, text=True,
+        cwd=str(ROOT), capture_output=True, text=True, env=env,
     )
     return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
@@ -452,13 +491,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    global STYLE_DIR, SHARED_DIR, STYLE_MANIFEST, STYLE_ID, UI_DIR, CONTRACT
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--style", help="LCD UI style id (default: MINIHUB_LCD_UI_STYLE or cobalt)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1",
                     help="bind address (default: loopback only)")
     ap.add_argument("--no-open", action="store_true", help="do not open a browser")
     args = ap.parse_args()
+
+    if args.style:
+        STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve(args.style)
+        STYLE_ID = STYLE_MANIFEST["id"]
+        UI_DIR = STYLE_DIR
+        CONTRACT = UI_DIR / "ui_contract.json"
 
     if not UI_DIR.is_dir():
         print(f"error: UI assets not found: {UI_DIR}", file=sys.stderr)

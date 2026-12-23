@@ -1,0 +1,48 @@
+{
+  "type": "viewTemplate",
+  "id": "filter_chip",
+  "node": {
+    "type": "button",
+    "events": [
+      {
+        "type": "clicked",
+        "action": "filter_adapter"
+      }
+    ],
+    "bindings": {
+      "style.bgColor": "chip.bg",
+      "style.borderColor": "chip.border"
+    },
+    "style": {
+      "bgColor": "#f7f9fc",
+      "borderWidth": "1dp",
+      "borderColor": "#e3e8f0",
+      "radius": "18dp"
+    },
+    "placement": {
+      "width": "wrap",
+      "height": "32dp"
+    },
+    "children": [
+      {
+        "type": "label",
+        "id": "lbl",
+        "bindings": {
+          "style.textColor": "chip.text"
+        },
+        "labelProps": {
+          "text": ""
+        },
+        "placement": {
+          "mode": "relative",
+          "align": "center"
+        },
+        "style": {
+          "textColor": "#8895a8",
+          "fontSize": "11sp",
+          "padding": "8dp"
+        }
+      }
+    ]
+  }
+}

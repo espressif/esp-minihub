@@ -1,0 +1,17 @@
+{
+  "type": "imageSet",
+  "images": [
+    {
+      "id": "eth",
+      "src": "../images/status/eth.png",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "wifi",
+      "src": "../images/status/wifi.png",
+      "width": 20,
+      "height": 20
+    }
+  ]
+}

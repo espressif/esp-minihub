@@ -1,0 +1,19 @@
+---
+description: LCD UI design source — Halo HTML preview is default; keep preview and on-device JSON in sync
+globs: lcd_preview_halo.html,components/minihub_lcd/ui_styles/halo/**/*,components/minihub_lcd/minihub_lcd_app.cpp
+alwaysApply: false
+---
+
+# LCD HTML preview is the default
+
+When changing MiniHub LCD UI (layout, colors, IA, copy on panel):
+
+1. **Edit the HTML preview first** — it is the design source of truth:
+   - `lcd_preview_halo.html`
+2. Then sync into `components/minihub_lcd/ui_styles/halo/` and any matching C++ paint (channel bar palette, badges, chip bindings).
+
+## Contrast (on-device)
+
+- Do not use black or low-contrast gray body text on dark skins.
+- Primary buttons: indigo/blue (`#6366f1` / `#4f46e5` or skin accent), **white** label — not orange + white.
+- Secondary text: bright (`#e4ebf5` / `#c9d4e4` on Halo dark).

@@ -8,6 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import lcd_ui_style
 import pack_store_resources
 
 
@@ -18,9 +19,10 @@ def main() -> int:
         written = pack_store_resources.pack(
             out_dir=out,
             web_src=root / "components" / "minihub_web" / "web",
-            ui_src=root / "components" / "minihub_lcd" / "ui",
+            ui_src=None,
+            all_ui_styles=True,
             device_widget=root / "components" / "minihub_device_widget",
-            sdkconfig=root / "application" / "minihub" / "sdkconfig",
+            sdkconfig=root / "application" / "minihub_lcd" / "sdkconfig",
             quiet=True,
         )
         assert written, "no zips written"
@@ -39,6 +41,9 @@ def main() -> int:
             assert "login.html" in names
             assert "manifest.json" in names
             assert not any(".stamp" in n for n in names)
+        for sid in lcd_ui_style.available_styles():
+            matches = [p for p in written if p.name.startswith(f"minihub-ui-{sid}-")]
+            assert matches, f"missing ui zip for style {sid}"
         print("test_pack_store_resources: ok")
     return 0
 
