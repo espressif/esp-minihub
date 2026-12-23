@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Stage generated assets outside the checkout's shared ``_static`` tree."""
 
+import base64
+import json
 import os
+import re
 from pathlib import Path
 
 from docutils import nodes
@@ -24,6 +27,34 @@ from stage_source_grid import stage_source_grid_diagram
 
 
 _SOURCE_STATIC = Path(__file__).resolve().parents[1] / "_static"
+
+
+def stage_tailscale(staged):
+    web = _SOURCE_STATIC.parents[1] / "components/minihub_web/web"
+    source = (web / "index.html").read_text(encoding="utf8")
+    # The guided configuration stays inert. Only the isolated overview runs UI code.
+    shell = source[source.index('<div class="app">'):source.index('<div id="view-system"')]
+    shell += source[source.index('<div id="view-config"'):source.index('<div id="view-rules"')]
+    shell = re.sub(r' on\w+="[^"]*"', '', shell)
+    css = "\n".join((web / path).read_text(encoding="utf8")
+                    for path in re.findall(r'<link rel="stylesheet" href="/web/([^"]+)">', source))
+    scripts = [path for path in re.findall(r'<script defer src="/web/([^"]+)">', source)
+               if path in {"js/config.js", "js/app.js", "js/overview.js", "js/device_widgets.js"}]
+    if len(scripts) != 4:
+        raise ConfigError("Check MiniHub overview script dependencies")
+    renderer = "\n;\n".join((web / path).read_text(encoding="utf8") for path in scripts)
+    icons = web.parents[1] / "minihub_device_widget/images/devices"
+    images = {name: "data:image/svg+xml;base64," + base64.b64encode(
+        (icons / f"{name}.svg").read_bytes()).decode("ascii")
+        for name in ("light", "air-conditioner", "sensor_temp_humidity")}
+    data = {"html": shell, "css": css, "renderer": renderer, "images": images}
+    for lang in ("zh_CN", "en"):
+        data[lang] = json.loads((web / "i18n" / f"{lang}.json").read_text(encoding="utf8"))
+    demo = Path("tailscale/index.html")
+    page = (_SOURCE_STATIC / demo).read_text(encoding="utf8")
+    page = page.replace("/*FLOW*/", (_SOURCE_STATIC / "tailscale/flow.js").read_text(encoding="utf8"))
+    page = page.replace("/*CONSOLE*/null", json.dumps(data).replace("</", r"<\/"))
+    write_asset(staged / demo, page.encode("utf8"))
 
 
 def _stage_assets(app, config):
@@ -54,6 +85,7 @@ def _stage_assets(app, config):
     html_lang = "zh-CN" if config.language == "zh_CN" else "en"
     flow = flow.replace('<html lang="zh-CN">', f'<html lang="{html_lang}">', 1)
     write_asset(staged / "rainmaker" / "index.html", flow.encode("utf-8"))
+    stage_tailscale(staged)
     stage_catalog_assets(staged)
     stage_architecture_diagram(hide_l3, staged=staged / "architecture", language=config.language)
     stage_data_flow_diagram(hide_l3, staged=staged / "data_flow")

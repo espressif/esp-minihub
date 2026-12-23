@@ -23,12 +23,23 @@ Tailscale 控制服务。仅有配网热点的本地地址不足以建立隧道�
 交互登录是日常配置的首选方式：
 
 1. 在手机或管理电脑上安装官方 Tailscale 客户端，并登录目标 tailnet。
-2. 在 Hub Web 控制台的 **配置** → **Tailscale** 中设置主机名，选择 **应用**。
-3. 选择 **交互登录**。Hub 会自动启用服务，清除旧的 MicroLink 节点会话并请求新的授权。
+2. 在 Hub Web 控制台的 **配置** → **Tailscale** 中设置主机名，勾选 **启用 Tailscale**，再选择 **应用**。
+3. 选择 **交互登录**。Hub 会清除旧的 MicroLink 节点会话并请求新的授权。若未提前勾选，交互登录也会自动启用服务。
 4. 页面出现登录链接和二维码后，用已经登录 Tailscale 的设备完成授权。链接可能在
    请求后数秒才出现。
 5. 状态变为 ``connected`` 且获得隧道地址后，使用页面显示的 ``http://100.x.y.z/``
    或远程控制台二维码访问 Hub。
+
+.. only:: html
+
+   .. raw:: html
+
+      <div style="container-type:inline-size">
+        <style>@container (max-width:735px) { iframe.tailscale-demo { height:1000px } }</style>
+        <iframe class="tailscale-demo" src="../_static/tailscale/index.html?lang=zh_CN" title="通过 Tailscale 访问 MiniHub（交互演示）" loading="lazy"
+                height="620" style="display:block;width:100%;border:0"></iframe>
+        <p style="text-align:center"><a href="../_static/tailscale/index.html?lang=zh_CN" target="_blank" rel="noopener">在新窗口打开演示</a></p>
+      </div>
 
 交互登录会忽略已保存的注册密钥（auth key），但不会删除它。
 若不再使用该密钥，先勾选 **清除已保存的 auth key** 并选择 **应用**，再执行交互登录。

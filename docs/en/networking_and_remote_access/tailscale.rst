@@ -27,14 +27,25 @@ Interactive login is the usual setup path:
 
 1. Install the official Tailscale client on a phone or admin PC and sign in to the
    target tailnet.
-2. In the Web console under **Config** → **Tailscale**, set the hostname and choose
-   **Apply**.
-3. Choose **Interactive login**. The Hub enables the service, clears the old MicroLink
-   node session, and requests new authorization.
+2. In the Web console under **Config** → **Tailscale**, set the hostname, select
+   **Enable Tailscale**, and choose **Apply**.
+3. Choose **Interactive login**. The Hub clears the old MicroLink node session and
+   requests new authorization. Interactive login also enables the service if it is still disabled.
 4. After the page shows a login link and QR code, complete authorization on a device
    already signed in to Tailscale. The link may appear a few seconds after the request.
 5. When state is ``connected`` and a tunnel address is shown, use ``http://100.x.y.z/``
    or the remote-console QR code on the page.
+
+.. only:: html
+
+   .. raw:: html
+
+      <div style="container-type:inline-size">
+        <style>@container (max-width:735px) { iframe.tailscale-demo { height:1000px } }</style>
+        <iframe class="tailscale-demo" src="../_static/tailscale/index.html?lang=en" title="Access MiniHub over Tailscale (interactive demo)" loading="lazy"
+                height="620" style="display:block;width:100%;border:0"></iframe>
+        <p style="text-align:center"><a href="../_static/tailscale/index.html?lang=en" target="_blank" rel="noopener">Open demo in a new window</a></p>
+      </div>
 
 Interactive login ignores a saved auth key but does not delete it. To drop the key,
 check **Clear saved auth key** and choose **Apply** before interactive login.
