@@ -13,6 +13,9 @@
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
 #include "minihub_lcd_ui_contract.h"
+#include "lcd_font_stream.h"
+#include "lcd_refresh_policy.hpp"
+#include "lcd_storage_cache.hpp"
 #include "ui_contract.gen.h"
 #include "lcd_shell_layout.gen.h"
 #include "ui_styles/_shared/assets/device_icon_ids.inc"
@@ -794,7 +797,6 @@ void apply_map_nav_visibility();
 /* light=true: AfterNav path — skip one-shot seeds / static labels / option rebuilds. */
 void refresh_system_tz(bool light = false);
 void refresh_system_lang(bool light = false);
-void refresh_system_wifi(bool light = false);
 void apply_wifi_dhcp_field_visibility();
 void apply_eth_dhcp_field_visibility();
 void refresh_system_adapters(bool light = false);
@@ -861,6 +863,29 @@ static auto lcd_find_view(const char *path)
     return s_lcd.runtime->find_view(s_lcd.document_id, lcd_ui_remap_view(path));
 }
 
+/* Only use with static owner slots. A rebuilt document can reuse the same
+ * addresses, so invalidate the marker on LVGL deletion, not on navigation. */
+static bool retained_widget(const char *path, lv_obj_t *&owner)
+{
+    auto view = lcd_find_view(path);
+    if (!view.valid()) {
+        return false;
+    }
+    bool retained = false;
+    (void)s_lcd.runtime->with_native_object(view, [&](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (!obj) {
+            return;
+        }
+        retained = owner == obj;
+        if (!owner) {
+            owner = obj;
+            lv_obj_null_on_delete(&owner);
+        }
+    });
+    return retained;
+}
+
 static void lcd_set_binding(const char *path, std::string_view key, std::string value)
 {
     s_lcd.runtime->set_binding_value(s_lcd.document_id, lcd_ui_remap_view(path), key,
@@ -877,6 +902,7 @@ static void lcd_set_binding(const char *path, std::string_view key, std::string 
 constexpr int kRefreshCoalesceMs = 100;
 constexpr int kFallbackResyncMs = CONFIG_MINIHUB_LCD_UI_REFRESH_MS;
 std::atomic<bool> s_refresh_due{false};
+std::atomic<bool> s_refresh_queued{false};
 std::atomic<bool> s_events_live{false};
 esp_timer_handle_t s_coalesce_timer = nullptr;
 esp_timer_handle_t s_clock_timer = nullptr;
@@ -1188,7 +1214,7 @@ static void floating_keyboard_set_cursors(lv_obj_t *active)
  * Manually created LVGL chrome (floating keyboard, QR hint) has no Brookesia
  * style pass — borrow a FreeType face from an existing Chinese label, or open
  * the OTF once ourselves. */
-static constexpr const char *kScFontPath = "/data/ui/shared/fonts/minihub_sc.otf";
+static constexpr const char *kScFontPath = LCD_SC_FONT_PATH;
 
 static bool label_has_non_ascii(const char *txt)
 {
@@ -2230,6 +2256,16 @@ static void floating_keyboard_arm_path(const char *path)
             return;
         }
         floating_keyboard_ensure_one(obj);
+        /* The second pass after binding updates only needs to quiet fields
+         * Brookesia actually re-focused. Do not invalidate every text area. */
+        if (obj != s_fkb_active_ta && lv_obj_check_type(obj, &lv_textarea_class)) {
+            const auto *ta = reinterpret_cast<const lv_textarea_t *>(obj);
+            if (!ta->cursor.show && !lv_obj_has_state(obj, LV_STATE_FOCUSED) &&
+                !lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLL_ON_FOCUS) &&
+                lv_obj_get_style_anim_duration(obj, LV_PART_CURSOR) == 0) {
+                return;
+            }
+        }
         floating_keyboard_apply_cursor(obj, obj == s_fkb_active_ta);
     });
 }
@@ -2238,6 +2274,8 @@ static void floating_keyboard_arm_config_inputs()
 {
     floating_keyboard_init();
     floating_keyboard_arm_indev();
+    /* Each path also restores its caret. A second pass over the active LVGL
+     * screen would visit every retained Brookesia page, including hidden ones. */
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_WIFI_SSID);
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_WIFI_PASS);
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_NET_IP);
@@ -2248,8 +2286,6 @@ static void floating_keyboard_arm_config_inputs()
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_ETH_NET_GW);
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_ETH_NET_MASK);
     floating_keyboard_arm_path(LCD_VIEW_SYSTEM_ETH_NET_DNS);
-    /* Quiet every field after arm — refresh_text_input may have re-focused all. */
-    floating_keyboard_set_cursors(s_fkb_active_ta);
 }
 
 /* Pin one screen root ("shell"): the shell fills the display; the first child
@@ -2966,7 +3002,8 @@ void pin_screen_shell_layout()
          * Only walk each visible shell's main column, and only scroll_to on
          * SCROLLABLE nodes — calling scroll_to on every label/button under
          * config used to cost ~400ms of pin_ms. */
-        if (is_lcd_screen(LCD_SCREEN_SYSTEM) || is_lcd_screen(LCD_SCREEN_CONFIG)) {
+        const bool config = is_lcd_screen(LCD_SCREEN_CONFIG);
+        if (config || is_lcd_screen(LCD_SCREEN_SYSTEM)) {
             for (uint32_t i = 0; i < child_cnt; i++) {
                 lv_obj_t *shell = lv_obj_get_child(scr, i);
                 if (shell == nullptr || lv_obj_has_flag(shell, LV_OBJ_FLAG_HIDDEN) ||
@@ -2975,8 +3012,10 @@ void pin_screen_shell_layout()
                 }
                 scroll_tree_top(lv_obj_get_child(shell, 1));
             }
-            /* Wi-Fi / net TextInputs are under SCROLLABLE config_main — same
-             * class of "tap does nothing" as rules forms. Pre-arm by path. */
+        }
+        if (config) {
+            /* Arm before the first frame, then refresh_config re-arms any
+             * fields remounted by binding changes. */
             floating_keyboard_arm_config_inputs();
         }
     });
@@ -2984,10 +3023,12 @@ void pin_screen_shell_layout()
 
 static void scroll_tree_top(lv_obj_t *obj)
 {
-    if (obj == nullptr || !lv_obj_is_valid(obj)) {
+    /* Only called with live children from the locked tree. */
+    if (obj == nullptr) {
         return;
     }
-    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE)) {
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) &&
+        (lv_obj_get_scroll_x(obj) || lv_obj_get_scroll_y(obj) || lv_obj_is_scrolling(obj))) {
         lv_obj_scroll_to(obj, 0, 0, LV_ANIM_OFF);
     }
     const uint32_t n = lv_obj_get_child_cnt(obj);
@@ -3213,6 +3254,10 @@ bool start_display_service()
     /* Same core as LcdUiWorker, lower priority: start() must pause before first lv_timer_handler. */
     lv_cfg.task_core_id = 1;
     lv_cfg.task_priority = 2;
+    /* The adapter floors pdMS_TO_TICKS() before waiting on a notification.
+     * At 100 Hz its 5 ms minimum would poll without yielding. */
+    constexpr uint32_t min_wait_ms = (1000U + configTICK_RATE_HZ - 1U) / configTICK_RATE_HZ;
+    lv_cfg.task_min_delay_ms = std::max(lv_cfg.task_min_delay_ms, min_wait_ms);
     lv_cfg.task_stack_size = 64 * 1024;
     lv_cfg.stack_in_psram = true;
     /* Framebuffer placement is a board-level setting (num_fbs / fb_in_psram in
@@ -3236,7 +3281,10 @@ void set_label_text(const char *path, const char *text)
     if (!view.valid()) {
         return;
     }
-    view.as_label().set_text(text);
+    auto label = view.as_label();
+    if (label.text() != text) {
+        label.set_text(text);
+    }
 }
 
 void set_label_text_fmt(const char *path, const char *fmt, ...)
@@ -4316,8 +4364,7 @@ static void overview_sync_overlay_show()
 
 static void overview_filtered_clear()
 {
-    /* refresh_overview takes ownership of each list entry's props (see free of
-     * the array below). Drop them here so clear() does not leak / UAF. */
+    /* Only selected entries transfer their props to this vector. */
     for (minihub_point_t &pt : s_overview_filtered) {
         if (pt.props) {
             cJSON_Delete(pt.props);
@@ -5328,9 +5375,6 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
         if (obj == nullptr || !lv_obj_is_valid(obj)) {
             return;
         }
-        while (lv_obj_get_child_count(obj) > 0) {
-            lv_obj_delete(lv_obj_get_child(obj, 0));
-        }
         lv_obj_set_style_bg_color(obj, lv_color_hex(bg), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_text_opa(obj, glyph[0] != '\0' ? LV_OPA_COVER : LV_OPA_TRANSP,
@@ -5346,6 +5390,11 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
         }
 
         /* Metrics chips: parts/face from shell.overview_badges.icons. */
+        // Each metric slot has fixed artwork for the lifetime of this screen.
+        // A rebuilt label has no children and gets its own parts on first paint.
+        if (lv_obj_get_child_count(obj) != 0) {
+            return;
+        }
         const lv_coord_t kBadge = s_shell.overview_badges.size;
         const LcdBadgeIconSpec *spec = nullptr;
         switch (kind) {
@@ -5387,7 +5436,25 @@ static void style_overview_badge(const char *ic_path, OverviewBadgeIcon kind, ui
     });
 }
 
-static void refresh_overview_tiles(bool rewire_swipe = false)
+struct OverviewWeather {
+    bool have_temp = false;
+    bool have_humidity = false;
+    float temp = 0;
+    float humidity = 0;
+
+    void observe(const minihub_point_t &pt)
+    {
+        if (!have_temp && strstr(pt.type, "temp") != nullptr) {
+            temp = strtof(pt.value, nullptr);
+            have_temp = true;
+        } else if (!have_humidity && strstr(pt.type, "hum") != nullptr) {
+            humidity = strtof(pt.value, nullptr);
+            have_humidity = true;
+        }
+    }
+};
+
+static void refresh_overview_tiles(const OverviewWeather &weather)
 {
     /* Need at least the packed metric + device patterns; do not assume "=8". */
     if (overview_metric_slots() <= 0 || overview_device_page_slots() <= 0) {
@@ -5397,6 +5464,17 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
     char sub_path[128];
     char ic_path[128];
     char tile_path[96];
+
+    static lv_obj_t *painted_grid;
+    static bool painted_empty;
+    const bool retained = retained_widget(LCD_VIEW_OVERVIEW_DEVICE_GRID, painted_grid);
+    const bool reuse_empty = retained && painted_empty && s_overview_filtered.empty();
+    auto paint_metric = [&](OverviewBadgeIcon kind, uint32_t color) {
+        if (!retained) {
+            set_view_hidden(tile_path, false);
+            style_overview_badge(ic_path, kind, color);
+        }
+    };
 
     /* Bottom home row 1: scene shortcuts (回家/离家/观影/睡眠) by metric slot.
      * Not the grid 时间/天气/场景/规则 metric row. */
@@ -5428,8 +5506,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         for (int slot = 0; slot < scene_slots; ++slot) {
             overview_tile_view_paths(slot, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                                  sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
-            set_view_hidden(tile_path, false);
-            style_overview_badge(ic_path, kSlotIcons[slot], kSlotColors[slot]);
+            paint_metric(kSlotIcons[slot], kSlotColors[slot]);
             const cJSON *scene = (slot < total_scenes)
                                      ? cJSON_GetArrayItem(scenes_arr, slot) : nullptr;
             const cJSON *name = scene ? cJSON_GetObjectItem(scene, "name") : nullptr;
@@ -5444,8 +5521,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         /* Row 1: 时间 / 天气 / 场景(可滑) / 规则(可滑). */
         overview_tile_view_paths(0, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                          sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
-        set_view_hidden(tile_path, false);
-        style_overview_badge(ic_path, OverviewBadgeIcon::Time, s_shell.theme.accent);
+        paint_metric(OverviewBadgeIcon::Time, s_shell.theme.accent);
         {
         char clock[16] = {};
         char date[48] = {};
@@ -5462,47 +5538,31 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             snprintf(date, sizeof(date), "%s", lcd_tr(LCD_STR_STANDBY_TIME_PENDING));
         }
         set_tile_name_sub(name_path, sub_path, clock, date);
-        style_overview_metric_labels(name_path, sub_path);
+        if (!retained) {
+            style_overview_metric_labels(name_path, sub_path);
+        }
         }
 
         overview_tile_view_paths(1, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                          sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
-        set_view_hidden(tile_path, false);
-        style_overview_badge(ic_path, OverviewBadgeIcon::Weather, s_shell.theme.badge_weather);
+        paint_metric(OverviewBadgeIcon::Weather, s_shell.theme.badge_weather);
         {
-        bool have_temp = false;
-        bool have_humidity = false;
-        float temp = 0.0f;
-        float humidity = 0.0f;
-        minihub_point_t *points = nullptr;
-        size_t count = 0;
-        if (minihub_point_list(&points, &count) == ESP_OK && points != nullptr) {
-            for (size_t i = 0; i < count; ++i) {
-                const minihub_point_t &pt = points[i];
-                if (!have_temp && strstr(pt.type, "temp") != nullptr) {
-                    temp = strtof(pt.value, nullptr);
-                    have_temp = true;
-                } else if (!have_humidity && strstr(pt.type, "hum") != nullptr) {
-                    humidity = strtof(pt.value, nullptr);
-                    have_humidity = true;
-                }
-            }
-            minihub_point_list_free(points, count);
-        }
         char name[32] = {};
         char sub[32] = {};
-        if (have_temp) {
-            snprintf(name, sizeof(name), "%.1f °C", temp);
+        if (weather.have_temp) {
+            snprintf(name, sizeof(name), "%.1f °C", weather.temp);
         } else {
             snprintf(name, sizeof(name), "%s", lcd_tr(LCD_STR_STANDBY_NO_DATA));
         }
-        if (have_humidity) {
-            snprintf(sub, sizeof(sub), "%.0f %% RH", humidity);
+        if (weather.have_humidity) {
+            snprintf(sub, sizeof(sub), "%.0f %% RH", weather.humidity);
         } else {
             snprintf(sub, sizeof(sub), "%s", lcd_tr(LCD_STR_STANDBY_HUMIDITY_LBL));
         }
         set_tile_name_sub(name_path, sub_path, name, sub);
-        style_overview_metric_labels(name_path, sub_path);
+        if (!retained) {
+            style_overview_metric_labels(name_path, sub_path);
+        }
         }
 
         cJSON *scenes_root = minihub_config_get_scenes();
@@ -5517,8 +5577,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         }
         overview_tile_view_paths(2, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                          sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
-        set_view_hidden(tile_path, false);
-        style_overview_badge(ic_path, OverviewBadgeIcon::Scene, s_shell.theme.badge_scene);
+        paint_metric(OverviewBadgeIcon::Scene, s_shell.theme.badge_scene);
         if (total_scenes > 0) {
         const cJSON *scene = cJSON_GetArrayItem(scenes_arr, s_overview_scene_idx);
         const cJSON *name = scene ? cJSON_GetObjectItem(scene, "name") : nullptr;
@@ -5548,8 +5607,7 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         }
         overview_tile_view_paths(3, tile_path, sizeof(tile_path), name_path, sizeof(name_path),
                          sub_path, sizeof(sub_path), ic_path, sizeof(ic_path));
-        set_view_hidden(tile_path, false);
-        style_overview_badge(ic_path, OverviewBadgeIcon::Rule, s_shell.theme.badge_rule);
+        paint_metric(OverviewBadgeIcon::Rule, s_shell.theme.badge_rule);
         if (total_rules > 0) {
         const cJSON *rule = cJSON_GetArrayItem(rules_arr, s_overview_rule_idx);
         const cJSON *name = rule ? cJSON_GetObjectItem(rule, "name") : nullptr;
@@ -5567,13 +5625,20 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
 
     }
 
+    /* Keep time, weather, scenes and rules live. Only the empty device lane
+     * and its geometry are constant across visits to the same widget tree. */
+    if (reuse_empty) {
+        return;
+    }
+    painted_empty = s_overview_filtered.empty();
+
     /* Home device cards: favorites first, then fill to kHomeFavoriteSlots.
      * Page/scroll infra (kHomePageSize / s_home_device_page_*) stays for later. */
     const int kHomePageSize = overview_device_page_slots();
     const int kHomeDeviceTileBase = overview_device_tile_base();
     std::vector<minihub_point_t> home_pts;
-    home_pts.reserve(static_cast<size_t>(kHomeFavoriteSlots));
-    {
+    if (!s_overview_filtered.empty()) {
+        home_pts.reserve(static_cast<size_t>(kHomeFavoriteSlots));
         char fav_ids[MINIHUB_LCD_FAVORITES_MAX][MINIHUB_POINT_ID_MAX] = {};
         const size_t fav_n = minihub_lcd_favorites_list(fav_ids, MINIHUB_LCD_FAVORITES_MAX);
         for (size_t f = 0; f < fav_n && home_pts.size() < static_cast<size_t>(kHomeFavoriteSlots);
@@ -5628,14 +5693,16 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
         char fav_path_pre[176];
         snprintf(fav_path_pre, sizeof(fav_path_pre), LCD_VIEW_PATTERN_OVERVIEW_DEVICE_TILE_FAV,
                  device_slot, device_slot);
-        if (device_slot >= kHomeFavoriteSlots) {
+        const bool has_device = static_cast<size_t>(device_slot) < home_pts.size();
+        const bool placeholder = device_slot == 0 && s_home_device_page == 0 && s_overview_filtered.empty();
+        if (device_slot >= kHomeFavoriteSlots || (!has_device && !placeholder)) {
             set_view_hidden(tile_path, true);
             set_view_hidden(power_path, true);
             set_view_hidden(fav_path_pre, true);
             continue;
         }
         set_view_hidden(tile_path, false);
-        if (static_cast<size_t>(device_slot) < home_pts.size()) {
+        if (has_device) {
             const minihub_point_t &pt = home_pts[static_cast<size_t>(device_slot)];
             const bool show_power = pt.online && point_allows_power_control(pt);
             char sub[96];
@@ -5664,10 +5731,8 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
                     style_device_card_shell(static_cast<lv_obj_t *>(native), face);
                 });
             }
-        } else if (device_slot == 0 && s_home_device_page == 0 &&
-                   s_overview_filtered.empty()) {
+        } else {
             /* Empty home: first device slot is a one-card「暂无设备」placeholder. */
-            set_view_hidden(tile_path, false);
             set_tile_name_sub(name_path, sub_path, lcd_tr(LCD_STR_TILES_NO_DEVICES), "");
             set_view_hidden(sub_path, true);
             set_view_hidden(badge_path, true);
@@ -5743,10 +5808,6 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
                     }
                 });
             }
-        } else {
-            set_view_hidden(tile_path, true);
-            set_view_hidden(power_path, true);
-            set_view_hidden(fav_path_pre, true);
         }
     }
 
@@ -5773,14 +5834,21 @@ static void refresh_overview_tiles(bool rewire_swipe = false)
             set_view_hidden(LCD_VIEW_HOME_PAGE_IND, true);
         }
     }
-    /* Remount drops native cbs — re-arm after paint, but never while a tile
-     * swipe cb is on the stack (that used to multiply handlers until dead). */
-    if (rewire_swipe) {
-        for (int i = 0; i < UI_COUNT(overview_tiles); i++) {
-            wire_overview_tile_swipe(i);
+}
+
+/* A swipe or favorite change can repaint tiles without a full overview refresh. */
+static void refresh_overview_tiles()
+{
+    OverviewWeather weather;
+    minihub_point_t *points = nullptr;
+    size_t count = 0;
+    if (!shell_is_bottom() && minihub_point_list(&points, &count) == ESP_OK) {
+        for (size_t i = 0; i < count; ++i) {
+            weather.observe(points[i]);
         }
-        ensure_home_page_lbl();
+        minihub_point_list_free(points, count);
     }
+    refresh_overview_tiles(weather);
 }
 
 static void device_page_lbl_update()
@@ -5811,10 +5879,19 @@ static void refresh_device_tiles()
      * or demo data. */
     minihub_point_t *points = nullptr;
     size_t count = 0;
-    const bool have_points =
-        (minihub_point_list(&points, &count) == ESP_OK && points != nullptr);
+    const bool listed = minihub_point_list(&points, &count) == ESP_OK;
+    const bool have_points = listed && points != nullptr;
     const bool show_grid = (s_device_view == DeviceView::Default);
     set_view_hidden(LCD_VIEW_DEVICE_GRID, !show_grid);
+
+    /* The empty placeholder and unused cards survive a retained mount.
+     * Still update the page label and any active Rooms/Pair segment below. */
+    static lv_obj_t *painted_grid;
+    static bool painted_empty;
+    const bool retained = retained_widget(LCD_VIEW_DEVICE_GRID, painted_grid);
+    const bool empty = listed && count == 0;
+    const bool reuse_empty = retained && painted_empty && empty;
+    painted_empty = empty;
 
     s_device_total = have_points ? static_cast<int>(count) : 0;
     if (have_points && count > 0) {
@@ -5836,7 +5913,7 @@ static void refresh_device_tiles()
     const size_t base = static_cast<size_t>(s_device_page) *
                         static_cast<size_t>(UI_COUNT(device_tile_slots));
 
-    for (int i = 0; i < UI_COUNT(device_tile_slots); i++) {
+    for (int i = 0; !reuse_empty && i < UI_COUNT(device_tile_slots); i++) {
         snprintf(tile_path, sizeof(tile_path), LCD_VIEW_PATTERN_DEVICE_TILE, i);
         snprintf(name_path, sizeof(name_path), LCD_VIEW_PATTERN_DEVICE_TILE_NAME, i, i, i);
         snprintf(sub_path, sizeof(sub_path), LCD_VIEW_PATTERN_DEVICE_TILE_SUB, i, i, i);
@@ -5877,10 +5954,14 @@ static void refresh_device_tiles()
                 });
             }
         } else if ((!have_points || count == 0) && s_device_page == 0 && i == 0) {
-            /* Empty registry: full-width centered 暂无设备 — hide the other three. */
+            /* Slot zero may still have controls from the last real device. */
             set_view_hidden(tile_path, false);
             set_tile_name_sub(name_path, sub_path, lcd_tr(LCD_STR_TILES_NO_DEVICES), "");
-            set_view_hidden(sub_path, true);
+            char control_path[160];
+            snprintf(control_path, sizeof(control_path), LCD_VIEW_PATTERN_DEVICE_TILE_POWER, i, i);
+            set_view_hidden(control_path, true);
+            snprintf(control_path, sizeof(control_path), LCD_VIEW_PATTERN_DEVICE_TILE_FAV, i, i);
+            set_view_hidden(control_path, true);
             char badge_path[160];
             snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
             set_view_hidden(badge_path, true);
@@ -5954,23 +6035,18 @@ static void refresh_device_tiles()
                 });
             }
         } else {
+            /* A hidden card covers its children. The populated branch above
+             * always refreshes power, favorite and status before reuse. */
             set_view_hidden(tile_path, true);
-            char power_path[160];
-            snprintf(power_path, sizeof(power_path), LCD_VIEW_PATTERN_DEVICE_TILE_POWER, i, i);
-            set_view_hidden(power_path, true);
-            char fav_path[160];
-            snprintf(fav_path, sizeof(fav_path), LCD_VIEW_PATTERN_DEVICE_TILE_FAV, i, i);
-            set_view_hidden(fav_path, true);
-            char badge_path[160];
-            snprintf(badge_path, sizeof(badge_path), LCD_VIEW_PATTERN_DEVICE_TILE_BADGE, i, i, i);
-            set_view_hidden(badge_path, true);
         }
     }
 
     if (have_points) {
         minihub_point_list_free(points, count);
     }
-    ensure_grid_scrollable(LCD_VIEW_DEVICE_GRID);
+    if (!reuse_empty) {
+        ensure_grid_scrollable(LCD_VIEW_DEVICE_GRID);
+    }
     device_page_lbl_update();
     /* Only paint the active device-station segment. Refreshing all three on
      * every AfterNav made map mounts feel frozen (room FreeType + pair). */
@@ -5986,6 +6062,7 @@ void refresh_overview()
     warn_if_overview_ui_stale();
     refresh_filter_chips();
 
+    OverviewWeather weather;
     minihub_point_t *points = NULL;
     size_t count = 0;
     /* Invalidate any in-flight progressive paint before mutating the list. */
@@ -5994,7 +6071,7 @@ void refresh_overview()
     if (minihub_point_list(&points, &count) != ESP_OK) {
         hide_device_cards_from(0);
         refresh_overview_auth_ui(0);
-        refresh_overview_tiles();
+        refresh_overview_tiles(weather);
         return;
     }
     /* Empty registry: minihub_point_list returns points=NULL. Must still clear
@@ -6010,7 +6087,7 @@ void refresh_overview()
         hide_device_cards_from(0);
         refresh_overview_auth_ui(0);
         refresh_overview_updated_label();
-        refresh_overview_tiles();
+        refresh_overview_tiles(weather);
         refresh_radio_bars();
         return;
     }
@@ -6020,9 +6097,12 @@ void refresh_overview()
     char auth_adapter[32] = {};
     const bool auth_visible = minihub_module_pick_auth_adapter(auth_adapter, sizeof(auth_adapter));
     size_t auth_all = 0;
+    size_t online = 0;
     s_total_offline = 0;
     s_total_online = 0;
     for (size_t i = 0; i < count; i++) {
+        /* Weather is independent of the active adapter filter. */
+        weather.observe(points[i]);
         if (points[i].online) {
             s_total_online++;
         } else {
@@ -6036,14 +6116,12 @@ void refresh_overview()
             continue;
         }
         s_overview_filtered.push_back(points[i]);
-    }
-
-    size_t online = 0;
-    for (const minihub_point_t &pt : s_overview_filtered) {
-        if (pt.online) {
+        points[i].props = nullptr;
+        if (points[i].online) {
             online++;
         }
     }
+    minihub_point_list_free(points, count);
 
     /* Preview stats: devices / online / offline. The third slot used to show
      * a unique-adapter count under a "适配器" label; the label is now "离线". */
@@ -6064,9 +6142,7 @@ void refresh_overview()
         /* Grid home: no device card grid / radio bars — those live on 设备. */
         hide_device_cards_from(0);
         set_view_hidden(LCD_VIEW_DEVICE_LIST, true);
-        free(points);
-        points = nullptr;
-        refresh_overview_tiles();
+        refresh_overview_tiles(weather);
         return;
     }
 
@@ -6076,13 +6152,8 @@ void refresh_overview()
                  UI_COUNT(device_slots), (unsigned)shown);
         shown = static_cast<size_t>(UI_COUNT(device_slots));
     }
-    /* Ownership of each points[i].props moved into s_overview_filtered; only
-     * the array itself is freed here (not minihub_point_list_free). */
-    free(points);
-    points = nullptr;
-
     paint_overview_cards(0, shown, /*schedule_rest=*/true, paint_gen);
-    refresh_overview_tiles();
+    refresh_overview_tiles(weather);
     refresh_radio_bars();
     if (s_detail_point_id[0]) {
         refresh_device_detail();
@@ -6109,10 +6180,10 @@ const cJSON *catalog_entry(cJSON *catalog, const char *id)
 
 void store_row_cache_clear(int section)
 {
-    s_store_row_count[section] = 0;
-    for (int i = 0; i < UI_COUNT(store_rows) || i < UI_COUNT(store_avail_rows); i++) {
+    for (int i = 0; i < s_store_row_count[section]; i++) {
         s_store_rows[section][i] = StoreRowInfo{};
     }
+    s_store_row_count[section] = 0;
 }
 
 static char store_ascii_lower(char c)
@@ -6164,7 +6235,7 @@ static bool store_is_plugin(const cJSON *item)
     return item && !cJSON_IsFalse(cJSON_GetObjectItem(item, "managed"));
 }
 
-void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
+void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog, bool retained)
 {
     const int max_rows = UI_COUNT(store_rows);
     int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
@@ -6172,6 +6243,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
     char text[128];
     const bool is_pack = strcmp(prefix, kStorePrefixes[0]) == 0;
     const int section = is_pack ? 1 : 2;
+    const int previous = store_previous_rows(retained, s_store_row_count[section], max_rows);
     store_row_cache_clear(section);
     int match_at[LCD_COUNT_STORE_ROWS];
     int nmatch = 0;
@@ -6185,11 +6257,12 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
         match_at[nmatch++] = src;
     }
     s_store_row_count[section] = nmatch;
-    /* Web section header carries a count badge; the LCD puts it in the title. */
-    set_label_text_fmt(is_pack ? LCD_VIEW_STORE_PACK_HDR : LCD_VIEW_STORE_MOD_HDR,
-                       "%s · %d", lcd_tr(LCD_STR_STORE_PLUGIN), s_store_row_count[section]);
+    /* The combined installed header is set once after both sections. */
+    if (!is_pack) {
+        set_label_text_fmt(LCD_VIEW_STORE_MOD_HDR, "%s · %d", lcd_tr(LCD_STR_STORE_PLUGIN), nmatch);
+    }
 
-    for (int i = 0; i < max_rows; i++) {
+    for (int i = 0; i < std::max(previous, nmatch); i++) {
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW, prefix, prefix, i);
         auto row = lcd_find_view(path);
         if (!row.valid()) {
@@ -6483,22 +6556,11 @@ bool store_id_installed(const char *id, cJSON *const *lists, int list_count)
 
 /* The Web store splits the catalog into Available / Installed; the LCD mirrors that
  * with a Available section on top of the installed lists. */
-void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog)
+void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog, bool retained)
 {
     char path[96];
+    const int previous = store_previous_rows(retained, s_store_row_count[0], UI_COUNT(store_avail_rows));
     store_row_cache_clear(0);
-    for (int i = 0; i < UI_COUNT(store_avail_rows); i++) {
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW, i);
-        auto row = lcd_find_view(path);
-        if (row.valid()) {
-            row.set_hidden(true);
-        }
-    }
-
-    if (catalog == nullptr) {
-        set_view_hidden(LCD_VIEW_STORE_AVAIL_EMPTY, false);
-        return;
-    }
 
     int shown = 0;
     const cJSON *item = nullptr;
@@ -6587,6 +6649,10 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
         row.set_hidden(false);
         shown++;
     }
+    for (int i = shown; i < previous; ++i) {
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_AVAIL_ROW, i);
+        set_view_hidden(path, true);
+    }
     s_store_row_count[0] = shown;
     set_label_text_fmt(LCD_VIEW_STORE_AVAIL_HDR, lcd_tr(LCD_STR_STORE_AVAILABLE_COUNT_FMT), shown);
     set_view_hidden(LCD_VIEW_STORE_AVAIL_EMPTY, shown > 0);
@@ -6595,20 +6661,14 @@ void refresh_store_available(cJSON *const *lists, int list_count, cJSON *catalog
 /* The 更新 tab is a projection of the installed row cache: those APIs already
  * compute `upgrade_available` / `binary_stale` from the cached catalog, so no
  * second HTTP request is needed on the UI worker. */
-void refresh_store_updates(cJSON *catalog)
+void refresh_store_updates(cJSON *catalog, bool retained)
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
+    const int previous = store_previous_rows(retained, s_store_row_count[3], UI_COUNT(store_upd_rows));
     store_row_cache_clear(3);
     char path[96];
-    for (int i = 0; i < UI_COUNT(store_upd_rows); i++) {
-        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_UPD_ROW, i);
-        auto row = lcd_find_view(path);
-        if (row.valid()) {
-            row.set_hidden(true);
-        }
-    }
 
     int shown = 0;
     for (int section = 1; section < 3 && shown < UI_COUNT(store_upd_rows); section++) {
@@ -6646,6 +6706,10 @@ void refresh_store_updates(cJSON *catalog)
             row.set_hidden(false);
             shown++;
         }
+    }
+    for (int i = shown; i < previous; ++i) {
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_UPD_ROW, i);
+        set_view_hidden(path, true);
     }
     s_store_row_count[3] = shown;
     set_label_text_fmt(LCD_VIEW_STORE_UPD_HDR, lcd_tr(LCD_STR_STORE_UPDATES_COUNT_FMT), shown);
@@ -6705,6 +6769,14 @@ void store_set_tab(StoreTab tab)
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
+    static lv_obj_t *painted_section;
+    static StoreTab painted_tab;
+    store_update_inst_empty();
+    store_update_list_hdr();
+    if (retained_widget(LCD_VIEW_STORE_AVAIL_SECTION, painted_section) && painted_tab == tab) {
+        return;
+    }
+    painted_tab = tab;
     const bool available = tab == StoreTab::Available;
     const bool installed = tab == StoreTab::Installed;
     const bool updates = tab == StoreTab::Updates;
@@ -6712,8 +6784,6 @@ void store_set_tab(StoreTab tab)
     set_view_hidden(LCD_VIEW_STORE_PACK_SECTION, !installed);
     set_view_hidden(LCD_VIEW_STORE_MOD_SECTION, !installed);
     set_view_hidden(LCD_VIEW_STORE_UPDATES_SECTION, !updates);
-    store_update_inst_empty();
-    store_update_list_hdr();
 
     std::vector<gui::BindingValueUpdate> binding_updates;
     auto append = [](std::vector<gui::BindingValueUpdate> &u, const char *tab_id, bool active) {
@@ -6744,7 +6814,8 @@ void refresh_store()
         return;
     }
 
-    store_set_tab(s_store_tab);
+    static lv_obj_t *painted_rows;
+    const bool retained = retained_widget(LCD_VIEW_STORE_LIST_HDR, painted_rows);
 
     static_assert(LCD_ENUM_STORE_PREFIXES_N == 2, "store prefix enumeration changed");
     /* Fetch the catalog once per boot, in the background, so the Available list
@@ -6768,20 +6839,15 @@ void refresh_store()
     cJSON *catalog = read_local_store_catalog();
     store_merge_disk_installed(lists[0], lists[1], catalog);
     for (int i = 0; i < LCD_ENUM_STORE_PREFIXES_N; i++) {
-        if (lists[i]) {
-            refresh_store_rows(kStorePrefixes[i], lists[i], catalog);
-        } else {
-            store_row_cache_clear(i + 1);
-        }
+        refresh_store_rows(kStorePrefixes[i], lists[i], catalog, retained);
     }
     /* Config pack and Module are both Plugin now: one header with the total count, and
      * the module header stays hidden so the rows read as one list. */
     set_label_text_fmt(LCD_VIEW_STORE_PACK_HDR, lcd_tr(LCD_STR_STORE_PLUGIN_COUNT_FMT),
                        s_store_row_count[1] + s_store_row_count[2]);
-    refresh_store_available(lists, LCD_ENUM_STORE_PREFIXES_N, catalog);
-    refresh_store_updates(catalog);
-    store_update_inst_empty();
-    store_update_list_hdr();
+    refresh_store_available(lists, LCD_ENUM_STORE_PREFIXES_N, catalog, retained);
+    refresh_store_updates(catalog, retained);
+    store_set_tab(s_store_tab);
     if (catalog) {
         cJSON_Delete(catalog);
     }
@@ -8219,7 +8285,7 @@ static void handle_favorite_toggle_for_point(const char *point_id)
         if (s_device_view == DeviceView::Rooms) {
             refresh_adapter_view();
         }
-        refresh_overview_tiles(false);
+        refresh_overview_tiles();
     });
 }
 
@@ -10789,15 +10855,21 @@ static void read_local_ui_version(char *out, size_t out_len)
     }
 }
 
+static LcdStorageCache s_storage_cache;
+static char s_local_ui_version[64] = {};
+
 static void refresh_ui_update_status()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    char ver[64] = {};
-    read_local_ui_version(ver, sizeof(ver));
-    if (ver[0] != '\0') {
-        set_label_text_fmt(LCD_VIEW_SYSTEM_UI_VER, "v%s", ver);
+    /* The probe holds LittleFS's mutex. A quick revisit must not block
+     * the LVGL task on fopen while the background walk is still running. */
+    if (!s_storage_cache.pending()) {
+        read_local_ui_version(s_local_ui_version, sizeof(s_local_ui_version));
+    }
+    if (s_local_ui_version[0] != '\0') {
+        set_label_text_fmt(LCD_VIEW_SYSTEM_UI_VER, "v%s", s_local_ui_version);
     } else {
         set_label_text(LCD_VIEW_SYSTEM_UI_VER, "—");
     }
@@ -10845,12 +10917,13 @@ static void ui_query_task(void *arg)
             if (rc == 0) {
                 text = lcd_tr(LCD_STR_SYS_UI_DONE_REBOOT);
                 if (s_lcd.scheduler) {
-                    s_lcd.scheduler->post([]() {
-                        with_lvgl_lock([]() {
-                            char ver[64] = {};
-                            read_local_ui_version(ver, sizeof(ver));
-                            if (ver[0] != '\0') {
-                                set_label_text_fmt(LCD_VIEW_SYSTEM_UI_VER, "v%s", ver);
+                    char ver[64] = {};
+                    read_local_ui_version(ver, sizeof(ver));
+                    s_lcd.scheduler->post([ver]() {
+                        with_lvgl_lock([&]() {
+                            snprintf(s_local_ui_version, sizeof(s_local_ui_version), "%s", ver);
+                            if (ver[0] != '\0' && is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+                                set_label_text_fmt(LCD_VIEW_SYSTEM_UI_VER, "v%s", s_local_ui_version);
                             }
                         });
                     });
@@ -11455,64 +11528,43 @@ static void wire_update_center()
 #endif
 }
 
-/* LittleFS info walks the FS; cache for a few seconds across AfterNav + Full. */
-static esp_err_t partition_usage_cached(const char *label, size_t *total, size_t *used)
+static void storage_probe_task(void *)
 {
-    struct Slot {
-        char label[16];
-        size_t total;
-        size_t used;
-        int64_t at_us;
-        esp_err_t err;
-        bool valid;
+    LcdStorageCache::Snapshot result;
+    const auto start = esp_timer_get_time();
+    result.storage.valid = minihub_store_partition_usage(
+        "storage", &result.storage.total, &result.storage.used) == ESP_OK;
+    const auto mid = esp_timer_get_time();
+    result.modstore.valid = minihub_store_partition_usage(
+        "modstore", &result.modstore.total, &result.modstore.used) == ESP_OK;
+    const auto end = esp_timer_get_time();
+    s_storage_cache.publish(result, end);
+    ESP_LOGD(TAG, "storage probe storage_ms=%lld modstore_ms=%lld",
+             (long long)((mid - start) / 1000), (long long)((end - mid) / 1000));
+    vTaskDeleteWithCaps(nullptr);
+}
+
+static void paint_storage_usage()
+{
+    auto paint = [](const char *path, const LcdStorageCache::Usage &usage) {
+        if (!usage.valid) {
+            const bool loading = s_storage_cache.waiting() || s_storage_cache.pending();
+            set_label_text(path, loading ? "—" : lcd_tr(LCD_STR_SYS_NOT_MOUNTED));
+            return;
+        }
+        const size_t available = usage.total > usage.used ? usage.total - usage.used : 0;
+        set_label_text_fmt(path, lcd_tr(LCD_STR_SYS_STORAGE_FMT),
+                           (unsigned long)(available / 1024), (unsigned long)(usage.total / 1024));
     };
-    static Slot slots[2] = {};
-    constexpr int64_t kTtlUs = 10 * 1000000LL;
-    const int64_t now = esp_timer_get_time();
-    for (Slot &s : slots) {
-        if (s.valid && strcmp(s.label, label) == 0 && (now - s.at_us) < kTtlUs) {
-            *total = s.total;
-            *used = s.used;
-            return s.err;
-        }
-    }
-    const esp_err_t err = minihub_store_partition_usage(label, total, used);
-    Slot *dest = nullptr;
-    for (Slot &s : slots) {
-        if (s.valid && strcmp(s.label, label) == 0) {
-            dest = &s;
-            break;
-        }
-    }
-    if (dest == nullptr) {
-        for (Slot &s : slots) {
-            if (!s.valid) {
-                dest = &s;
-                break;
-            }
-        }
-    }
-    if (dest == nullptr) {
-        dest = &slots[0];
-    }
-    strncpy(dest->label, label, sizeof(dest->label) - 1);
-    dest->label[sizeof(dest->label) - 1] = '\0';
-    dest->total = *total;
-    dest->used = *used;
-    dest->at_us = now;
-    dest->err = err;
-    dest->valid = true;
-    return err;
+    paint(LCD_VIEW_SYSTEM_STORAGE, s_storage_cache.values.storage);
+    paint(LCD_VIEW_SYSTEM_MODSTORE, s_storage_cache.values.modstore);
 }
 
 static bool s_tz_options_bound = false;
 static bool s_lang_options_bound = false;
 static bool s_wifi_fields_seeded = false;
 static bool s_wifi_iface_painted = false;
-static bool s_wifi_iface_dhcp = true;
-static char s_wifi_iface_ip[48] = {};
-static char s_wifi_iface_mask[48] = {};
-static char s_wifi_iface_dns[48] = {};
+static minihub_net_iface_status_t s_wifi_iface{};
 static bool s_wifi_open_label_on = false;
 /* AfterNav: style dropdowns once per screen; eager screens keep widgets mounted. */
 static uint8_t s_dd_styled_mask = 0;
@@ -11544,26 +11596,6 @@ void refresh_system(bool light)
         /* The Web console shows the flash capacity; the Kconfig value is the
          * same number esptool flashed. */
         set_label_text_fmt(LCD_VIEW_SYSTEM_FLASH, "Flash %s", CONFIG_ESPTOOLPY_FLASHSIZE);
-    }
-
-    /* LittleFS info walks the FS (~400–500ms) but partition_usage_cached()
-     * keeps it cheap; repaint on nav too so dynamic remounts are not blank. */
-    {
-        size_t total = 0, used = 0;
-        if (partition_usage_cached("storage", &total, &used) == ESP_OK) {
-            set_label_text_fmt(LCD_VIEW_SYSTEM_STORAGE, lcd_tr(LCD_STR_SYS_STORAGE_FMT),
-                               (unsigned long)((total > used ? total - used : 0) / 1024),
-                               (unsigned long)(total / 1024));
-        } else {
-            set_label_text(LCD_VIEW_SYSTEM_STORAGE, lcd_tr(LCD_STR_SYS_NOT_MOUNTED));
-        }
-        if (partition_usage_cached("modstore", &total, &used) == ESP_OK) {
-            set_label_text_fmt(LCD_VIEW_SYSTEM_MODSTORE, lcd_tr(LCD_STR_SYS_STORAGE_FMT),
-                               (unsigned long)((total > used ? total - used : 0) / 1024),
-                               (unsigned long)(total / 1024));
-        } else {
-            set_label_text(LCD_VIEW_SYSTEM_MODSTORE, lcd_tr(LCD_STR_SYS_NOT_MOUNTED));
-        }
     }
 
     {
@@ -11607,6 +11639,12 @@ void refresh_system(bool light)
      * on the Web console — LCD does not need them when the panel is the only UI. */
     refresh_ota_status();
     refresh_ui_update_status();
+
+    /* LittleFS also serves glyphs. A quick trip through System must not
+     * start a partition walk just before a cold page needs the font. */
+    s_storage_cache.consume();
+    s_storage_cache.request(esp_timer_get_time());
+    paint_storage_usage();
 }
 
 static std::string s_wifi_ssid;
@@ -11646,18 +11684,32 @@ static void apply_wifi_pass_mask()
                                        : lcd_tr(LCD_STR_WIFI_PASS_SHOW));
 }
 
-void refresh_system_wifi(bool light)
+struct WifiCredentials {
+    char ssid[64] = {};
+    char pass[64] = {};
+    bool valid;
+
+    WifiCredentials()
+        : valid(minihub_net_get_wifi_credentials(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK) {}
+};
+
+static void refresh_system_wifi(bool light, const WifiCredentials &credentials)
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
-    /* AfterNav: credentials already seeded into the TextInputs — skip NVS +
-     * prop reads. Full / first visit still seed empty fields from NVS. */
-    if (!light || !s_wifi_fields_seeded) {
-        char ssid[64] = {};
-        char pass[64] = {};
-        if (minihub_net_get_wifi_credentials(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK) {
-            /* Seed empty fields from NVS only — do not clobber in-progress edits. */
+    /* A remounted form needs its bindings even when the IP did not change. */
+#if CONFIG_BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS
+    const bool retained = CONFIG_BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS_MAX == 0 ||
+                          CONFIG_BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS_MAX >= s_shell.pager.count;
+#else
+    const bool retained = false;
+#endif
+    /* Reuse the link summary's snapshot. Never overwrite an in-progress edit. */
+    if (!light || !retained || !s_wifi_fields_seeded) {
+        if (credentials.valid) {
+            const auto &ssid = credentials.ssid;
+            const auto &pass = credentials.pass;
             const std::string shown_ssid = read_text_input(LCD_VIEW_SYSTEM_WIFI_SSID);
             if (shown_ssid.empty() && ssid[0] != '\0') {
                 s_wifi_ssid = ssid;
@@ -11686,25 +11738,29 @@ void refresh_system_wifi(bool light)
     if (minihub_net_get_iface_status(MINIHUB_NET_IF_WIFI, &st) == ESP_OK) {
         const bool dhcp = st.dhcp;
         const bool same_iface =
-            s_wifi_iface_painted && s_wifi_iface_dhcp == dhcp &&
-            strcmp(s_wifi_iface_ip, st.ip) == 0 &&
-            strcmp(s_wifi_iface_mask, st.netmask) == 0 &&
-            strcmp(s_wifi_iface_dns, st.dns_main) == 0;
+            retained && s_wifi_iface_painted && s_wifi_iface.dhcp == dhcp && s_wifi_iface.up == st.up &&
+            strcmp(s_wifi_iface.ip, st.ip) == 0 && strcmp(s_wifi_iface.gw, st.gw) == 0 &&
+            strcmp(s_wifi_iface.netmask, st.netmask) == 0 && strcmp(s_wifi_iface.dns_main, st.dns_main) == 0;
         /* Brookesia set_binding_value is ~50ms+ per field even when unchanged. */
-        if (!light || !same_iface) {
+        if (!same_iface) {
             s_net_static = !dhcp;
             s_net_ip = st.ip;
             s_net_gw = st.gw;
             s_net_mask = st.netmask;
             s_net_dns = st.dns_main;
-            lcd_set_binding(LCD_VIEW_SYSTEM_NET_IP, "net.ip",
-                             s_net_ip);
-            lcd_set_binding(LCD_VIEW_SYSTEM_NET_GW, "net.gw",
-                             s_net_gw);
-            lcd_set_binding(LCD_VIEW_SYSTEM_NET_MASK, "net.netmask",
-                             s_net_mask);
-            lcd_set_binding(LCD_VIEW_SYSTEM_NET_DNS, "net.dns",
-                             s_net_dns);
+            std::vector<gui::BindingValueUpdate> updates;
+            auto append_changed = [&](const char *path, const char *key, const std::string &value) {
+                if (read_text_input(path) != value) {
+                    updates.push_back({lcd_ui_remap_view(path), key, value});
+                }
+            };
+            append_changed(LCD_VIEW_SYSTEM_NET_IP, "net.ip", s_net_ip);
+            append_changed(LCD_VIEW_SYSTEM_NET_GW, "net.gw", s_net_gw);
+            append_changed(LCD_VIEW_SYSTEM_NET_MASK, "net.netmask", s_net_mask);
+            append_changed(LCD_VIEW_SYSTEM_NET_DNS, "net.dns", s_net_dns);
+            if (!updates.empty()) {
+                s_lcd.runtime->set_binding_values(s_lcd.document_id, updates);
+            }
             set_label_text(LCD_VIEW_SYSTEM_WIFI_DHCP_IP, st.ip[0] ? st.ip : "—");
             set_label_text(LCD_VIEW_SYSTEM_WIFI_DHCP_GW, st.gw[0] ? st.gw : "—");
             set_label_text(LCD_VIEW_SYSTEM_WIFI_DHCP_MASK,
@@ -11714,16 +11770,8 @@ void refresh_system_wifi(bool light)
             set_net_link_badge(LCD_VIEW_SYSTEM_WIFI_STATUS, LCD_VIEW_SYSTEM_WIFI_DOT,
                                st.up && st.ip[0] != '\0');
             apply_wifi_dhcp_field_visibility();
-            s_wifi_iface_dhcp = dhcp;
-            strncpy(s_wifi_iface_ip, st.ip, sizeof(s_wifi_iface_ip) - 1);
-            s_wifi_iface_ip[sizeof(s_wifi_iface_ip) - 1] = '\0';
-            strncpy(s_wifi_iface_mask, st.netmask, sizeof(s_wifi_iface_mask) - 1);
-            s_wifi_iface_mask[sizeof(s_wifi_iface_mask) - 1] = '\0';
-            strncpy(s_wifi_iface_dns, st.dns_main, sizeof(s_wifi_iface_dns) - 1);
-            s_wifi_iface_dns[sizeof(s_wifi_iface_dns) - 1] = '\0';
+            s_wifi_iface = st;
             s_wifi_iface_painted = true;
-        } else {
-            s_net_static = !dhcp;
         }
     }
     if (!light || !s_wifi_iface_painted || s_wifi_open_label_on != s_wifi_open) {
@@ -11789,6 +11837,13 @@ static void refresh_system_eth(bool light)
     minihub_net_iface_status_t eth{};
     const esp_err_t eth_err = minihub_net_get_iface_status(MINIHUB_NET_IF_ETH, &eth);
     const bool eth_available = (eth_err == ESP_OK && eth.present);
+    static lv_obj_t *painted_row;
+    static bool painted_absent;
+    const bool retained = retained_widget(LCD_VIEW_SYSTEM_ETH_ROW, painted_row);
+    if (light && retained && !eth_available && painted_absent) {
+        return;
+    }
+    painted_absent = !eth_available;
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_ROW, !eth_available);
     if (!eth_available) {
         set_net_link_badge(LCD_VIEW_SYSTEM_ETH_STATUS, LCD_VIEW_SYSTEM_ETH_DOT, false);
@@ -11819,7 +11874,6 @@ static void refresh_system_eth(bool light)
     if (!s_eth_mode_touched) {
         s_eth_static = false; /* 默认自动 */
     }
-    (void)light;
     lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_IP, "eth.ip",
                                      s_eth_ip);
     lcd_set_binding(LCD_VIEW_SYSTEM_ETH_NET_GW, "eth.gw",
@@ -12089,11 +12143,9 @@ void refresh_config(bool light)
     set_view_hidden(LCD_VIEW_SYSTEM_WIFI_ROW, !wifi_enabled);
 
     const bool wifi_up = minihub_web_sta_has_ip();
-    char ssid[64] = {};
-    char pass[64] = {};
-    (void)minihub_net_get_wifi_credentials(ssid, sizeof(ssid), pass, sizeof(pass));
-    if (ssid[0] != '\0') {
-        set_label_text_fmt(LCD_VIEW_SYSTEM_WIFI, "%s · %s", ssid,
+    const WifiCredentials credentials{};
+    if (credentials.ssid[0] != '\0') {
+        set_label_text_fmt(LCD_VIEW_SYSTEM_WIFI, "%s · %s", credentials.ssid,
                            wifi_up ? lcd_tr(LCD_STR_SYS_CONNECTED)
                                    : lcd_tr(LCD_STR_SYS_DISCONNECTED));
     } else {
@@ -12103,7 +12155,7 @@ void refresh_config(bool light)
     }
     const int64_t after_link = esp_timer_get_time();
     if (wifi_enabled) {
-        refresh_system_wifi(light);
+        refresh_system_wifi(light, credentials);
     }
     const int64_t after_wifi = esp_timer_get_time();
     refresh_system_eth(light);
@@ -12137,7 +12189,7 @@ void handle_adapter_toggle(const AdapterUiEntry &entry, size_t index)
     if (strcmp(entry.key, "wifi") == 0) {
         set_view_hidden(LCD_VIEW_SYSTEM_WIFI_ROW, !s_adapter_draft[index]);
         if (s_adapter_draft[index]) {
-            refresh_system_wifi(false);
+            refresh_system_wifi(false, WifiCredentials{});
         }
     }
     request_display_refresh();
@@ -13547,6 +13599,8 @@ void wire_radio_join()
     wire_action(LCD_ACTION_BLE_MESH_JOIN_TOGGLE, handle_ble_mesh_join_toggle);
 }
 
+static void run_navigation(const char *action, bool pager, int64_t posted_us);
+
 void wire_navigation()
 {
     const char *actions[] = {
@@ -13602,7 +13656,7 @@ void wire_navigation()
                     return;
                 }
                 /* Touch events run on the lvgl task — do not pause/mount from there. */
-                s_lcd.scheduler->post([action]() {
+                s_lcd.scheduler->post([action, posted_us = esp_timer_get_time()]() {
                     if (!s_lcd.runtime) {
                         return;
                     }
@@ -13627,30 +13681,7 @@ void wire_navigation()
                         s_detail_param_count = 0;
                         s_detail_show_info = false;
                     }
-                    std::expected<void, std::string> result;
-                    with_lvgl_lock([&]() {
-                        result = s_lcd.runtime->trigger_screen_flow(
-                            s_lcd.document_id, FLOW_ID, action);
-                    });
-                    if (!result) {
-                        ESP_LOGW(TAG, "nav flow %s failed: %s", action, result.error().c_str());
-                        return;
-                    }
-                    LvglAdapterPauseGuard pause;
-                    pin_screen_shell_layout();
-                    /* Do not nest refresh_lcd_data on the same stack as
-                     * trigger_screen_flow: Brookesia remounts the whole
-                     * overview (incl. device_detail_modal) and then
-                     * refresh_overview used to overflow LcdUiWorker. */
-                    if (!s_lcd.scheduler) {
-                        return;
-                    }
-                    s_lcd.scheduler->post([]() {
-                        with_lvgl_lock([]() {
-                            refresh_lcd_data(LcdRefreshScope::AfterNav);
-                        });
-                        request_display_refresh();
-                    });
+                    run_navigation(action, false, posted_us);
                 });
             }));
     }
@@ -13939,7 +13970,7 @@ static void overview_tile_swipe_cb(lv_event_t *e)
                     const int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
                     if (n > 0) {
                         s_overview_scene_idx = (s_overview_scene_idx + (dy < 0 ? 1 : n - 1)) % n;
-                        refresh_overview_tiles(false);
+                        refresh_overview_tiles();
                     }
                 } else {
                     cJSON *root = minihub_config_get_rules();
@@ -13947,7 +13978,7 @@ static void overview_tile_swipe_cb(lv_event_t *e)
                     const int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
                     if (n > 0) {
                         s_overview_rule_idx = (s_overview_rule_idx + (dy < 0 ? 1 : n - 1)) % n;
-                        refresh_overview_tiles(false);
+                        refresh_overview_tiles();
                     }
                 }
             }
@@ -13978,9 +14009,18 @@ static void wire_overview_tile_swipe(int slot)
         if (obj == nullptr || !lv_obj_is_valid(obj)) {
             return;
         }
-        /* Remount re-arms; remove first so callbacks do not stack. */
-        (void)lv_obj_remove_event_cb(obj, overview_tile_swipe_cb);
         void *ud = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
+        /* A retained tile already owns these callbacks. A remount creates a
+         * fresh object, so no pointer cache or deletion hook is needed. */
+        const uint32_t count = lv_obj_get_event_count(obj);
+        for (uint32_t i = 0; i < count; ++i) {
+            auto *dsc = lv_obj_get_event_dsc(obj, i);
+            if (dsc && lv_event_dsc_get_cb(dsc) == overview_tile_swipe_cb &&
+                lv_event_dsc_get_user_data(dsc) == ud) {
+                return;
+            }
+        }
+        (void)lv_obj_remove_event_cb(obj, overview_tile_swipe_cb);
         lv_obj_add_event_cb(obj, overview_tile_swipe_cb, LV_EVENT_PRESSED, ud);
         lv_obj_add_event_cb(obj, overview_tile_swipe_cb, LV_EVENT_PRESSING, ud);
         lv_obj_add_event_cb(obj, overview_tile_swipe_cb, LV_EVENT_RELEASED, ud);
@@ -14208,6 +14248,124 @@ static void lcd_indev_cancel_press(const char *why)
     (void)n;
 }
 
+/* Only accessed under the LVGL lock. A newer navigation supersedes a page
+ * skipped before rendering. Flush return is not a panel VSYNC timestamp. */
+static struct {
+    int64_t posted_us;
+    int64_t render_us;
+    std::string screen;
+    lcd_font_io_stats_t font_start;
+    uint32_t flow_io_us;
+} s_nav_frame;
+
+static void nav_frame_event(lv_event_t *event)
+{
+    if (!s_nav_frame.posted_us) {
+        return;
+    }
+    if (lv_event_get_code(event) == LV_EVENT_RENDER_START) {
+        s_nav_frame.render_us = esp_timer_get_time();
+        return;
+    }
+    auto *disp = static_cast<lv_display_t *>(lv_event_get_target(event));
+    if (!s_nav_frame.render_us || !lv_display_flush_is_last(disp)) {
+        return;
+    }
+    const int64_t end = esp_timer_get_time();
+    const auto font_end = lcd_font_io_stats();
+    const auto frame = std::move(s_nav_frame);
+    s_nav_frame = {};
+    /* Serial logging must not stall the display task. */
+    if (s_lcd.scheduler) {
+        s_lcd.scheduler->post([frame, end, font_end]() {
+            ESP_LOGD(TAG, "nav frame screen=%s first_flush_ms=%lld render_ms=%lld",
+                     frame.screen.c_str(), (long long)((end - frame.posted_us) / 1000),
+                     (long long)((end - frame.render_us) / 1000));
+            if (font_end.requests != frame.font_start.requests) {
+                ESP_LOGD(TAG, "nav font screen=%s font_io_ms=%u flow_io_ms=%u font_reads=%u requests=%u",
+                         frame.screen.c_str(), (unsigned)((font_end.io_us - frame.font_start.io_us) / 1000),
+                         (unsigned)(frame.flow_io_us / 1000), (unsigned)(font_end.reads - frame.font_start.reads),
+                         (unsigned)(font_end.requests - frame.font_start.requests));
+            }
+        });
+    }
+}
+
+static void run_navigation(const char *action, bool pager, int64_t posted_us)
+{
+    const int64_t start = esp_timer_get_time();
+    int64_t locked = 0;
+    int64_t mounted = 0;
+    std::string target;
+    FormTarget pending = FormTarget::None;
+    std::expected<void, std::string> result;
+    with_lvgl_lock([&]() {
+        locked = esp_timer_get_time();
+        if (pager) {
+            lcd_indev_cancel_press(action);
+            pending = s_pending_form_open;
+            s_pending_form_open = FormTarget::None;
+        }
+        const auto font_start = lcd_font_io_stats();
+        /* A completed transition repaints the entire display. Avoid building
+         * a dirty rectangle list for every intermediate placement and caret
+         * change. Keep layout enabled and restore damage even on rollback. */
+        auto *disp = lv_display_get_default();
+        if (disp) {
+            lv_display_enable_invalidation(disp, false);
+        }
+        result = s_lcd.runtime->trigger_screen_flow(s_lcd.document_id, FLOW_ID, action);
+        if (result) {
+            target = current_screen();
+            mounted = esp_timer_get_time();
+            const uint32_t flow_io_us = lcd_font_io_stats().io_us - font_start.io_us;
+            if (target != LCD_SCREEN_SYSTEM) {
+                s_storage_cache.cancel_request();
+            }
+            /* Pin under the same recursive lock before the first frame.
+             * channel_bar_sync() already highlights the active station. */
+            pin_screen_shell_layout();
+            s_nav_frame = {posted_us, 0, target, font_start, flow_io_us};
+        }
+        if (disp) {
+            lv_display_enable_invalidation(disp, true);
+        }
+        request_display_refresh();
+    });
+    if (!result) {
+        ESP_LOGW(TAG, "nav %s failed: %s", action, result.error().c_str());
+        return;
+    }
+    const int64_t pinned = esp_timer_get_time();
+    /* Keep remount and refresh on separate worker stacks. A second navigation
+     * can overtake this post; never repaint its target for an obsolete page. */
+    s_lcd.scheduler->post([=]() {
+        const int64_t dequeued = esp_timer_get_time();
+        int64_t painting = 0;
+        with_lvgl_lock([&]() {
+            const int64_t acquired = esp_timer_get_time();
+            if (current_screen() != target) {
+                return;
+            }
+            painting = acquired;
+            refresh_lcd_data(LcdRefreshScope::AfterNav);
+            if (pending != FormTarget::None) {
+                form_open(pending);
+                form_scroll_card_to_top();
+            }
+        });
+        if (painting) {
+            ESP_LOGD(TAG, "nav screen=%s queue_ms=%lld lock_ms=%lld flow_ms=%lld pin_ms=%lld "
+                     "wait_ms=%lld refresh_ms=%lld total_ms=%lld post_ms=%lld relock_ms=%lld", target.c_str(),
+                     (long long)((start - posted_us) / 1000), (long long)((locked - start) / 1000),
+                     (long long)((mounted - locked) / 1000), (long long)((pinned - mounted) / 1000),
+                     (long long)((painting - pinned) / 1000), (long long)elapsed_ms_since(painting),
+                     (long long)elapsed_ms_since(posted_us), (long long)((dequeued - pinned) / 1000),
+                     (long long)((painting - dequeued) / 1000));
+        }
+    });
+}
+
 static void pager_run_action(const char *action)
 {
     if (action == nullptr || !s_lcd.scheduler) {
@@ -14215,37 +14373,11 @@ static void pager_run_action(const char *action)
     }
     /* Copy: pager_nav_action reuses a static buffer; the post may run later. */
     const std::string act(action);
-    s_lcd.scheduler->post([act]() {
+    s_lcd.scheduler->post([act, posted_us = esp_timer_get_time()]() {
         if (!s_lcd.runtime) {
             return;
         }
-        std::expected<void, std::string> result;
-        with_lvgl_lock([&]() {
-            lcd_indev_cancel_press(act.c_str());
-            result = s_lcd.runtime->trigger_screen_flow(s_lcd.document_id, FLOW_ID, act.c_str());
-        });
-        if (!result) {
-            ESP_LOGW(TAG, "nav %s failed: %s", act.c_str(), result.error().c_str());
-            return;
-        }
-        LvglAdapterPauseGuard pause;
-        pin_screen_shell_layout();
-        if (shell_is_grid()) {
-            channel_bar_refresh_highlight();
-        }
-        s_lcd.scheduler->post([]() {
-            with_lvgl_lock([]() {
-                refresh_lcd_data(LcdRefreshScope::AfterNav);
-                /* Open create form only after AfterNav remount finishes. */
-                if (s_pending_form_open != FormTarget::None) {
-                    const FormTarget pending = s_pending_form_open;
-                    s_pending_form_open = FormTarget::None;
-                    form_open(pending);
-                    form_scroll_card_to_top();
-                }
-            });
-            request_display_refresh();
-        });
+        run_navigation(act.c_str(), true, posted_us);
     });
 }
 
@@ -15373,9 +15505,29 @@ void on_point_event(const minihub_event_t *event, void *user_data)
 
 void schedule_refresh()
 {
-    lv_async_call([](void *) {
-        with_lvgl_lock([]() { refresh_lcd_data(); });
-    }, nullptr);
+    /* The timer task must not touch LVGL. Keep at most one full refresh
+     * outstanding, even when a point burst outlasts the 100 ms window. */
+    if (!s_lcd.scheduler || s_refresh_queued.exchange(true)) {
+        return;
+    }
+    const bool posted = s_lcd.scheduler->post([]() {
+        const bool busy = s_flash_write.load() || minihub_ota_is_busy();
+        if (!busy && s_refresh_due.exchange(false)) {
+            with_lvgl_lock([]() { refresh_lcd_data(); });
+        }
+        s_refresh_queued.store(false);
+        /* An event during paint may have fired its timer while we were
+         * queued. Re-arm only if dirty; an already armed timer is fine. */
+        if (s_refresh_due.load() && s_coalesce_timer) {
+            esp_timer_start_once(s_coalesce_timer, (busy ? 500 : kRefreshCoalesceMs) * 1000);
+        }
+    });
+    if (!posted) {
+        s_refresh_queued.store(false);
+        if (s_coalesce_timer) {
+            esp_timer_start_once(s_coalesce_timer, kRefreshCoalesceMs * 1000);
+        }
+    }
 }
 
 static void standby_update_data();
@@ -15990,10 +16142,116 @@ static void standby_init()
     lv_display_trigger_activity(disp);
 }
 
+static void poll_storage_probe()
+{
+    if (!s_storage_cache.waiting()) {
+        return;
+    }
+    if (!is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+        s_storage_cache.cancel_request();
+        return;
+    }
+    auto *disp = lv_display_get_default();
+    if (!disp || s_nav_frame.posted_us || overview_pointer_pressed() || s_standby_active ||
+        s_flash_write.load() || minihub_ota_is_busy() || s_store_busy.load() ||
+        !s_storage_cache.begin_if_idle(esp_timer_get_time(), lv_display_get_inactive_time(disp))) {
+        return;
+    }
+    if (minihub_task_create_psram(storage_probe_task, "lcd_storage", 12288, nullptr, 1, nullptr) != pdPASS) {
+        ESP_LOGW(TAG, "Cannot start storage probe");
+        s_storage_cache.publish({}, esp_timer_get_time());
+    }
+}
+
+#if CONFIG_MINIHUB_LCD_IDLE_PREWARM
+static LcdWarmQueue s_idle_warm;
+
+/* One whole dynamic screen is the smallest build offered by Brookesia.
+ * Run only on the existing UI worker, under the same lock as navigation.
+ * A Bottom stack mount never replaces the running flow or a Top overlay.
+ * Unmount before releasing the lock so no intermediate frame can be drawn.
+ * Return the delay before the next attempt, or zero to stop. */
+static int warm_idle_screen()
+{
+    static constexpr const char *targets[] = {
+        LCD_SCREEN_MAP, LCD_SCREEN_CONFIG, LCD_SCREEN_STORE,
+        LCD_SCREEN_SYSTEM, LCD_SCREEN_RULES, LCD_SCREEN_SCENES,
+    };
+    static_assert(std::size(targets) == LcdWarmQueue::limit);
+    constexpr int keep = CONFIG_BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS_MAX;
+    if (s_idle_warm.next >= std::size(targets) || !s_lcd.started || (keep && keep < pager_station_count())) {
+        return 0;
+    }
+    if (s_overview_cards_pending || s_nav_frame.posted_us || s_standby_active ||
+        s_flash_write.load() || minihub_ota_is_busy() || s_store_busy.load() ||
+        s_storage_cache.pending() || s_store_refresh_wait.load() ||
+        s_refresh_queued.load() || s_refresh_due.load() ||
+        !is_lcd_screen(LCD_SCREEN_OVERVIEW) ||
+        minihub_auth_session_active() || minihub_module_cloud_login_busy()) {
+        return LcdWarmQueue::retry_ms;
+    }
+    auto *disp = lv_display_get_default();
+    if (!disp || overview_pointer_pressed() || pager_blocked() || standby_top_layer_busy(disp)) {
+        return LcdWarmQueue::retry_ms;
+    }
+    const uint32_t since_cards = lv_tick_elaps(s_idle_warm.cards_tick);
+    const uint32_t idle = lv_display_get_inactive_time(disp);
+    const int wait = s_idle_warm.wait_ms(since_cards, idle, heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    if (wait) {
+        return wait;
+    }
+    const int64_t start = esp_timer_get_time();
+    const char *screen = targets[s_idle_warm.next++];
+    const std::string path = std::string("/") + screen;
+    if (pager_station_index(screen) < 0 || s_lcd.runtime->find_view(s_lcd.document_id, path).valid()) {
+        return LcdWarmQueue::gap_ms;
+    }
+    gui::MountTarget target;
+    target.layer = gui::GuiLayer::Bottom;
+    target.mount_mode = gui::MountStackMode::Stack;
+    auto staged = s_lcd.runtime->mount_screen(s_lcd.document_id, path, target);
+    if (!staged) {
+        ESP_LOGW(TAG, "idle warm screen=%s failed: %s", screen, staged.error().c_str());
+        return 0;
+    }
+    if (!s_lcd.runtime->unmount_screen(s_lcd.document_id, path)) {
+        staged->set_hidden(true);
+        ESP_LOGW(TAG, "idle warm screen=%s unmount failed; stopping", screen);
+        return 0;
+    }
+    ESP_LOGD(TAG, "idle warm screen=%s build_ms=%lld psram_free=%u", screen,
+             (long long)elapsed_ms_since(start), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    return LcdWarmQueue::gap_ms;
+}
+
+// One outstanding callback on LcdUiWorker. Start the gap after unlocking so
+// a long mount cannot consume the window reserved for input and navigation.
+static void schedule_idle_warm(int delay_ms)
+{
+    if (!delay_ms || s_idle_warm.next >= LcdWarmQueue::limit || !s_lcd.scheduler) {
+        return;
+    }
+    const bool posted = s_lcd.scheduler->post_delayed([]() {
+        int next_ms = LcdWarmQueue::retry_ms;
+        if (!s_flash_write.load()) {
+            with_lvgl_lock([&next_ms]() { next_ms = warm_idle_screen(); });
+        }
+        schedule_idle_warm(next_ms);
+    }, delay_ms);
+    if (!posted) {
+        ESP_LOGW(TAG, "idle warm scheduling failed; stopping");
+    }
+}
+#endif
+
 /* One-second tick: overview clock, and the store-refresh button's background
  * fetch. Runs on the UI worker under the LVGL lock. */
 static void on_second_tick()
 {
+    poll_storage_probe();
+    if (s_storage_cache.consume() && is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+        paint_storage_usage();
+    }
     if (s_store_refresh_wait.load(std::memory_order_acquire)) {
         bool busy = true;
         bool finished = false;
@@ -16039,7 +16297,7 @@ static void on_second_tick()
     }
     web_qr_refresh();
     if (s_shell.standby_enabled) {
-    standby_poll();
+        standby_poll();
     }
 }
 
@@ -16097,7 +16355,7 @@ void refresh_task()
         defer_refresh_while_flashing();
         return;
     }
-    if (s_refresh_due.exchange(false, std::memory_order_acq_rel)) {
+    if (s_refresh_due.load(std::memory_order_acquire)) {
         schedule_refresh();
     } else if (s_events_live.load(std::memory_order_acquire)) {
         /* Heartbeat only — do NOT full-rebuild overview cards here. With ~30
@@ -16105,14 +16363,12 @@ void refresh_task()
          * that every CONFIG_MINIHUB_LCD_UI_REFRESH_MS made taps / filter chips
          * feel dead. Real point.* events still coalesce into schedule_refresh()
          * above. */
-        lv_async_call([](void *) {
-            with_lvgl_lock([]() {
-                if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
-                    refresh_overview_updated_label();
-                }
-                web_qr_refresh();
-            });
-        }, nullptr);
+        with_lvgl_lock([]() {
+            if (is_lcd_screen(LCD_SCREEN_OVERVIEW)) {
+                refresh_overview_updated_label();
+            }
+            web_qr_refresh();
+        });
     }
     if (s_lcd.scheduler) {
         s_lcd.scheduler->post_delayed([]() { refresh_task(); }, kFallbackResyncMs);
@@ -16170,7 +16426,6 @@ bool setup_lcd_ui_mount()
     log_lvgl_runtime("ui-begin");
 
     BootLvglHold boot_hold;
-    paint_boot_splash();
 
     auto backend = std::make_unique<gui::lvgl::Backend>();
     if (!setup_ui_fonts(*backend)) {
@@ -16179,7 +16434,6 @@ bool setup_lcd_ui_mount()
     /* Do not attach task_scheduler during mount — single worker would deadlock on self-dispatch. */
     s_lcd.runtime = std::make_unique<gui::Runtime>(std::move(backend));
     bind_ui_font_language(*s_lcd.runtime);
-    paint_boot_splash();
 
     /* Resolve /data/ui/active.json → styles/<id>/root.json + shell geometry
      * before parse so storage/OTA packs win over compile-time defaults. */
@@ -16190,59 +16444,26 @@ bool setup_lcd_ui_mount()
     auto env = make_environment();
     ESP_LOGD(TAG, "[diag] parse begin env=%dx%d root=%s", env.width_px, env.height_px,
              s_ui_root_path);
+    /* load_file moves the parser's sparse tree straight into the runtime.
+     * Going through public Document expanded every node, then copied it back.
+     * Yield before load and mount so IDLE1 can feed the task watchdog. */
+    vTaskDelay(pdMS_TO_TICKS(20));
     int64_t t0 = esp_timer_get_time();
-    decltype(gui::parse_document_file_with_metadata(s_ui_root_path, env)) parsed;
-    std::expected<gui::DocumentId, std::string> loaded;
-    /* Yield before the long synchronous init chain (parse ~1.5s, font load ~1.1s,
-     * subtree build ~2s). Without a point where IDLE1 runs, the 5s task WDT fires. */
-    vTaskDelay(pdMS_TO_TICKS(20));
-    parsed = gui::parse_document_file_with_metadata(s_ui_root_path, env);
-    ESP_LOGI(TAG, "UI JSON parse_ms=%lld screens=%u", (long long)elapsed_ms_since(t0),
-             parsed ? (unsigned)parsed->document.screens.size() : 0u);
-    if (!parsed) {
-        ESP_LOGE(TAG, "parse UI failed: %s", parsed.error().c_str());
-        return false;
-    }
-    {
-        bool has_standby = false;
-        for (const auto &screen : parsed->document.screens) {
-            if (screen.id == "standby") {
-                has_standby = true;
-            }
-            ESP_LOGI(TAG, "UI screen id=%s", screen.id.c_str());
-        }
-        s_standby_unavailable = !has_standby;
-        if (!has_standby) {
-            char standby_path[128];
-            snprintf(standby_path, sizeof(standby_path), "%s/styles/%s/screens/standby.json",
-                     UI_BASE_DIR, s_ui_style_id);
-            FILE *sf = fopen(standby_path, "r");
-            ESP_LOGW(TAG,
-                     "standby screen missing from parsed document (file %s, root=%s)",
-                     sf ? "present" : "absent", s_ui_root_path);
-            if (sf) {
-                fclose(sf);
-            }
-        }
-    }
-
-    ESP_LOGD(TAG, "loading UI document...");
-    t0 = esp_timer_get_time();
-    vTaskDelay(pdMS_TO_TICKS(20));
-    loaded = s_lcd.runtime->load(s_ui_root_path, std::move(parsed->document), env);
-    ESP_LOGI(TAG, "UI document load_ms=%lld", (long long)elapsed_ms_since(t0));
+    auto loaded = s_lcd.runtime->load_file(s_ui_root_path, env);
+    ESP_LOGD(TAG, "UI document parse_load_ms=%lld", (long long)elapsed_ms_since(t0));
     if (!loaded) {
         ESP_LOGE(TAG, "load UI failed: %s", loaded.error().c_str());
         return false;
     }
     s_lcd.document_id = *loaded;
+    /* Optional standby is checked by push_transient_screen on first use. */
+    s_standby_unavailable = false;
     ESP_LOGD(TAG, "UI document loaded (dynamic screens defer LVGL tree build to mount)");
     log_heap_and_stack("after-load");
     log_lvgl_tree("after-load");
 
     ESP_LOGI(TAG, "starting screen flow (overview mount)...");
     log_lvgl_runtime("pre-mount");
-    paint_boot_splash();
     vTaskDelay(pdMS_TO_TICKS(20));
     std::expected<void, std::string> flow;
     {
@@ -16253,6 +16474,10 @@ bool setup_lcd_ui_mount()
         stop_mount_watch();
         ESP_LOGI(TAG, "start_screen_flow ok=%d mount_ms=%lld",
                  flow.has_value() ? 1 : 0, (long long)mount_ms);
+        const auto font = lcd_font_io_stats();
+        ESP_LOGD(TAG, "boot through mount font_io_ms=%u font_reads=%u requests=%u psram_free=%u",
+                 (unsigned)(font.io_us / 1000), (unsigned)font.reads, (unsigned)font.requests,
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         if (!flow) {
             ESP_LOGE(TAG, "start screen flow failed: %s", flow.error().c_str());
         }
@@ -16378,6 +16603,10 @@ bool setup_lcd_ui_mount()
     with_lvgl_lock([]() {
         lv_display_t *disp = lv_display_get_default();
         if (disp != nullptr) {
+            s_nav_frame = {};
+            lv_display_remove_event_cb_with_user_data(disp, nav_frame_event, nullptr);
+            lv_display_add_event_cb(disp, nav_frame_event, LV_EVENT_RENDER_START, nullptr);
+            lv_display_add_event_cb(disp, nav_frame_event, LV_EVENT_FLUSH_FINISH, nullptr);
             lv_obj_t *scr = lv_display_get_screen_active(disp);
             if (scr != nullptr) {
                 lv_obj_invalidate(scr);
@@ -16391,34 +16620,29 @@ bool setup_lcd_ui_mount()
              s_ui_root_path, (long long)elapsed_ms_since(setup_t0));
     log_heap_and_stack("ui-shell");
 
-    if (s_lcd.scheduler) {
-        s_lcd.scheduler->post([]() {
-            const int64_t cards_t0 = esp_timer_get_time();
-            with_lvgl_lock([]() {
-                refresh_overview();
-                refresh_filter_chips();
-                s_overview_cards_pending = false;
-                overview_sync_overlay_hide();
-                refresh_overview_updated_label();
-                apply_map_nav_visibility();
-            });
-            request_display_refresh();
-            refresh_task();
-            ESP_LOGI(TAG, "LCD UI cards ready deferred_ms=%lld",
-                     (long long)elapsed_ms_since(cards_t0));
-        });
-    } else {
+    auto fill_cards = []() {
+        const int64_t cards_t0 = esp_timer_get_time();
         with_lvgl_lock([]() {
+            /* refresh_overview already paints the filters and timestamp. */
             refresh_overview();
-            refresh_filter_chips();
             s_overview_cards_pending = false;
             overview_sync_overlay_hide();
-            refresh_overview_updated_label();
             apply_map_nav_visibility();
+#if CONFIG_MINIHUB_LCD_IDLE_PREWARM
+            s_idle_warm = {};
+            s_idle_warm.cards_tick = lv_tick_get();
+#endif
         });
+        request_display_refresh();
         refresh_task();
-        ESP_LOGI(TAG, "LCD UI ready (%s, ui mount %lld ms)", s_ui_root_path,
-                 (long long)elapsed_ms_since(setup_t0));
+        ESP_LOGI(TAG, "LCD UI cards ready deferred_ms=%lld",
+                 (long long)elapsed_ms_since(cards_t0));
+#if CONFIG_MINIHUB_LCD_IDLE_PREWARM
+        schedule_idle_warm(LcdWarmQueue::first_ms);
+#endif
+    };
+    if (!s_lcd.scheduler || !s_lcd.scheduler->post(fill_cards)) {
+        fill_cards();
     }
     return true;
 }

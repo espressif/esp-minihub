@@ -10,6 +10,27 @@ menu "LCD UI"
         help
             Mutually exclusive with Ethernet on some boards (EMAC vs RGB LCD).
 
+    config MINIHUB_LCD_FONT_PAGE_CACHE
+        bool "Cache shared FreeType font reads in PSRAM"
+        depends on MINIHUB_LCD_UI && SPIRAM && LV_USE_FREETYPE && !LV_FREETYPE_USE_LVGL_PORT
+        default y
+        help
+            Cache small random reads of minihub_sc.otf across glyph sizes.
+            Uses 128 KiB plus metadata for one face, and falls back to normal
+            file access if the allocation fails. Disable for timing comparisons.
+
+    config MINIHUB_LCD_IDLE_PREWARM
+        bool "Stage up to six retained LCD screens while the home page is idle"
+        depends on MINIHUB_LCD_UI && SPIRAM && BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS
+        depends on !BROOKESIA_GUI_INTERFACE_PREWARM_DYNAMIC_SCREENS
+        default n
+        help
+            Start one second after the Home cards are ready, with at least
+            3 MiB free PSRAM. Release the lock for at least 100 ms between
+            builds and wait for two idle seconds after input on the display.
+            Each individual build holds the display lock;
+            disable if responsiveness to the first touch is more important.
+
     menu "Preinstall LCD UI styles (PACK)"
         depends on MINIHUB_LCD_UI
         help

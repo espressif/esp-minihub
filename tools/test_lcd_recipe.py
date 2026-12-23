@@ -64,6 +64,29 @@ class LcdRecipeTest(unittest.TestCase):
     def test_lcd_ui_is_enabled_by_its_own_recipe(self):
         self.assertEqual(composed("lcd").get("CONFIG_MINIHUB_LCD_UI"), "y")
 
+    def test_rgb_scanout_defaults_to_software_blending(self):
+        table = composed("lcd")
+        self.assertNotEqual(table.get("CONFIG_LV_USE_PPA"), "y")
+        self.assertNotEqual(table.get("CONFIG_LV_USE_DRAW_DMA2D"), "y")
+
+    def test_lcd_uses_bounded_caches(self):
+        table = composed("lcd")
+        self.assertEqual(table.get("CONFIG_LV_OBJ_STYLE_CACHE"), "y")
+        self.assertEqual(table.get("CONFIG_LV_CACHE_DEF_SIZE"), "524288")
+        self.assertEqual(table.get("CONFIG_LV_IMAGE_HEADER_CACHE_DEF_CNT"), "64")
+        self.assertEqual(table.get("CONFIG_LV_FREETYPE_CACHE_FT_GLYPH_CNT"), "512")
+
+    def test_lcd_stages_idle_screens_without_full_profiling(self):
+        table = composed("lcd")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_GUI_INTERFACE_KEEP_DYNAMIC_SCREENS"), "y")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_GUI_INTERFACE_PREWARM_DYNAMIC_SCREENS"), "n")
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_IDLE_PREWARM"), "y")
+
+    def test_lcd_font_pages_use_the_native_freetype_stream(self):
+        table = composed("lcd")
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_FONT_PAGE_CACHE"), "y")
+        self.assertEqual(table.get("CONFIG_LV_FREETYPE_USE_LVGL_PORT"), "n")
+
     def test_memfs_is_given_a_drive_letter(self):
         table = composed("lcd")
         self.assertEqual(table.get("CONFIG_LV_USE_FS_MEMFS"), "y")

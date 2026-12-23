@@ -22,6 +22,14 @@ if(CONFIG_MINIHUB_LCD_UI)
         PRIV_REQUIRES espressif__esp_lvgl_adapter minihub_net
                  espressif__brookesia_lib_utils espressif__brookesia_hal_adaptor espressif__brookesia_service_manager espressif__brookesia_service_helper espressif__brookesia_service_display espressif__brookesia_gui_interface espressif__brookesia_gui_lvgl lvgl__lvgl
     )
+    if(CONFIG_MINIHUB_LCD_FONT_PAGE_CACHE)
+        # Use the same FreeType target as LVGL; only the shared CJK file is cached.
+        idf_component_get_property(_lcd_ft_lib espressif__freetype COMPONENT_LIB)
+        target_link_libraries(${COMPONENT_LIB} PRIVATE ${_lcd_ft_lib})
+        target_sources(${COMPONENT_LIB} PRIVATE "lcd_font_stream.c")
+        target_link_options(${COMPONENT_LIB} INTERFACE
+            "-Wl,--wrap=FT_New_Face" "-Wl,-u,__wrap_FT_New_Face")
+    endif()
     # DEFAULT style → factory shell/theme macros; PACK ∪ CONTRACT → union contract.
     set(_LCD_PACK_STYLES "")
     if(CONFIG_MINIHUB_LCD_UI_PACK_AURORA)

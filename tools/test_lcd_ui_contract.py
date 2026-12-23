@@ -638,9 +638,12 @@ class FontContractTest(unittest.TestCase):
         src = (LCD / "minihub_lcd_app.cpp").read_text(encoding="utf-8")
         # Shared layer (fonts/icons/i18n) stages to /data/ui/shared, not a flat
         # /data/ui tree; every consumer of the subset must use the shared path.
-        self.assertIn("/data/ui/shared/fonts/minihub_sc.otf", src)
+        font_header = (LCD / "lcd_font_stream.h").read_text(encoding="utf-8")
+        self.assertIn('#define LCD_SC_FONT_PATH "/data/ui/shared/fonts/minihub_sc.otf"', font_header)
+        self.assertIn("kScFontPath = LCD_SC_FONT_PATH;", src)
+        self.assertIn("sc.primary_src = kScFontPath;", src)
         overlay = (LCD / "minihub_lcd_module_auth.cpp").read_text(encoding="utf-8")
-        self.assertIn('SC_FONT_PATH = "/data/ui/shared/fonts/minihub_sc.otf"', overlay,
+        self.assertIn("SC_FONT_PATH = LCD_SC_FONT_PATH;", overlay,
                       "module-auth overlay stats a stale font path and falls back to "
                       "LV_FONT_DEFAULT, so its CJK labels render as tofu")
         self.assertIn('sc.id = "sc_14"', src)
