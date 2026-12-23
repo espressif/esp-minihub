@@ -195,6 +195,7 @@
     "SYSTEM_ADAPTER_BLE_MESH": "/config/config_main/sys_grid/sys_card_adapters/sys_adapter_rows/adapter_btn_ble_mesh/adapter_v_ble_mesh",
     "SYSTEM_ADAPTER_MODBUS": "/config/config_main/sys_grid/sys_card_adapters/sys_adapter_rows/adapter_btn_modbus/adapter_v_modbus",
     "CONFIG_MAIN": "/config/config_main",
+    "SYSTEM_ADAPTERS_RUNTIME": "/config/config_main/sys_grid/sys_card_adapters/sys_adapters_runtime",
     "SYSTEM_ADAPTERS_SAVE": "/config/config_main/sys_grid/sys_card_adapters/sys_adapters_save_btn/sys_adapters_save_lbl",
     "OVERVIEW_GRID": "/overview/overview_main/overview_grid",
     "DEVICE_GRID": "/map/map_main/device_grid",

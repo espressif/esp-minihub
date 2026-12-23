@@ -2398,6 +2398,20 @@
                   }
                 },
                 {
+                  "type": "label",
+                  "id": "sys_adapters_runtime",
+                  "commonProps": {
+                    "hidden": true
+                  },
+                  "labelProps": {
+                    "text": ""
+                  },
+                  "style": {
+                    "textColor": "#aab6c8",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
                   "type": "button",
                   "id": "sys_adapters_save_btn",
                   "events": [

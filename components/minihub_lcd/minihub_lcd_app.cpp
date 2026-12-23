@@ -6249,9 +6249,9 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
         }
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_NAME,
-                 prefix, prefix, i, prefix, i);
+                 prefix, prefix, i, prefix, i, prefix, i);
         /* Web row cells: Name | Version | Description | Type | State | Actions. The LCD
-         * row has three slots, so it mirrors Name+Version | Type·Description | State. */
+         * row text slot (tx) stacks Name over Description; State is its own slot. */
         {
             /* Title line = plugin name; version stays in detail / state, not here. */
             const char *label = (cJSON_IsString(name) && name->valuestring[0] != '\0')
@@ -6262,7 +6262,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
         set_label_text(path, text);
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_DESC,
-                 prefix, prefix, i, prefix, i);
+                 prefix, prefix, i, prefix, i, prefix, i);
         {
             /* Second line is description only (name already occupies the title). Prefer
              * catalog description via info; fall back to vendor when there is none. */
@@ -6285,7 +6285,7 @@ void refresh_store_rows(const char *prefix, cJSON *arr, cJSON *catalog)
         set_label_text(path, text);
 
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_STORE_ROW_STATE,
-                 prefix, prefix, i, prefix, i);
+                 prefix, prefix, i, prefix, i, prefix, i);
         if (!s_store_rows[section][i].firmware_supported) {
             set_label_text(path, lcd_tr(LCD_STR_STORE_FIRMWARE_UNSUPPORTED));
         } else {
