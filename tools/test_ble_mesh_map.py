@@ -22,7 +22,7 @@ ADAPTER = ROOT / "components/minihub_protocol_adapters/adapter_ble_mesh/ble_mesh
 WIDGET_GEN = ROOT / "components/minihub_device_widget/tools/gen_device_widget.py"
 WIDGET_FLATTENER = ROOT / "components/minihub_device_widget/src/minihub_device_widget_model.c"
 ADAPTERS_JSON = ROOT / "configs/adapters.json"
-DOC_EXAMPLES = [ROOT / "docs/en/plugins/develop_json.rst", ROOT / "docs/zh_CN/plugins/develop_json.rst"]
+DOC_EXAMPLES = [ROOT / "docs/en/plugins_and_api/store_plugins/json_plugins_configuration_packs.rst", ROOT / "docs/zh_CN/plugins_and_api/store_plugins/json_plugins_configuration_packs.rst"]
 
 # Byte sizes per Bluetooth SIG GSS characteristic (local authority:
 # bluetooth-SIG/gss/org.bluetooth.characteristic.*.yaml).

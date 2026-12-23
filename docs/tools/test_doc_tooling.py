@@ -31,7 +31,7 @@ class ToolingTest(unittest.TestCase):
         from minihub_host_c_zh import translate
 
         app = SimpleNamespace(config=SimpleNamespace(language="en"),
-                              env=SimpleNamespace(docname="api/host_c_api", note_dependency=lambda _: None))
+                              env=SimpleNamespace(docname="plugins_and_api/api_reference/host_c_api", note_dependency=lambda _: None))
         tree = nodes.section()
         heading = nodes.title("", "Functions")
         signature = addnodes.desc_signature("", "Functions")
@@ -47,10 +47,10 @@ class ToolingTest(unittest.TestCase):
         translate(app, tree)
         self.assertEqual(tree.pformat(), original)
         app.config.language = "zh_CN"
-        app.env.docname = "api/module_abi"
+        app.env.docname = "plugins_and_api/api_reference/module_abi_elf_native_plugins"
         translate(app, tree)
         self.assertEqual(tree.pformat(), original)
-        app.env.docname = "api/host_c_api"
+        app.env.docname = "plugins_and_api/api_reference/host_c_api"
         translate(app, tree)
         self.assertEqual(heading.astext(), "函数")
         self.assertEqual(signature.astext(), "Functions")

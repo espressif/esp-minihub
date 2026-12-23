@@ -123,4 +123,4 @@ Load guard: `/store/modules/<id>/.load_guard`. Clear via `POST /api/modules` wit
 
 If you add a new libc/IDF symbol, regenerate allowlist with `tools/gen_host_export_symbols.py` after a successful module link.
 
-Docs: `docs/en/plugins/`, `tools/README.md`, `examples/plugins/*/README.md`.
+Docs: `docs/en/plugins_and_api/store_plugins/`, `tools/README.md`, `examples/plugins/*/README.md`.

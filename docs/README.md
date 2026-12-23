@@ -21,12 +21,12 @@ without reading Core C sources.
 
 | Goal | First chapters |
 |------|------------------|
-| Understand design and advantages | [introduction.rst](en/introduction.rst) → [architecture.rst](en/architecture.rst) |
-| Build and flash | [getting_started.rst](en/getting_started.rst) |
-| OEM Host product | [application/](en/application/index.rst) → [host_customization.rst](en/host_customization.rst) → [production.rst](en/production.rst) |
-| Store plugin (JSON/JS) | [plugins/overview.rst](en/plugins/overview.rst) |
-| REST / automation only | [device_widgets.rst](en/device_widgets.rst) → [data_model.rst](en/data_model.rst) → [api/](en/api/index.rst) |
-| Contribute | [contributing.rst](en/contributing.rst) |
+| Understand design and advantages | [quick_start/introduction.rst](en/quick_start/introduction.rst) → [how_the_hub_works/host_architecture_and_runtime.rst](en/how_the_hub_works/host_architecture_and_runtime.rst) |
+| Build and flash | [quick_start/getting_started.rst](en/quick_start/getting_started.rst) |
+| OEM Host product | [products_and_field/host_products/](en/products_and_field/host_products/index.rst) → [products_and_field/host_customization.rst](en/products_and_field/host_customization.rst) → [products_and_field/deployment_and_production.rst](en/products_and_field/deployment_and_production.rst) |
+| Store plugin (JSON/JS) | [plugins_and_api/store_plugins/plugin_overview.rst](en/plugins_and_api/store_plugins/plugin_overview.rst) |
+| REST / automation only | [how_the_hub_works/device_types_and_widgets.rst](en/how_the_hub_works/device_types_and_widgets.rst) → [how_the_hub_works/points_and_adapter_configuration.rst](en/how_the_hub_works/points_and_adapter_configuration.rst) → [plugins_and_api/api_reference/](en/plugins_and_api/api_reference/index.rst) |
+| Contribute | [appendix/contributing.rst](en/appendix/contributing.rst) |
 
 ## Building
 
@@ -96,7 +96,7 @@ again.
 
 ## C API documentation (Doxygen → esp-docs)
 
-C API pages (`api/minihub_core`, `api/minihub_adapter`, `api/module_abi`, `api/net_api`) are **generated from
+The Host C API page (`plugins_and_api/api_reference/host_c_api`) is **generated from
 header comments**, same pipeline as ESP-IDF:
 
 1. Write Doxygen in `components/**/include/*.h` (`@brief`, `@param`, `@return`)
@@ -111,7 +111,7 @@ Headers currently in `INPUT`: `minihub_core.h`, `minihub_http_worker.h`,
 `mbedtls.h`, `psa.h`, `freertos.h`). MiniHub types for out-of-tree plugins are
 documented from the component headers (not the SDK copy) to avoid duplicates.
 
-`minihub_plugin_sdk.h` lives under `docs/module_sdk/` (`en/api/plugin_host.rst`).
+`minihub_plugin_sdk.h` lives under `docs/module_sdk/` (`en/plugins_and_api/api_reference/elf_host_export_sdk.rst`).
 That page is not in the HTML build while `HIDE_L3` is true.
 Host builds with `CONFIG_MINIHUB_DYNAMIC_MODULES` run `tools/check_plugin_sdk.py`.
 
@@ -128,7 +128,16 @@ docs/
   doxygen-known-warnings.txt
   _static/
   _build/             # esp-docs HTML 输出（git 忽略）
-  en/                 # English RST
+  en/                 # English RST, one folder per toctree chapter
+    index.rst
+    quick_start/
+    how_the_hub_works/
+    device_connectivity/
+    networking_and_remote_access/
+    local_automation/
+    plugins_and_api/          # store_plugins/, api_reference/
+    products_and_field/       # host_products/, release_notes/
+    appendix/
   zh_CN/              # Chinese RST (same relative paths as en/)
   module_sdk/         # Host export allowlist
   superpowers/        # Internal design notes (not in the Sphinx toctree)

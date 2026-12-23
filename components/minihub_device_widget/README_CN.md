@@ -1,6 +1,6 @@
 # minihub_device_widget（设备控件描述符）
 
-[English](README.md) | [中文](README_CN.md) · [设备控件](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/device_widgets.html)
+[English](README.md) | [中文](README_CN.md) · [设备控件](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/how_the_hub_works/device_types_and_widgets.html)
 
 设备 UI 类型目录：某类型暴露哪些参数，以及每个参数如何渲染（控件、标签、范围、
 CSS）。数据源：`model/*.csv`。`storage` 镜像写入这两份源表；图标打进 littlefs
@@ -72,8 +72,8 @@ CSS）。数据源：`model/*.csv`。`storage` 镜像写入这两份源表；图
 - **`speaker`** — `power`、`volume`（`volume` 依赖 `power`）
 - **`name`** — 在目录中；无设备列出 → 不成控件
 
-完整表见 [设备控件](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/device_widgets.html)
-和 [设备类型](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/devices_catalog.html)。
+完整表见 [设备控件](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/how_the_hub_works/device_types_and_widgets.html)
+和 [设备类型](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/appendix/built_in_device_types.html)。
 
 <a id="icons"></a>
 ## 图标

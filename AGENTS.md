@@ -14,12 +14,12 @@ Customer programming guide is RST / esp-docs: [docs/en/](docs/en/index.rst) · [
 
 | Topic | RST (preferred) |
 |-------|-----------------|
-| Build / Host product | `docs/en/getting_started.rst` · `docs/en/host_customization.rst` |
-| Plugins / Store | `docs/en/plugins/` · allowlist `docs/module_sdk/` · `examples/plugins/` |
-| Data model / type catalog | `docs/en/data_model.rst` · `docs/en/data_flow.rst` · `components/minihub_device_widget/README.md` |
-| REST / JS / MCP / C ABI | `docs/en/api/` |
-| Networking / Matter | `docs/en/networking.rst` · `docs/en/matter.rst` (upstream: [ESP-IDF docs](https://github.com/espressif/esp-idf/tree/master/docs), [ESP-Matter docs](https://github.com/espressif/esp-matter/tree/main/docs)) |
-| Production | `docs/en/production.rst` |
+| Build / Host product | `docs/en/quick_start/getting_started.rst` · `docs/en/products_and_field/host_customization.rst` |
+| Plugins / Store | `docs/en/plugins_and_api/store_plugins/` · allowlist `docs/module_sdk/` · `examples/plugins/` |
+| Data model / type catalog | `docs/en/how_the_hub_works/points_and_adapter_configuration.rst` · `docs/en/how_the_hub_works/commands_and_state_updates.rst` · `components/minihub_device_widget/README.md` |
+| REST / JS / MCP / C ABI | `docs/en/plugins_and_api/api_reference/` |
+| Networking / Matter | `docs/en/networking_and_remote_access/networking_and_routing.rst` · `docs/en/device_connectivity/matter.rst` (upstream: [ESP-IDF docs](https://github.com/espressif/esp-idf/tree/master/docs), [ESP-Matter docs](https://github.com/espressif/esp-matter/tree/main/docs)) |
+| Production | `docs/en/products_and_field/deployment_and_production.rst` |
 
 Chinese mirrors: `docs/zh_CN/` (same relative paths as `docs/en/`).
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Stage the component map: every ``components/minihub_*`` folder, by job.
 
-The lane grouping follows ``docs/en/source_tree.rst`` ("``components/``, by job"),
+The lane grouping follows ``docs/en/appendix/source_tree.rst`` ("``components/``, by job"),
 and the build re-reads the directory: a component that appears here but not on
 disk, or exists on disk but is not placed in a lane, stops the docs build. That is
 the point — the map cannot quietly fall behind a refactor that adds or renames a

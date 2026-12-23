@@ -17,7 +17,7 @@ from sphinx.errors import ConfigError
 from sphinx.util import logging
 
 
-CATALOG = Path(__file__).resolve().parents[1] / "zh_CN/api/host_c_api.json"
+CATALOG = Path(__file__).resolve().parents[1] / "zh_CN/plugins_and_api/api_reference/host_c_api.json"
 LOGGER = logging.getLogger(__name__)
 
 
@@ -47,7 +47,7 @@ def _translate_text(node, messages):
 
 
 def translate(app, doctree):
-    if app.config.language != "zh_CN" or app.env.docname != "api/host_c_api":
+    if app.config.language != "zh_CN" or app.env.docname != "plugins_and_api/api_reference/host_c_api":
         return
     app.env.note_dependency(str(CATALOG))
     messages = json.loads(CATALOG.read_text(encoding="utf-8"))

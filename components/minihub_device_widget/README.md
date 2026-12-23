@@ -1,6 +1,6 @@
 # minihub_device_widget
 
-[English](README.md) | [中文](README_CN.md) · [Device widgets](https://docs.espressif.com/projects/esp-minihub/en/latest/device_widgets.html)
+[English](README.md) | [中文](README_CN.md) · [Device widgets](https://docs.espressif.com/projects/esp-minihub/en/latest/how_the_hub_works/device_types_and_widgets.html)
 
 Type-catalog for device UI: which parameters a type exposes, and how each
 parameter renders (widget, label, bounds, CSS). Source of truth:
@@ -77,8 +77,8 @@ Reference only (RainMaker system services). Not part of the widget registry.
 - **`speaker`** — `power`, `volume` (`volume` requires `power`)
 - **`name`** — in catalog; no device lists it → never a control
 
-Full tables: [Device widgets](https://docs.espressif.com/projects/esp-minihub/en/latest/device_widgets.html)
-and [device types](https://docs.espressif.com/projects/esp-minihub/en/latest/devices_catalog.html).
+Full tables: [Device widgets](https://docs.espressif.com/projects/esp-minihub/en/latest/how_the_hub_works/device_types_and_widgets.html)
+and [device types](https://docs.espressif.com/projects/esp-minihub/en/latest/appendix/built_in_device_types.html).
 
 <a id="icons"></a>
 ## Icons

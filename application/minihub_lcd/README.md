@@ -33,4 +33,4 @@ from `configs/sdkconfig/app.yml`. Do not copy an `sdkconfig` from another produc
 - Radio stacks: `zigbee` · `ble_mesh` · `matter`. Thread is **off** for this
   product (`lcd.defaults` clears `MINIHUB_THREAD_ADAPTER` / `OPENTHREAD_ENABLED`)
   — Wi-Fi STA uplink cannot link OT BR beside Matter CHIP route hooks.
-- Store / plugins: see [docs/en/plugins/index.rst](../../docs/en/plugins/index.rst).
+- Store / plugins: see [docs/en/plugins_and_api/store_plugins/index.rst](../../docs/en/plugins_and_api/store_plugins/index.rst).

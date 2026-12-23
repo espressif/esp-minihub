@@ -8,7 +8,7 @@ description: Develop MiniHub Host firmware products (application folder, Kconfig
 ## Read first
 
 - `AGENTS.md`
-- `docs/en/getting_started.rst` + `docs/en/host_customization.rst`
+- `docs/en/quick_start/getting_started.rst` + `docs/en/products_and_field/host_customization.rst`
 
 ## Product layout
 

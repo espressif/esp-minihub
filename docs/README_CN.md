@@ -19,12 +19,12 @@ JS 接口。集成与扩展可按本指南的接口契约进行，无需阅读 C
 
 | 目标 | 首读章节 |
 |------|----------|
-| 查阅固件功能与 Host 架构 | [introduction.rst](zh_CN/introduction.rst) → [architecture.rst](zh_CN/architecture.rst) |
-| 编译烧录 | [getting_started.rst](zh_CN/getting_started.rst) |
-| OEM Host 产品 | [产品目录](zh_CN/application/index.rst) → [Host 定制](zh_CN/host_customization.rst) → [量产](zh_CN/production.rst) |
-| Store 插件 (JSON/JS) | [plugins/overview.rst](zh_CN/plugins/overview.rst) |
-| 仅 REST / 自动化 | [device_widgets.rst](zh_CN/device_widgets.rst) → [data_model.rst](zh_CN/data_model.rst) → [api/](zh_CN/api/index.rst) |
-| 参与贡献 | [contributing.rst](zh_CN/contributing.rst) |
+| 查阅固件功能与 Host 架构 | [quick_start/introduction.rst](zh_CN/quick_start/introduction.rst) → [how_the_hub_works/host_architecture_and_runtime.rst](zh_CN/how_the_hub_works/host_architecture_and_runtime.rst) |
+| 编译烧录 | [quick_start/getting_started.rst](zh_CN/quick_start/getting_started.rst) |
+| OEM Host 产品 | [产品目录](zh_CN/products_and_field/host_products/index.rst) → [Host 定制](zh_CN/products_and_field/host_customization.rst) → [量产](zh_CN/products_and_field/deployment_and_production.rst) |
+| Store 插件 (JSON/JS) | [plugins_and_api/store_plugins/plugin_overview.rst](zh_CN/plugins_and_api/store_plugins/plugin_overview.rst) |
+| 仅 REST / 自动化 | [how_the_hub_works/device_types_and_widgets.rst](zh_CN/how_the_hub_works/device_types_and_widgets.rst) → [how_the_hub_works/points_and_adapter_configuration.rst](zh_CN/how_the_hub_works/points_and_adapter_configuration.rst) → [plugins_and_api/api_reference/](zh_CN/plugins_and_api/api_reference/index.rst) |
+| 参与贡献 | [appendix/contributing.rst](zh_CN/appendix/contributing.rst) |
 
 ## 构建
 
@@ -105,7 +105,16 @@ docs/
   conf_common.py
   _static/
   _build/             # esp-docs HTML 输出（git 忽略）
-  en/                 # 英文 RST
+  en/                 # 英文 RST，按 toctree 章节分目录
+    index.rst
+    quick_start/
+    how_the_hub_works/
+    device_connectivity/
+    networking_and_remote_access/
+    local_automation/
+    plugins_and_api/          # store_plugins/、api_reference/
+    products_and_field/       # host_products/、release_notes/
+    appendix/
   zh_CN/              # 中文 RST（相对路径与 en/ 对齐）
   module_sdk/         # Host 导出符号白名单
   superpowers/        # 内部设计笔记（不进入 Sphinx toctree）

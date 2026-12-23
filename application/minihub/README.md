@@ -15,11 +15,11 @@ cp application/minihub/configs/sdkconfig/local.overrides.example \
    application/minihub/configs/sdkconfig/local.overrides   # optional lab Wi-Fi
 ```
 
-Radio stacks: `zigbee` · `ble_mesh` · `matter`. See [docs/en/getting_started.rst](../../docs/en/getting_started.rst).
+Radio stacks: `zigbee` · `ble_mesh` · `matter`. See [docs/en/quick_start/getting_started.rst](../../docs/en/quick_start/getting_started.rst).
 
 ## Store / plugins
 
-See [docs/en/plugins/index.rst](../../docs/en/plugins/index.rst).
+See [docs/en/plugins_and_api/store_plugins/index.rst](../../docs/en/plugins_and_api/store_plugins/index.rst).
 
 ```bash
 ./tools/build_firmware.py -app minihub modules

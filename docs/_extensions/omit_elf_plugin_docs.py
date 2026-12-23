@@ -18,38 +18,38 @@ from sphinx.errors import ConfigError
 
 # Docnames relative to docs/en or docs/zh_CN (no .rst).
 _DOCNAMES = {
-    "plugins/develop_elf",
-    "api/module_abi",
-    "api/plugin_host",
-    "api/plugin_sdk_minihub",
-    "api/plugin_sdk_esp_idf",
-    "api/plugin_sdk_cjson",
-    "api/plugin_sdk_mbedtls",
-    "api/plugin_sdk_psa",
-    "api/plugin_sdk_lwip",
-    "api/plugin_sdk_freertos",
+    "plugins_and_api/store_plugins/elf_native_plugins",
+    "plugins_and_api/api_reference/module_abi_elf_native_plugins",
+    "plugins_and_api/api_reference/elf_host_export_sdk",
+    "plugins_and_api/api_reference/plugin_sdk_minihub",
+    "plugins_and_api/api_reference/plugin_sdk_esp_idf",
+    "plugins_and_api/api_reference/plugin_sdk_cjson",
+    "plugins_and_api/api_reference/plugin_sdk_mbed_tls",
+    "plugins_and_api/api_reference/plugin_sdk_psa_crypto",
+    "plugins_and_api/api_reference/plugin_sdk_lwip",
+    "plugins_and_api/api_reference/plugin_sdk_freertos",
 }
 
 _TITLES = {
-    "plugins/develop_elf": {
-        "en": "Develop L3 (Native) Modules",
-        "zh_CN": "开发 L3（原生）模块",
+    "plugins_and_api/store_plugins/elf_native_plugins": {
+        "en": "ELF (native) plugins",
+        "zh_CN": "开发 ELF（原生）插件",
     },
-    "api/module_abi": {
-        "en": "Module ABI (L3 native plugins)",
-        "zh_CN": "模块 ABI（L3 原生插件）",
+    "plugins_and_api/api_reference/module_abi_elf_native_plugins": {
+        "en": "Module ABI (ELF native plugins)",
+        "zh_CN": "模块 ABI（ELF 原生插件）",
     },
-    "api/plugin_host": {
-        "en": "L3 Host export SDK",
-        "zh_CN": "L3 Host 导出 SDK",
+    "plugins_and_api/api_reference/elf_host_export_sdk": {
+        "en": "ELF Host export SDK",
+        "zh_CN": "ELF Host 导出 SDK",
     },
-    "api/plugin_sdk_minihub": "Plugin SDK — MiniHub",
-    "api/plugin_sdk_esp_idf": "Plugin SDK — ESP-IDF",
-    "api/plugin_sdk_cjson": "Plugin SDK — cJSON",
-    "api/plugin_sdk_mbedtls": "Plugin SDK — mbedtls",
-    "api/plugin_sdk_psa": "Plugin SDK — PSA Crypto",
-    "api/plugin_sdk_lwip": "Plugin SDK — lwIP",
-    "api/plugin_sdk_freertos": "Plugin SDK — FreeRTOS",
+    "plugins_and_api/api_reference/plugin_sdk_minihub": "Plugin SDK — MiniHub",
+    "plugins_and_api/api_reference/plugin_sdk_esp_idf": "Plugin SDK — ESP-IDF",
+    "plugins_and_api/api_reference/plugin_sdk_cjson": "Plugin SDK — cJSON",
+    "plugins_and_api/api_reference/plugin_sdk_mbed_tls": "Plugin SDK — Mbed TLS",
+    "plugins_and_api/api_reference/plugin_sdk_psa_crypto": "Plugin SDK — PSA Crypto",
+    "plugins_and_api/api_reference/plugin_sdk_lwip": "Plugin SDK — lwIP",
+    "plugins_and_api/api_reference/plugin_sdk_freertos": "Plugin SDK — FreeRTOS",
 }
 
 # Deployed HTML omits L3 unless the native profile is explicitly selected.
@@ -103,7 +103,7 @@ def _on_missing(app, env, node, contnode):
 _L3_MARKERS = (
     "L3",
     "minihub-plugin-l3",
-    "develop_elf",
+    "elf_native_plugins",
     "module_abi",
     "plugin_host",
     "plugin_sdk",

@@ -15,12 +15,12 @@ dependencies. Public Host `store_preinstall` stays empty.
 
 | Goal | Start here | You should not need to… |
 |------|------------|-------------------------|
-| Understand architecture | [Introduction](https://docs.espressif.com/projects/esp-minihub/en/latest/introduction.html) · [Architecture](https://docs.espressif.com/projects/esp-minihub/en/latest/architecture.html) | Read Core `.c` |
-| Build and flash the reference Host | [Getting started](https://docs.espressif.com/projects/esp-minihub/en/latest/getting_started.html) | Fork `components/minihub_*` |
-| Ship an OEM Host product | [Host customization](https://docs.espressif.com/projects/esp-minihub/en/latest/host_customization.html) → [Production](https://docs.espressif.com/projects/esp-minihub/en/latest/production.html) | Copy Core into `application/` |
-| Develop a Store plugin (L1/L2/L3) | [Plugin overview](https://docs.espressif.com/projects/esp-minihub/en/latest/plugins/overview.html) · [examples/](examples/README.md) | Change Host bring-up |
-| REST / MCP / rules | [Data model](https://docs.espressif.com/projects/esp-minihub/en/latest/data_model.html) · [Rules](https://docs.espressif.com/projects/esp-minihub/en/latest/rules.html) · [API](https://docs.espressif.com/projects/esp-minihub/en/latest/api/index.html) | Implement adapters in C |
-| Radios, claim, OTA | [Radios](https://docs.espressif.com/projects/esp-minihub/en/latest/radios.html) | Treat Thread as a device point |
+| Understand architecture | [Introduction](https://docs.espressif.com/projects/esp-minihub/en/latest/quick_start/introduction.html) · [Architecture](https://docs.espressif.com/projects/esp-minihub/en/latest/how_the_hub_works/host_architecture_and_runtime.html) | Read Core `.c` |
+| Build and flash the reference Host | [Getting started](https://docs.espressif.com/projects/esp-minihub/en/latest/quick_start/getting_started.html) | Fork `components/minihub_*` |
+| Ship an OEM Host product | [Host customization](https://docs.espressif.com/projects/esp-minihub/en/latest/products_and_field/host_customization.html) → [Production](https://docs.espressif.com/projects/esp-minihub/en/latest/products_and_field/deployment_and_production.html) | Copy Core into `application/` |
+| Develop a Store plugin (L1/L2/L3) | [Plugin overview](https://docs.espressif.com/projects/esp-minihub/en/latest/plugins_and_api/store_plugins/plugin_overview.html) · [examples/](examples/README.md) | Change Host bring-up |
+| REST / MCP / rules | [Data model](https://docs.espressif.com/projects/esp-minihub/en/latest/how_the_hub_works/points_and_adapter_configuration.html) · [Rules](https://docs.espressif.com/projects/esp-minihub/en/latest/local_automation/rules_engine.html) · [API](https://docs.espressif.com/projects/esp-minihub/en/latest/plugins_and_api/api_reference/index.html) | Implement adapters in C |
+| Radios, claim, OTA | [Radios](https://docs.espressif.com/projects/esp-minihub/en/latest/device_connectivity/radios_and_access_overview.html) | Treat Thread as a device point |
 
 Development guide: <https://docs.espressif.com/projects/esp-minihub/en/latest/>.
 Latest news: <https://minihub.espressif.com/>.
@@ -62,7 +62,7 @@ See [`application/README.md`](application/README.md).
 ```
 
 Stacks: `zigbee` · `ble_mesh` · `matter` · `thread` (Thread is **BR only**, not
-a device adapter). Details: [getting started](https://docs.espressif.com/projects/esp-minihub/en/latest/getting_started.html).
+a device adapter). Details: [getting started](https://docs.espressif.com/projects/esp-minihub/en/latest/quick_start/getting_started.html).
 
 ## Repository layout
 
@@ -90,7 +90,7 @@ does not register device points.
   radio point uses the **same** `point_id` and `merge_props` — never a second
   point. Commands still use `point.adapter` (the radio).
 * Telemetry updates: `merge_params` / `merge_props`, not a full `props` replace.
-* Rules (`command` / `command_by_type` / `delay` / `notify`): [rules](https://docs.espressif.com/projects/esp-minihub/en/latest/rules.html).
+* Rules (`command` / `command_by_type` / `delay` / `notify`): [rules](https://docs.espressif.com/projects/esp-minihub/en/latest/local_automation/rules_engine.html).
   Scenes are a separate REST path.
 
 ## Store plugins
@@ -113,10 +113,10 @@ python3 tools/pack_store_module.py pack <id>
 
 * [English index](https://docs.espressif.com/projects/esp-minihub/en/latest/index.html) · [中文索引](https://docs.espressif.com/projects/esp-minihub/zh_CN/latest/index.html)
 * [Build HTML](docs/README.md)
-* [Contributing](https://docs.espressif.com/projects/esp-minihub/en/latest/contributing.html) · [AGENTS.md](AGENTS.md)
+* [Contributing](https://docs.espressif.com/projects/esp-minihub/en/latest/appendix/contributing.html) · [AGENTS.md](AGENTS.md)
 
 ## Contributing
 
-[Contributing](https://docs.espressif.com/projects/esp-minihub/en/latest/contributing.html): conventional commits,
+[Contributing](https://docs.espressif.com/projects/esp-minihub/en/latest/appendix/contributing.html): conventional commits,
 underscores in branch names (no hyphens), Host Core stays ecosystem-agnostic,
 vendor logic belongs in Store plugins.
