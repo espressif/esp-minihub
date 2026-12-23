@@ -35,7 +35,8 @@ Web 控制台读取 :ref:`点位列表 <rest-points>` 和 :ref:`类型目录 <re
 ~~~~~~~~~~~~~~
 
 未在 ``parameters.csv`` 中收录的参数，只要实例声明了 ``ui_element`` 也能渲染为对应的控件：Web 与 LCD 都先读取在线点位上的
-控件描述，没有时再回退到目录。在 ``props.params.NAME`` 中支持以下字段：
+控件描述，没有时再回退到目录。``props.params.NAME`` 的全部字段和完整示例，
+见 :doc:`data_model` 的“实例参数”。与控件选择直接相关的规则如下：
 
 * ``ui_element``：``ui_elements.csv`` 中的六种控件标识之一。Web 按它选择控件；LCD 用它
   判断 toggle、dropdown、hidden，滑杆则由 ``min`` 和 ``max`` 决定。
@@ -114,6 +115,8 @@ Web 控制台读取 :ref:`点位列表 <rest-points>` 和 :ref:`类型目录 <re
 只有前两份源表随 ``storage`` 镜像写入 ``/data/config/``。运行时按参数名合并。
 单表最多 128 KiB、24 列、256 行数据。表头不区分大小写，参数名区分大小写。
 字段含逗号时须用双引号包围，字段内的双引号写成两个双引号。
+
+.. _device-widgets-available:
 
 可用控件
 ~~~~~~~~

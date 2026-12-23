@@ -93,6 +93,7 @@ Returns a snapshot of the point registry.
    **Note**
 
    One point per device; instance parameters live in ``props.params``. Field limits: :ref:`host-c-core`.
+   Parameter-object fields: :doc:`../data_model`.
    To command a device, use the returned ``point_id`` with :ref:`rest-command`.
 
 .. _rest-widgets:

@@ -50,7 +50,7 @@ SKU（Stock Keeping Unit，库存单位）
 
 参数（parameter）
     逻辑设备的一项属性。例如 ``props.params.brightness.value`` 表示亮度值。
-    实例可指定访问权限、可见性、范围、步长和单位。
+    实例可指定访问权限、可见性、范围、步长和单位。字段表见 :doc:`data_model`。
 
 设备类型目录
     设备类型与参数默认显示方式的对应关系。Host 加载 ``/data/config/`` 下的

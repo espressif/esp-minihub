@@ -44,8 +44,9 @@ Instance-level overrides
 
 Even when a parameter is not listed in ``parameters.csv``, declaring ``ui_element``
 on the instance renders the matching control: Web and LCD read the control
-description from the live point first and fall back to the catalog. Under
-``props.params.NAME``:
+description from the live point first and fall back to the catalog. The full
+field list and complete example of ``props.params.NAME`` are in Instance
+parameters in :doc:`data_model`. Rules that decide the widget:
 
 * ``ui_element``: one of the six widget ids in ``ui_elements.csv``. Web maps it to
   the widget; LCD uses it for toggle, dropdown, and hidden, and derives a slider
@@ -132,6 +133,8 @@ Only the first two source tables are written into the ``storage`` image under
 ``/data/config/``. At runtime, tables merge by parameter name. Each table allows at
 most 128 KiB, 24 columns, and 256 data rows. Headers are case-insensitive; parameter
 names are case-sensitive. Quote fields that contain commas; double an embedded quote.
+
+.. _device-widgets-available:
 
 Available widgets
 ~~~~~~~~~~~~~~~~~

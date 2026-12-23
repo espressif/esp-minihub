@@ -91,6 +91,7 @@ GET /api/points
    **注意**
 
    每台设备对应一个点位，实例参数在 ``props.params`` 中。字段上限见 :ref:`host-c-core`。
+   参数对象的字段见 :doc:`../data_model`。
    要向指定设备发送命令，请使用返回的 ``point_id`` 调用 :ref:`rest-command`。
 
 .. _rest-widgets:

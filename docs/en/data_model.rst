@@ -50,9 +50,10 @@ fields omitted):
 * ``online`` is connectivity. ``value`` is a string summary such as ``"on"``; it does
   not hold every parameter.
 * ``props.params`` holds instance parameters. In the example, ``brightness.value`` is
-  the current brightness, ``brightness.max`` caps this lamp at 80, and
+  the current brightness, ``brightness.max`` sets this lamp's upper bound to 80, and
   ``access: "RW"`` means read/write. Do not create a separate
-  ``sim.js_kitchen.brightness`` point for brightness.
+  ``sim.js_kitchen.brightness`` point for brightness. Field meanings are in
+  Instance parameters below.
 
 Point ids are at most 63 bytes; type and summary strings 31 bytes each; adapter
 name 15 bytes; none include the terminating null. API declarations are in
@@ -61,6 +62,132 @@ name 15 bytes; none include the terminating null. API declarations are in
 .. figure:: ../_static/data_model/point_lifecycle.en.svg
    :alt: State flows from the device through the adapter into props.params; the user reads it on the Overview page, in rules and scenes; commands return to the device the same way
    :width: 100%
+
+Instance parameters
+-------------------
+
+``props.params`` is an object keyed by parameter name. Each value must be an object;
+it cannot be a bare boolean or number. The Web console also accepts an array with
+``name``; newly registered points should use the object form.
+Core does not validate these keys. The UI reads them to decide what to show and
+which controls are writable.
+
+Catalog ``parameters.csv`` supplies type-level style defaults. A matching key on
+the instance overrides the default; omitted keys keep the catalog value.
+``visible`` is decided only on the instance.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Field
+     - Meaning
+   * - ``value``
+     - Live value of this parameter. It is not the same field as the point
+       summary ``value``. When the widget is ``ui.toggle``, ``value`` is a
+       boolean; when it is ``ui.slider``, ``value`` is a number; when it is
+       ``ui.dropdown``, ``value`` is the currently selected item; when it is
+       ``ui.text``, ``value`` is a string or a number. When the widget is
+       ``ui.button``, a click sends one command. A toggle shows on or off from
+       ``value``; a button does not become pressed or released from ``value``.
+   * - ``access``
+     - ``RW`` is read/write; ``R`` is read-only. When read-only, the UI shows
+       the value and offers no control. When omitted, the UI uses
+       ``style.access`` mapped from catalog ``properties``.
+   * - ``visible``
+     - When ``false``, the parameter stays on the point and the UI does not
+       draw its row. Omitted or ``true`` shows it. This differs from setting
+       the catalog widget to ``ui.hidden``: this field applies to this device
+       only.
+   * - ``ui_element``
+     - Widget id. The six ``ui.*`` ids are listed in :doc:`device_widgets`.
+       When the instance has this key, it wins over the catalog. For an unknown
+       id, the Web falls back to a text input and the LCD falls back to a plain
+       form row.
+   * - ``min``, ``max``, ``step``
+     - Numeric lower bound, upper bound, and step for a slider. When no widget
+       name is present, the LCD draws a slider only if the instance supplies
+       numeric ``min`` and ``max``.
+   * - ``unit``
+     - Unit shown beside the value, such as ``%``, ``K``, or ``ppm``.
+   * - ``options``
+     - Dropdown item array. Each item has ``value`` and ``labels``
+       (``zh`` / ``en``). Overrides the catalog option list.
+   * - ``requires``
+     - Precondition for a writable control. A single parameter name, or an
+       ``all`` / ``any`` / ``not`` object. See :doc:`device_widgets`.
+   * - ``icon``
+     - Small icon on that parameter row. Path rules match the device icon.
+   * - ``css``
+     - CSS class name added to the Web parameter row, not a stylesheet path.
+       The LCD does not read this key.
+
+One point can carry several parameters of different types. The air conditioner
+below carries three: ``power`` is a boolean switch, ``target_temp`` is a slider
+setpoint, and ``fan_level`` is a dropdown fan speed. A real product fills in
+the parameter types it actually uses.
+
+.. code-block:: JSON
+
+   {
+     "point_id": "sim.js_living_ac",
+     "type": "air-conditioner",
+     "props": {
+       "params": {
+         "power": { "value": true, "access": "RW" },
+         "target_temp": {
+           "value": 26,
+           "access": "RW",
+           "visible": true,
+           "ui_element": "ui.slider",
+           "min": 18,
+           "max": 28,
+           "step": 0.5,
+           "unit": "°C",
+           "requires": "power",
+           "icon": "./images/devices/air-conditioner.svg",
+           "css": "dw-target-temp"
+         },
+         "fan_level": {
+           "value": "low",
+           "access": "RW",
+           "ui_element": "ui.dropdown",
+           "options": [
+             {"value": "auto", "labels": {"zh": "自动", "en": "Auto"}},
+             {"value": "low", "labels": {"zh": "低", "en": "Low"}},
+             {"value": "medium", "labels": {"zh": "中", "en": "Medium"}},
+             {"value": "high", "labels": {"zh": "高", "en": "High"}}
+           ],
+           "requires": "power"
+         }
+       }
+     }
+   }
+
+* ``target_temp.value: 26`` is the current setpoint. ``fan_level.value: "low"``
+  is the currently selected item.
+* ``access: "RW"`` allows adjustment. If written as ``R``, the UI only shows
+  the value and offers no slider or dropdown.
+* ``visible: true`` shows the parameter row. After it is changed to ``false``,
+  rules and REST can still read the parameter, and the detail page no longer
+  draws it.
+* ``ui_element: "ui.slider"`` selects a slider; ``ui_element: "ui.dropdown"``
+  selects a dropdown. The widget name on the instance wins over the catalog.
+* ``min: 18``, ``max: 28``, and ``step: 0.5`` limit this air conditioner's
+  setpoint to 18–28 °C in steps of 0.5. The range is narrower than the catalog
+  default of 16–32.
+* ``unit: "°C"`` shows degrees Celsius beside the value.
+* ``options`` overrides the catalog fan-speed options. The UI shows the text
+  in ``labels`` for the current language.
+* ``requires: "power"`` means this writable control is disabled while power
+  is off.
+* ``icon`` sets the parameter-row icon.
+* ``css: "dw-target-temp"`` adds that class name to the Web parameter row.
+
+Widget ids are listed in :ref:`device-widgets-available`. Keys omitted on the
+instance are filled in from the catalog. ``access``, ``visible``, and
+``requires`` apply to writable controls. How the control is chosen and how
+preconditions are judged is in :doc:`device_widgets`.
 
 Device properties
 -----------------

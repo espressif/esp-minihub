@@ -60,6 +60,7 @@ Type
 Parameter
     One attribute of a logical device. For example ``props.params.brightness.value`` is
     the brightness value. Instances may set access, visibility, range, step, and unit.
+    Field list: :doc:`data_model`.
 
 Device type catalog
     Maps device types to default presentation per parameter. The Host loads

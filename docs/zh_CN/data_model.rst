@@ -46,7 +46,7 @@ Core 用同一个 ``minihub_point_t`` 结构表示不同类型的设备。以下
 * ``online`` 表示在线状态。``value`` 是字符串摘要，例如 ``"on"``，不包含全部参数。
 * ``props.params`` 保存实例参数。示例中 ``brightness.value`` 是当前亮度，
   ``brightness.max`` 将这盏灯的上限设为 80，``access: "RW"`` 表示可读写。
-  不要为亮度另建 ``sim.js_kitchen.brightness`` 点位。
+  不要为亮度另建 ``sim.js_kitchen.brightness`` 点位。各字段见下文“实例参数”。
 
 点位 ID 最多占 63 字节，类型和摘要各 31 字节，适配器名 15 字节，均不含字符串结尾的空字符。
 接口声明见 :ref:`host-c-core`。
@@ -54,6 +54,111 @@ Core 用同一个 ``minihub_point_t`` 结构表示不同类型的设备。以下
 .. figure:: ../_static/data_model/point_lifecycle.zh_CN.svg
    :alt: 状态从设备经适配器写进 props.params，用户通过概览页、规则与场景读取，命令按原路回到设备
    :width: 100%
+
+实例参数
+--------
+
+``props.params`` 是以参数名为键的对象。每个值必须是对象，不能写成裸布尔值或数字。
+Web 控制台也接受带 ``name`` 的数组，新注册的点位应使用对象形式。
+Core 不校验这些键；界面读取它们来决定显示和可写控件。
+
+目录 ``parameters.csv`` 提供类型默认样式。实例上出现的同名键覆盖默认值；
+未出现的键继续使用目录。``visible`` 只由实例决定。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - 字段
+     - 含义
+   * - ``value``
+     - 该参数的实时值，与点位上的摘要 ``value`` 不是同一字段。
+       控件为 ``ui.toggle`` 时，``value`` 为布尔值；为 ``ui.slider`` 时，``value`` 为数字；
+       为 ``ui.dropdown`` 时，``value`` 为当前选中的那一项；为 ``ui.text`` 时，
+       ``value`` 为字符串或数字。控件为 ``ui.button`` 时，点击只下发一次命令。
+       开关会按 ``value`` 显示开或关；按钮不会按 ``value`` 变成按下或弹起。
+   * - ``access``
+     - ``RW`` 可读写，``R`` 只读。只读时界面显示数值，不提供控件。
+       省略时使用目录 ``properties`` 映射出的 ``style.access``。
+   * - ``visible``
+     - ``false`` 时参数仍保存在点位中，界面不绘制该参数行。省略或 ``true`` 表示显示。
+       这与目录把控件设为 ``ui.hidden`` 不同：此参数只作用于这一台设备。
+   * - ``ui_element``
+     - 控件标识，取值见 :doc:`device_widgets` 中的六种 ``ui.*``。
+       实例有此键时优先于目录。未知标识时，Web 回退为文本输入，LCD 回退为普通表单行。
+   * - ``min`` 、``max`` 、``step``
+     - 数值下限、上限和步长，供滑杆使用。LCD 在没有控件名时，需要实例同时提供数字型
+       ``min`` 和 ``max`` 才绘制滑杆。
+   * - ``unit``
+     - 显示在数值旁的单位，如 ``%`` 、``K`` 、``ppm``。
+   * - ``options``
+     - 下拉项数组。每项含 ``value`` 和 ``labels`` （``zh`` / ``en``）。
+       覆盖目录中的选项列表。
+   * - ``requires``
+     - 可写控件的前置条件。单个参数名，或 ``all`` / ``any`` / ``not`` 对象。
+       规则见 :doc:`device_widgets`。
+   * - ``icon``
+     - 该参数行的小图标。路径规则与设备图标相同。
+   * - ``css``
+     - 附加到 Web 参数行的 CSS 类名，不是样式表路径。LCD 不读取此键。
+
+同一点位可以携带多个不同类型的参数。下面以空调为例，携带三个参数，其中 ``power`` 为布尔类型的开关，
+``target_temp`` 为滑杆类型的设定温度，``fan_level`` 为下拉类型的风速。
+真实产品按照实际的参数类型填写。
+
+.. code-block:: JSON
+
+   {
+     "point_id": "sim.js_living_ac",
+     "type": "air-conditioner",
+     "props": {
+       "params": {
+         "power": { "value": true, "access": "RW" },
+         "target_temp": {
+           "value": 26,
+           "access": "RW",
+           "visible": true,
+           "ui_element": "ui.slider",
+           "min": 18,
+           "max": 28,
+           "step": 0.5,
+           "unit": "°C",
+           "requires": "power",
+           "icon": "./images/devices/air-conditioner.svg",
+           "css": "dw-target-temp"
+         },
+         "fan_level": {
+           "value": "low",
+           "access": "RW",
+           "ui_element": "ui.dropdown",
+           "options": [
+             {"value": "auto", "labels": {"zh": "自动", "en": "Auto"}},
+             {"value": "low", "labels": {"zh": "低", "en": "Low"}},
+             {"value": "medium", "labels": {"zh": "中", "en": "Medium"}},
+             {"value": "high", "labels": {"zh": "高", "en": "High"}}
+           ],
+           "requires": "power"
+         }
+       }
+     }
+   }
+
+* ``target_temp.value: 26`` 是当前设定温度。``fan_level.value: "low"`` 是当前选中的那一项。
+* ``access: "RW"`` 允许调节。若写成 ``R``，界面只显示数值，不出现滑杆或下拉。
+* ``visible: true`` 显示该参数行。改为 ``false`` 后，规则和 REST 仍能读到该参数，详情页不再画出它。
+* ``ui_element: "ui.slider"`` 指定滑杆，``ui_element: "ui.dropdown"`` 指定下拉。
+  实例上的控件名优先于目录。
+* ``min: 18`` 、``max: 28`` 、``step: 0.5`` 把这台空调的设定温度限制在 18–28 °C，步进 0.5。
+  范围窄于目录默认的 16–32。
+* ``unit: "°C"`` 在数值旁显示摄氏度。
+* ``options`` 覆盖目录中的风速选项。界面按当前语言显示 ``labels`` 中的文案。
+* ``requires: "power"`` 表示电源关闭时禁用这个可写控件。
+* ``icon`` 指定参数行图标。
+* ``css: "dw-target-temp"`` 给 Web 参数行加上该类名。
+
+控件标识见 :ref:`device-widgets-available`。实例上未写出的键由目录补全。
+``access`` 、``visible`` 、``requires`` 对可写控件有效。控件如何选择、前置条件如何判定，
+见 :doc:`device_widgets`。
 
 设备属性
 --------
