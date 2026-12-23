@@ -159,10 +159,10 @@ def wrap_file(path: Path) -> None:
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
     targets = argv[1:] or [
-        "en/api/rest_api.rst",
-        "zh_CN/api/rest_api.rst",
-        "en/api/mcp.rst",
-        "zh_CN/api/mcp.rst",
+        "en/plugins_and_api/api_reference/rest_api.rst",
+        "zh_CN/plugins_and_api/api_reference/rest_api.rst",
+        "en/plugins_and_api/api_reference/mcp_api.rst",
+        "zh_CN/plugins_and_api/api_reference/mcp_api.rst",
     ]
     for rel in targets:
         wrap_file(root / rel)

@@ -75,4 +75,4 @@ $MINIHUB_PLUGINS_DEPLOY_DIR/Stores/Common/my_pack/catalog.json
 - **Store (usual):** Hub Store `custom_url` → catalog host → refresh → install. Lands on device as `/store/modules/<id>/`.
 - **Factory preinstall (optional):** `application/<app>/manifest.yml` → `store_preinstall: [my_pack]`, then rebuild/flash. Public Host keeps `[]`. `module.json` `"preinstall"` is ignored for factory bundling.
 
-Docs: `docs/en/plugins/develop_l1.rst` / `pack_and_catalog.rst`, `tools/README.md`.
+Docs: `docs/en/plugins_and_api/store_plugins/json_plugins_configuration_packs.rst` / `pack_and_deploy.rst`, `tools/README.md`.

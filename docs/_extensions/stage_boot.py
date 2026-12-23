@@ -8,7 +8,7 @@ segment into it flows while it is lit, so the reader sees the boot order without
 caption. It loops and stops under ``prefers-reduced-motion``.
 
 Embedded from ``docs/_static/boot/boot_timeline.{lang}.svg`` by
-``getting_started.rst``. Regenerated at build time; do not edit the staged copy.
+``quick_start/getting_started.rst``. Regenerated at build time; do not edit the staged copy.
 """
 
 from __future__ import annotations

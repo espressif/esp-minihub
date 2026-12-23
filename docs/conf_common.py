@@ -109,7 +109,7 @@ html_css_files = ["minihub_api.css"]
 project_slug = "esp-minihub"
 # Leading "./" makes sphinx_idf_theme prefix the page's path to the root
 # (pathto('', 1)); without it the value is emitted verbatim, so a page one level
-# deep (api/index.html) asks for api/_static/minihub_versions.js.
+# deep (plugins_and_api/api_reference/index.html) asks for api/_static/minihub_versions.js.
 versions_url = "./_static/minihub_versions.js"
 pdf_file_prefix = "esp-minihub"
 

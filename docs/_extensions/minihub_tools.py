@@ -200,7 +200,7 @@ def _flags(path: Path) -> list[str]:
 def _guide_inputs(lang_dir: Path):
     for path in sorted(lang_dir.rglob("*.rst")):
         docname = path.relative_to(lang_dir).with_suffix("").as_posix()
-        if docname != "tools" and not (HIDE_L3 and docname in _DOCNAMES):
+        if docname != "products_and_field/pc_tools" and not (HIDE_L3 and docname in _DOCNAMES):
             yield path
 
 
@@ -265,7 +265,7 @@ def _table_rows(group: str, lang: str, lang_dir: Path) -> list[str]:
         if not path.is_file():
             raise ExtensionError(f"minihub-tools: {name} grouped but missing")
         pages = _guide_pages(name, lang_dir)
-        cited = ", ".join(f":doc:`{p}`" for p in pages[:2])
+        cited = ", ".join(f":doc:`/{p}`" for p in pages[:2])
         out.append([f"``{name}``", _purpose(path), _usage(path, zh),
                     (cited + (" …" if len(pages) > 2 else "")) if pages
                     else ("扫描范围内无引用" if zh else "no mentions found")])

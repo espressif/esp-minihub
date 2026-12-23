@@ -1,0 +1,87 @@
+版本
+====
+
+:link_to_translation:`en:[English]`
+
+固件、Web 控制台和 LCD 界面可以独立发布。固件 OTA 不改变已安装的 Web 和 LCD 界面版本。
+
+查看当前版本
+------------
+
+在 Web 控制台的 **系统** 页查看 Host 固件和网页版本，在 LCD 的 **系统** 页查看
+固件和 LCD 界面版本。自动化查询使用以下接口：
+
+* ``GET /api/system``：``version`` 是固件的产品版本；``commit`` 取自 ESP-IDF
+  应用程序描述符的 ``version``，不一定是 Git 提交哈希。
+* ``GET /api/update/notes``：``firmware_version`` 为运行中的固件版本，
+  ``web_version`` 和 ``ui_version`` 来自已安装资源的 ``version.txt``。
+  读不到对应文件时返回空字符串。发布说明的来源见 :doc:`/products_and_field/release_notes/index`。
+* ``GET /api/update/hints``：读取缓存的可用更新和发布说明，不会发起检查。
+  要刷新结果，请在 **系统** 页点击 **检查更新**，或按 :ref:`更新与 OTA <rest-updates>` 发起检查。
+
+设置发布版本
+------------
+
+LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.minihub` ）：
+
+* ``MINIHUB_LCD_UI_PACK_*``（多选）— 预装进 ``/data/ui/styles/<id>/``
+* ``MINIHUB_LCD_UI_DEFAULT_*``（单选，须 ⊆ PACK）— 首次启动的 ``active.json`` 与工厂
+  shell/theme 头文件
+* ``MINIHUB_LCD_UI_CONTRACT_*``（多选，且未 PACK）— 并入固件并集 ``ui_contract.gen.h``，
+  供 OTA/Store 换皮预留，不预装资源
+
+可选皮：``aurora`` 、 ``cobalt``（原有）、``halo`` 、 ``obsidian`` 。预装皮写入
+``/data/ui/styles/<style>/`` 与 ``/data/ui/shared/`` ，``/data/ui/active.json`` 记 DEFAULT。每套的版本号在 ``ui_styles/<style>/manifest.json`` 中独立维护；显式设置
+``MINIHUB_LCD_UI_VERSION`` 才会覆盖它。Host 构建写入
+``/data/ui/styles/<style>/version.txt`` ；``tools/deploy.sh`` 发布
+``LCD_UI/<style>/v<ver>/`` 与 ``LCD_UI/_shared/v<ver>/`` ，清单为 ``GET /api/ui`` 。
+``POST /api/update/apply`` 配 ``"type":"ui"`` 写入 ``/data/ui`` ，之后需重启。
+
+``aurora`` 、 ``halo`` 、 ``obsidian`` 三套在 manifest 中通过 ``standby.enabled`` 和
+``standby.idle_seconds`` 开启待机环境钟：30 秒无触摸操作后，面板显示时间、日期、环境读数与设备状态；
+轻触唤醒。``cobalt`` 的 ``standby.enabled`` 保持为 false 。
+
+在产品配置中使用不带前导 ``v`` 的点分数字版本。``tools/deploy.sh`` 先查找产品目录下的
+``build/sdkconfig``，文件不存在时读取 ``sdkconfig``。以版本 ``0.1.0``、芯片 ``esp32s31`` 为例：
+
+* ``CONFIG_MINIHUB_VERSION``：固件版本，参考产品在仓库根目录的 ``configs/sdkconfig/common.defaults``
+  中设置。部署目录为 ``Firmwares/esp32s31/0.1.0/``。
+* ``CONFIG_MINIHUB_WEB_VERSION``：网页版本，默认跟随固件版本。部署目录为
+  ``Webs/v0.1.0/``。构建时写入 ``/data/web/version.txt`` 和 ``window.mhWebVersion``。
+* ``CONFIG_MINIHUB_LCD_UI_VERSION``：LCD 界面版本，启用 LCD 时默认跟随固件版本。
+  部署目录为 ``LCD_UI/v0.1.0/``。构建时写入 ``/data/ui/version.txt``。
+
+发布自定义控制台时，另行指定 Web 源目录，见 :doc:`/quick_start/web_console`。
+部署脚本的 ``--fw-version`` 只指定发布目录，不会修改已编译的固件版本。
+
+.. important::
+
+   ``tools/store_server.py`` 按固件版本目录过滤板型，目录内的所有应用程序镜像共用
+   ``boards.txt``。同一芯片的不同产品若不兼容，请勿将镜像放在同一版本目录。
+
+   两款参考产品的请求都带有 ``board`` 参数。版本目录中须有 ``boards.txt``，
+   每行一个 ``CONFIG_MINIHUB_BOARD``，例如 ``minihub`` 使用 ``ESP32-S31-Function-Coreboard-1``。
+   仅在镜像适用于该芯片的所有板型时才使用 ``*``。
+   ``tools/deploy.sh`` 不会生成此文件，须手动添加或使用 ``tools/publish_firmware.py``
+   的 ``--board`` 参数发布。未带 ``board`` 的请求不按板型过滤。
+
+更新与重新安装
+--------------
+
+* **固件**：Hub 在匹配芯片和板型的镜像中按数字段选择最高版本，例如 ``0.1.10`` 高于
+  ``0.1.9``。若有与当前版本对应的已生效 OTA 记录，服务器镜像大小或 SHA-256
+  摘要发生变化也可能触发更新提示。
+* **Web 和 LCD 界面**：Hub 比较服务器最高版本与本机 ``version.txt``，
+  忽略数字前的 ``v`` 或 ``V``。两者不同就可能提示更新，即使服务器版本较低。
+* **重新安装**：优先下载当前版本。若服务器上已无该版本，则选取匹配的最高版本。
+
+在 Web 控制台可更新固件、网页和设备资源；在 LCD 上可更新固件和 LCD 界面。
+更新 LCD 界面后需重启。自动化操作使用 ``POST /api/update/apply``，通过 ``type``
+指定固件（``firmware``）、网页（``web``）、设备资源（``asset``）或 LCD 界面（``ui``）。
+重新安装时另设 ``"force":true``。固件升级流程见 :doc:`/products_and_field/hub_firmware_upgrade`。
+
+商店插件独立版本管理和升级接口见 :ref:`rest-store`。
+
+.. only:: not hide_l3
+
+   原生模块与 Host 的兼容性取决于 ABI 和导出符号，见 :doc:`/plugins_and_api/api_reference/module_abi_elf_native_plugins`。

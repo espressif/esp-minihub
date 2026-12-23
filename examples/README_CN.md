@@ -11,7 +11,7 @@
 | [meter_plug_js](plugins/meter_plug_js/) | **L2** | 一台模拟计量插座（`sim.plug`：开关 + 电压/电流/功率，计量只读）。 |
 
 仓库内不再有 L3 示例：原生 `.so` 必须针对某个 Host ABI 编译，指南改用
-`tools/new_store_module.py --tier l3` 脚手架（见 `docs/zh_CN/plugins/develop_l3.rst`）。
+`tools/new_store_module.py --tier l3` 脚手架（见 `docs/zh_CN/plugins_and_api/store_plugins/elf_native_plugins.rst`）。
 
 厂商 Store 插件不在本仓库。在 configure / pack 之前把 `MINIHUB_PLUGIN_DIRS` 指到旁路插件仓库。
 

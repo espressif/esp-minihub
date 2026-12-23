@@ -12,7 +12,7 @@ git-diffable, meant to be extended by developers):
   model/ui_elements.csv  closed UI enum          (id, label_zh, label_en, description_zh, description_en, binds_zh, binds_en)
 
 They mirror the MiniHub device model layers Device -> Service -> Parameter ->
-UI Element (see docs/en/device_widgets.rst):
+UI Element (see docs/en/how_the_hub_works/device_types_and_widgets.rst):
 
   - Upstream lists a device type's parameters ON THE DEVICE
     (`esp.device.lightbulb` -> Name, Power*, Brightness, ...), so a device

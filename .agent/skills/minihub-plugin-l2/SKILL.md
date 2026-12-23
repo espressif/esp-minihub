@@ -216,4 +216,4 @@ $MINIHUB_PLUGINS_DEPLOY_DIR/Stores/Common/my_js/catalog.json
 - **Store (usual):** Hub Store `custom_url` → refresh → install → `/store/modules/<id>/`.
 - **Factory preinstall (optional):** app `manifest.yml` `store_preinstall: [my_js]` + rebuild/flash. Public Host keeps `[]`.
 
-Docs: `docs/en/plugins/develop_l2.rst` and `docs/en/api/js_host.rst`; Host bindings in `minihub_js.c`. See also `tools/README.md`.
+Docs: `docs/en/plugins_and_api/store_plugins/js_javascript_plugins.rst` and `docs/en/plugins_and_api/api_reference/js_plugin_host_api.rst`; Host bindings in `minihub_js.c`. See also `tools/README.md`.

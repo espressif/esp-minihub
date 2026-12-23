@@ -31,7 +31,9 @@ _MODEL = _WIDGET / "model"
 _ICONS = _WIDGET / "images" / "devices"
 _STAGED = _DOCS_DIR / "_static" / "data_model"
 
-_ICON_REL = "../_static/catalog/images/devices"
+def _icon_rel(docname: str) -> str:
+    """Image path from the current RST file to the staged device icons."""
+    return "../" * (docname.count("/") + 1) + "_static/catalog/images/devices"
 
 
 def _rows(name: str) -> list[dict]:
@@ -90,17 +92,18 @@ def _chunks(items: list[str], limit: int) -> list[str]:
     return lines
 
 
-def devices_rst(lang) -> list[str]:
+def devices_rst(lang, docname: str) -> list[str]:
     zh = _is_zh(lang)
     header = (["图标", "类型", "参数（类型全集）", "主参数"] if zh
               else ["Icon", "Type", "Parameters (whole type)", "Primary"])
     rows = []
+    icon_rel = _icon_rel(docname)
     for row in _rows("devices.csv"):
         did = _cell(row, "device_id")
         if not did:
             continue
         if (_ICONS / f"{did}.svg").is_file():
-            icon = f".. image:: {_ICON_REL}/{did}.svg\n   :width: 56px\n   :alt: {did}"
+            icon = f".. image:: {icon_rel}/{did}.svg\n   :width: 56px\n   :alt: {did}"
         else:
             icon = "—"
         rows.append([
@@ -763,7 +766,7 @@ class CatalogTable(Directive):
         if what == "devices":
             note_inputs(env, [_MODEL / "devices.csv"])
             note_inventory(env, "catalog-icons", _ICONS.glob("*.svg"))
-            lines = devices_rst(lang)
+            lines = devices_rst(lang, env.docname)
         elif what in ("parameters", "params"):
             note_inputs(env, [_MODEL / "devices.csv", _MODEL / "parameters.csv"])
             lines = parameters_rst(lang)

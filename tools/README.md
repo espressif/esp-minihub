@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-Product = `application/<name>/` only (default `minihub`). Longer context: [docs/en/getting_started.rst](../docs/en/getting_started.rst), [docs/en/plugins/](../docs/en/plugins/index.rst), [docs/module_sdk/README.md](../docs/module_sdk/README.md).
+Product = `application/<name>/` only (default `minihub`). Longer context: [docs/en/quick_start/getting_started.rst](../docs/en/quick_start/getting_started.rst), [docs/en/plugins_and_api/store_plugins/](../docs/en/plugins_and_api/store_plugins/index.rst), [docs/module_sdk/README.md](../docs/module_sdk/README.md).
 
 Env used by several scripts:
 

@@ -12,7 +12,7 @@
 
 No L3 demo ships in-tree: a native `.so` must be built against one Host ABI, so
 the guide uses `tools/new_store_module.py --tier l3` scaffolding instead (see
-`docs/en/plugins/develop_l3.rst`).
+`docs/en/plugins_and_api/store_plugins/elf_native_plugins.rst`).
 
 Vendor Store plugins are not in this tree. Point `MINIHUB_PLUGIN_DIRS` at a sibling plugin repo before configure / pack.
 

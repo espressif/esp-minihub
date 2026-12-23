@@ -54,7 +54,7 @@ Needs `doxygen` on PATH for C API pages.
   (`esp-idf/docs/zh_CN`: 固件 182, 镜像 342, e.g. 应用程序镜像 / 引导加载程序镜像), so never flatten one
   word into the other. Two shapes to avoid: 镜像/`image` for a *build* ("不能出现在公开镜像里的凭证"
   → 公开构建), and 镜像 for the verb "mirror" (the event-bus sense in `source_tree`/`glossary` is fine,
-  but read it as a verb). The mapping is stated in `glossary.rst` under *Firmware and image /
+  but read it as a verb). The mapping is stated in `appendix/glossary.rst` under *Firmware and image /
   固件 与 镜像*.
 - Do not narrate the document or the figure. The test is the sentence's subject: if it is a thing in
   the system, keep it; if it is the act of writing or reading, cut it. Measured against
@@ -87,7 +87,7 @@ Ruled 2026-10-23 (user decision): tutorials and getting-started steps describe t
   (``http://HUB/`` → **Store** → set custom Store URL → refresh catalog → install).
 - REST API / ``curl`` / ``POST`` / ``PUT`` blocks are **auxiliary only** — kept for
   automation, OEM integration, or when the API itself is the subject (the
-  ``api/`` reference pages). Do not lead a tutorial step with a curl call when a Web
+  ``plugins_and_api/api_reference/`` pages). Do not lead a tutorial step with a curl call when a Web
   UI path exists.
 - When a chapter must show REST, frame it as secondary (e.g. "or via REST: …") and
   keep the Web UI step first.
