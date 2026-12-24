@@ -1,5 +1,5 @@
 /* MiniHub web — startup */
-window.mhWebBuild = '2026-12-25-00:32:06';
+window.mhWebBuild = '2026-12-25-01:03:09';
 // Replaced by minify_web_assets.py from CONFIG_MINIHUB_WEB_VERSION (never edit by hand):
 window.mhWebVersion = 'dev';
 
@@ -497,18 +497,26 @@ function mayHaveGps() {
     return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 }
 
+function localWebReturnUrl() {
+    return location.origin + location.pathname + location.search;
+}
+
+// Only a confirmed 2xx response (readable via CORS) is treated as a usable
+// portal. A 404, error status, timeout or CORS failure all return false, so the
+// user is never navigated to a remote error page and always stays on the local
+// web console.
 async function probePortalLocate(timeoutMs) {
     if (!mayHaveGps() || navigator.onLine === false) return false;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, timeoutMs || 2000);
     try {
-        await fetch(PORTAL_LOCATE_URL, {
+        const r = await fetch(PORTAL_LOCATE_URL, {
             method: 'GET',
-            mode: 'no-cors',
+            mode: 'cors',
             cache: 'no-store',
             signal: ctrl ? ctrl.signal : undefined
         });
-        return true;
+        return !!r.ok;
     } catch (e) {
         return false;
     } finally {
@@ -516,24 +524,30 @@ async function probePortalLocate(timeoutMs) {
     }
 }
 
-function openPortalLocate() {
-    if (!mayHaveGps()) return;
-    const ret = location.origin + location.pathname + location.search;
+async function openPortalLocate() {
+    if (!mayHaveGps()) return false;
+    const ret = localWebReturnUrl();
     const rawLang = (typeof lang !== 'undefined' && lang) ? String(lang) : (navigator.language || 'zh');
     const qLang = rawLang.toLowerCase().startsWith('en') ? 'en' : 'zh';
-    // If the navigation stalls (no route to the portal), warn in-place instead
-    // of leaving the user staring at a loading page. Cleared on pagehide when
+    // Never leave the local web unless the portal is confirmed reachable.
+    if (!await probePortalLocate(2000)) {
+        if (typeof toast === 'function') toast(t('sync.portal_unreachable'), true);
+        return false;
+    }
+    // If the navigation stalls after the probe, warn in-place instead of
+    // leaving the user staring at a loading page. Cleared on pagehide when
     // the navigation actually commits.
+    // Mark done before leaving so a 404 / Back navigation does not re-prompt.
+    // consumePortalLocateHash() runs before the session-key check, so a
+    // successful GPS handoff still saves coordinates on return.
+    phoneSyncMarkDone();
     const slowTimer = setTimeout(() => {
         if (typeof toast === 'function') toast(t('sync.portal_unreachable'), true);
-        const okBtn = document.getElementById('phone-sync-ok');
-        if (okBtn) {
-            okBtn.disabled = false;
-            okBtn.textContent = t('sync.confirm');
-        }
+        location.replace(ret);
     }, 8000);
     window.addEventListener('pagehide', () => clearTimeout(slowTimer), { once: true });
     location.href = PORTAL_LOCATE_URL + '?return=' + encodeURIComponent(ret) + '&lang=' + qLang;
+    return true;
 }
 
 async function consumePortalLocateHash() {
@@ -659,22 +673,17 @@ async function phoneSyncConfirm() {
                 body: JSON.stringify(locPayload)
             }));
         }
-        const probePromise = state.offerPortalGps ? probePortalLocate(2000) : Promise.resolve(false);
-        const [results, portalOk] = await Promise.all([
-            tasks.length ? Promise.all(tasks) : Promise.resolve([]),
-            probePromise
-        ]);
+        const results = tasks.length ? await Promise.all(tasks) : [];
         const allOk = results.every(r => r && r.ok);
         if (allOk) {
             if (typeof loadTimezone === 'function' && state.tzChanged) loadTimezone();
             if (typeof geoLoc !== 'undefined' && state.locChanged) geoLoc = null;
             if (state.offerPortalGps) {
-                if (!portalOk) {
-                    if (typeof toast === 'function') toast(t('sync.portal_unreachable'), true);
-                    phoneSyncDismiss();
-                    return;
-                }
-                openPortalLocate();
+                // openPortalLocate() probes first and only leaves the local web
+                // on a 2xx; on 404/any failure it stays and dismisses.
+                const left = await openPortalLocate();
+                if (left) return;
+                phoneSyncDismiss();
                 return;
             }
             if (typeof toast === 'function') toast(t('sync.done'));
