@@ -11960,12 +11960,6 @@ void refresh_system(bool light)
     }
 
     {
-        char ip_buf[48] = {};
-        if (minihub_net_get_ip(ip_buf, sizeof(ip_buf)) && ip_buf[0] != '\0') {
-            set_label_text(LCD_VIEW_SYSTEM_IP, ip_buf);
-        } else {
-            set_label_text(LCD_VIEW_SYSTEM_IP, lcd_tr(LCD_STR_STATE_OFFLINE));
-        }
         const uint64_t up_s = (uint64_t)(esp_timer_get_time() / 1000000ULL);
         const uint32_t days = (uint32_t)(up_s / 86400ULL);
         const uint32_t hours = (uint32_t)((up_s % 86400ULL) / 3600ULL);

@@ -455,59 +455,6 @@
             },
             {
               "type": "container",
-              "id": "sys_card_ip",
-              "layout": {
-                "type": "flex",
-                "flexFlow": "row",
-                "mainAlign": "start",
-                "crossAlign": "center",
-                "gap": "10dp"
-              },
-              "placement": {
-                "width": "664dp",
-                "height": "wrap"
-              },
-              "style": {
-                "bgColor": "#131a2b",
-                "borderWidth": "1dp",
-                "borderColor": "#243049",
-                "padding": "10dp",
-                "radius": "8dp"
-              },
-              "children": [
-                {
-                  "type": "label",
-                  "id": "sys_ip_title",
-                  "labelProps": {
-                    "text": "${constant.strings.sys_ip}"
-                  },
-                  "placement": {
-                    "width": "110dp"
-                  },
-                  "style": {
-                    "textColor": "#8b9bb4",
-                    "fontSize": "13sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "sys_ip_val",
-                  "labelProps": {
-                    "text": "—"
-                  },
-                  "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "15sp"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "container",
               "id": "sys_card_uptime",
               "layout": {
                 "type": "flex",

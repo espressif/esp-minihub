@@ -279,6 +279,14 @@ class ContractCoverageTest(unittest.TestCase):
         for key, path in c["views"].items():
             self.assertIn(path, paths, f"view {key} is not in the JSON UI")
 
+    def test_no_duplicate_view_paths(self):
+        c = load_contract()
+        by_path = {}
+        for key, path in c["views"].items():
+            by_path.setdefault(path, []).append(key)
+        dups = {p: ks for p, ks in by_path.items() if len(ks) > 1}
+        self.assertEqual({}, dups, f"multiple views alias the same widget: {dups}")
+
     def test_every_expanded_pattern_exists(self):
         paths, _, _ = view_paths()
         c = load_contract()

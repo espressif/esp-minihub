@@ -109,7 +109,6 @@
     "SYSTEM_OTA_TARGET_HINT": "/system/system_main/sys_grid/sys_card_ota/sys_ota_target_hint",
     "SYSTEM_UI_VER": "/system/system_main/sys_grid/sys_card_ui/sys_ui_val",
     "SYSTEM_UI_STATUS": "/system/system_main/sys_grid/sys_card_ui/sys_ui_status",
-    "SYSTEM_IP": "/system/system_main/sys_grid/sys_card_ip/sys_ip_val",
     "SYSTEM_UPTIME": "/system/system_main/sys_grid/sys_card_uptime/sys_uptime_val",
     "SYSTEM_RAM": "/system/system_main/sys_grid/sys_card_ram/sys_ram_val",
     "SYSTEM_PSRAM": "/system/system_main/sys_grid/sys_card_psram/sys_psram_val",
@@ -156,7 +155,6 @@
     "BLE_MESH_JOIN_LBL": "/overview/overview_main/overview_toolbar/ble_mesh_bar/ble_mesh_join_btn/ble_mesh_join_lbl",
     "RENAME_HINT": "/overview/name_modal/name_card/name_hint",
     "RENAME_TITLE": "/overview/name_modal/name_card/name_title",
-    "SYSTEM_WIFI_CFG": "/config/config_main/sys_grid/sys_card_wifi",
     "SYSTEM_WIFI_SSID": "/config/config_main/sys_grid/sys_card_wifi/wifi_ssid_input",
     "SYSTEM_WIFI_PASS": "/config/config_main/sys_grid/sys_card_wifi/wifi_pass_row/wifi_pass_input",
     "SYSTEM_WIFI_PASS_SHOW": "/config/config_main/sys_grid/sys_card_wifi/wifi_pass_row/wifi_pass_show_btn/wifi_pass_show_btn_lbl",
@@ -209,7 +207,6 @@
     "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap",
     "SYSTEM_WIFI_ROW": "/config/config_main/sys_grid/sys_wifi_row",
     "SYSTEM_WIFI_DHCP_CARD": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi_dhcp",
-    "SYSTEM_WIFI_EDIT": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi",
     "SYSTEM_NET_GW": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi_dhcp/net_gw_row/net_gw_input",
     "SYSTEM_NET_IP_ROW": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi_dhcp/net_ip_row",
     "SYSTEM_NET_GW_ROW": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi_dhcp/net_gw_row",
@@ -268,8 +265,6 @@
     "HOME_PAGE_IND": "/overview/overview_main/overview_grid/home_page_ind",
     "OVERVIEW_METRICS_ROW": "/overview/overview_main/overview_grid/metrics_row",
     "OVERVIEW_DEVICE_GRID": "/overview/overview_main/overview_grid/device_grid",
-    "SYSTEM_WIFI_SUB": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/sys_wifi_val",
-    "SYSTEM_LINK": "/system/system_main/sys_metrics_3/sys_card_modstore/sys_modstore_val",
     "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl"
   },
   "view_patterns": {
