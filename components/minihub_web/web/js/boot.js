@@ -1,5 +1,5 @@
 /* MiniHub web — startup */
-window.mhWebBuild = '2026-12-24-00:50:00';
+window.mhWebBuild = '2026-12-25-00:32:06';
 // Replaced by minify_web_assets.py from CONFIG_MINIHUB_WEB_VERSION (never edit by hand):
 window.mhWebVersion = 'dev';
 
@@ -483,8 +483,22 @@ function formatLocalDateTime(ms) {
 
 const PORTAL_LOCATE_URL = 'https://minihub.espressif.com/locate/';
 
+// minihub.espressif.com/locate/ is an HTTPS page that reads GPS coordinates on
+// the visiting device, so only devices that may carry a GNSS receiver (phones
+// and tablets) should be sent there. On the LAN HTTP origin
+// navigator.geolocation is unavailable, so hardware cannot be probed directly;
+// use mobile/tablet UA and touch points as a proxy and exclude plain desktops.
+function mayHaveGps() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPod|iPad|Android|IEMobile|Windows Phone|BlackBerry|Opera Mini|Tablet/i.test(ua)) {
+        return true;
+    }
+    // iPadOS 13+ reports a desktop Macintosh UA; touch points distinguish it.
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
 async function probePortalLocate(timeoutMs) {
-    if (navigator.onLine === false) return false;
+    if (!mayHaveGps() || navigator.onLine === false) return false;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, timeoutMs || 2000);
     try {
@@ -503,6 +517,7 @@ async function probePortalLocate(timeoutMs) {
 }
 
 function openPortalLocate() {
+    if (!mayHaveGps()) return;
     const ret = location.origin + location.pathname + location.search;
     const rawLang = (typeof lang !== 'undefined' && lang) ? String(lang) : (navigator.language || 'zh');
     const qLang = rawLang.toLowerCase().startsWith('en') ? 'en' : 'zh';
@@ -706,7 +721,7 @@ async function maybePromptPhoneSync() {
         Math.abs(loc.lat - Number(locRes.lat)) > PHONE_SYNC_LOC_EPS ||
         Math.abs(loc.lon - Number(locRes.lon)) > PHONE_SYNC_LOC_EPS));
     const hubHasPhoneLoc = !!(locRes && locRes.ok && (locRes.source === 'phone' || locRes.source === 'manual'));
-    const offerPortalGps = !window.isSecureContext && !portalSaved && !hubHasPhoneLoc;
+    const offerPortalGps = mayHaveGps() && !window.isSecureContext && !portalSaved && !hubHasPhoneLoc;
 
     if (!timeChanged && !tzChanged && !locChanged && !offerPortalGps) {
         phoneSyncMarkDone();
