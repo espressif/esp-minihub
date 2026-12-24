@@ -89,5 +89,6 @@ esp_err_t minihub_auth_login(const char *username, const char *password, char se
 
 void minihub_auth_logout(void);
 
+void minihub_auth_set_https_enabled(bool enabled);
 void minihub_auth_set_session_cookie(httpd_req_t *req, const char *sess_hex);
 void minihub_auth_clear_session_cookie(httpd_req_t *req);

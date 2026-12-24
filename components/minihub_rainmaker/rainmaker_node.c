@@ -24,7 +24,7 @@
 
 static const char *TAG = "rmaker_node";
 
-/* MiniHub HTTP UI owns port 80; RainMaker on-network uses a free port. */
+/* MiniHub HTTPS UI owns port 443; RainMaker on-network uses a free port. */
 #define MINIHUB_RMAKER_ON_NETWORK_PORT 8081
 
 /*

@@ -3,7 +3,8 @@
 
 :link_to_translation:`en:[English]`
 
-当前，Web 登录只限制控制台和受保护 API 的访问，不加密 HTTP 流量。
+当前，Web 登录只限制控制台和受保护 API 的访问。默认情况下控制台使用未加密的明文 HTTP；
+仅当运维人员预置了证书和密钥时才提供 HTTPS（见“传输与更新”）。
 默认启用 MQTT Broker 并允许匿名连接。出货前请按 :doc:`/device_connectivity/mqtt`
 单独配置访问权限，或关闭不使用的 Broker。
 
@@ -46,9 +47,11 @@ Host 会创建无密码热点 ``PROV_MiniHub``。管理员密码尚未设置时�
 传输与更新
 ----------
 
-Host 以明文 HTTP 提供服务。密码、Bearer 令牌和配置会在网络中明文传输。
+默认情况下，Host 在 80 端口以明文 HTTP 提供服务，密码、Bearer 令牌和配置会在网络中明文传输。
+当 ``/data/config/web_https_cert.pem`` 和 ``/data/config/web_https_key.pem`` 同时存在且有效时，
+Host 改为在 443 端口提供 HTTPS，并为会话 Cookie 设置 ``Secure``。固件不会自动生成证书。
 请限制访客网络访问 Hub。远程访问可通过 VPN、反向代理或 :doc:`/networking_and_remote_access/tailscale`，
-并保留 Hub 登录和网络访问控制。Tailscale 保护隧道传输，Hub 端仍使用 HTTP。
+并保留 Hub 登录和网络访问控制。Tailscale 保护隧道传输，Hub 端仍在设备本地提供控制台服务。
 
 请使用受控的 HTTPS 服务器发布固件、资源和插件。下载来源决定 Hub 写入的内容。
 资源、Web 和 LCD UI 在替换文件前核对 ``sha256``。固件索引里的 ``sha256``

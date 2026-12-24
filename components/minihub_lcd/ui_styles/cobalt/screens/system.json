@@ -455,59 +455,6 @@
             },
             {
               "type": "container",
-              "id": "sys_card_ip",
-              "layout": {
-                "type": "flex",
-                "flexFlow": "row",
-                "mainAlign": "start",
-                "crossAlign": "center",
-                "gap": "10dp"
-              },
-              "placement": {
-                "width": "664dp",
-                "height": "wrap"
-              },
-              "style": {
-                "bgColor": "#131a2b",
-                "borderWidth": "1dp",
-                "borderColor": "#243049",
-                "padding": "10dp",
-                "radius": "8dp"
-              },
-              "children": [
-                {
-                  "type": "label",
-                  "id": "sys_ip_title",
-                  "labelProps": {
-                    "text": "${constant.strings.sys_ip}"
-                  },
-                  "placement": {
-                    "width": "110dp"
-                  },
-                  "style": {
-                    "textColor": "#8b9bb4",
-                    "fontSize": "13sp"
-                  }
-                },
-                {
-                  "type": "label",
-                  "id": "sys_ip_val",
-                  "labelProps": {
-                    "text": "—"
-                  },
-                  "placement": {
-                    "width": "wrap",
-                    "flexGrow": 1
-                  },
-                  "style": {
-                    "textColor": "#eef2ff",
-                    "fontSize": "15sp"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "container",
               "id": "sys_card_uptime",
               "layout": {
                 "type": "flex",
@@ -1452,6 +1399,97 @@
                       ]
                     }
                   ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "sys_local_qr_card",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "start",
+            "crossAlign": "center",
+            "gap": "16dp"
+          },
+          "placement": {
+            "width": "664dp",
+            "height": "wrap"
+          },
+          "style": {
+            "bgColor": "#151f2b",
+            "borderWidth": "1dp",
+            "borderColor": "#2a394c",
+            "radius": "10dp",
+            "padding": "12dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_local_qr_slot",
+              "placement": {
+                "width": "116dp",
+                "height": "116dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#101821",
+                "radius": "8dp",
+                "padding": "0dp"
+              }
+            },
+            {
+              "type": "container",
+              "id": "sys_local_qr_info",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "center",
+                "crossAlign": "start",
+                "gap": "6dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "style": {
+                "padding": "0dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_local_qr_url",
+                  "labelProps": {
+                    "text": "--"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "textColor": "#f4f6fa",
+                    "fontSize": "16sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_local_qr_hint",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_local_qr_hint}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "textColor": "#c9d4e4",
+                    "fontSize": "13sp"
+                  }
                 }
               ]
             }

@@ -15,6 +15,9 @@
 #define MINIHUB_ADAPTERS_JSON     MINIHUB_CONFIG_DIR "/adapters.json"
 #define MINIHUB_RULES_JSON        MINIHUB_CONFIG_DIR "/rules.json"
 #define MINIHUB_SCENES_JSON       MINIHUB_CONFIG_DIR "/scenes.json"
+#define MINIHUB_LOCATION_JSON     MINIHUB_CONFIG_DIR "/location.json"
+#define MINIHUB_HTTPS_CERT_PEM    MINIHUB_CONFIG_DIR "/web_https_cert.pem"
+#define MINIHUB_HTTPS_KEY_PEM     MINIHUB_CONFIG_DIR "/web_https_key.pem"
 #define MINIHUB_PACKS_DIR         MINIHUB_CONFIG_DIR "/packs"
 #define MINIHUB_MODULE_TMP_DIR    MINIHUB_VFS_MOUNT "/tmp"
 

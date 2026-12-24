@@ -1666,6 +1666,14 @@
       "zh": "设备操作",
       "en": "Device actions"
     },
+    "sys_sec_local_qr": {
+      "zh": "本地访问二维码",
+      "en": "Local Web QR"
+    },
+    "sys_local_qr_hint": {
+      "zh": "手机扫码打开本地 Web 控制台",
+      "en": "Scan to open local Web console"
+    },
     "fav_max": {
       "zh": "最多收藏 4 个",
       "en": "At most 4 favorites"

@@ -24,6 +24,12 @@ scheduled checks while the UTC year is before 2020; after 2020 it checks against
 system time and does not require SNTP to have synced. Point-triggered rules do not
 depend on calendar time.
 
+In the Web console, the browser compares its time, time zone, and coordinates with the Hub
+once per session. If the clock differs by more than 10 seconds, the time zone differs, no
+coordinates are saved, or coordinates moved by more than 0.01 degrees, the console asks
+whether to sync. Confirming writes them with ``POST /api/system/time`` and
+``POST /api/location``; the coordinates also feed weather queries (see :ref:`rest-system`).
+
 Setting the time zone
 ---------------------
 

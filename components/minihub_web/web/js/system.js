@@ -563,7 +563,7 @@ async function sysApplyNet() {
         if (r.ok && j.result === 'ok') {
             toast(t('sys.applied'));
             if (!dhcp && body.ip && body.ip !== location.hostname) {
-                toast(t('sys.use_new_address', { url: 'http://' + body.ip + '/' }));
+                toast(t('sys.use_new_address', { url: location.protocol + '//' + body.ip + '/' }));
             }
             setTimeout(loadSystem, 800);
         } else {
@@ -858,7 +858,7 @@ async function sysTsRefresh() {
         const hubUrlEl = document.getElementById('sys-ts-hub-url');
         if (hubWrap && hubUrlEl) {
             if (j.state === 'connected' && j.ipv4) {
-                const hub = 'http://' + j.ipv4 + '/';
+                const hub = location.protocol + '//' + j.ipv4 + '/';
                 hubWrap.hidden = false;
                 hubUrlEl.value = hub;
                 sysTsRenderQr('sys-ts-hub-qr', hub, 'Hub console QR');

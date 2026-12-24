@@ -928,5 +928,21 @@
   "rules.set_color_temp": "Set color temperature",
   "rules.set_color": "Set color",
   "sys.adapters.conflict_with_group": "Conflicts with Wi-Fi / BLE Mesh",
-  "sys.adapters.conflict_with_154": "Conflicts with Zigbee / Thread"
+  "sys.adapters.conflict_with_154": "Conflicts with Zigbee / Thread",
+  "sync.title": "Sync time, timezone, and location to MiniHub",
+  "sync.desc": "The following values differ from your MiniHub. Sync them now?",
+  "sync.time": "Time",
+  "sync.timezone": "Timezone",
+  "sync.location": "Location",
+  "sync.source_gps": "GPS",
+  "sync.source_ip": "Network IP",
+  "sync.later": "Not now",
+  "sync.confirm": "Sync",
+  "sync.syncing": "Syncing…",
+  "sync.done": "Synced to MiniHub",
+  "sync.failed": "Sync failed",
+  "sync.use_portal_gps": "Use Phone GPS",
+  "sync.gps_saved": "Phone GPS location saved",
+  "sync.portal_unreachable": "Could not open the location service page; location not synced. Check the network and retry.",
+  "sync.gps_hint_http": "HTTP cannot access browser GPS directly and IP location may drift under VPN. Tap \"Use Phone GPS\" to read phone GPS via the secure portal and return here."
 }

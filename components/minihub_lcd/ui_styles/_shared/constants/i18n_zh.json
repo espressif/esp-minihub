@@ -417,6 +417,8 @@
       "sys_fw_update": "固件更新",
       "sys_sec_pref": "偏好",
       "sys_sec_ops": "设备操作",
+      "sys_sec_local_qr": "本地访问二维码",
+      "sys_local_qr_hint": "手机扫码打开本地 Web 控制台",
       "fav_max": "最多收藏 4 个",
       "fav_save_fail": "收藏保存失败"
     }

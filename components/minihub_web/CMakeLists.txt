@@ -1,10 +1,7 @@
 # SPDX-FileCopyrightText: 2026 MiniHub Contributors
 # SPDX-License-Identifier: Apache-2.0
 
-set(_SRCS "minihub_web.c" "minihub_web_ws.c")
-if(CONFIG_MINIHUB_LOCAL_MAP)
-    list(APPEND _SRCS "minihub_map_tiles.c")
-endif()
+set(_SRCS "minihub_web.c" "minihub_web_ws.c" "minihub_weather.c" "minihub_https.c")
 if(CONFIG_MINIHUB_WEB_UI)
     list(APPEND _SRCS "web_ui.c")
 endif()
@@ -19,7 +16,7 @@ set(_REQUIRES
     minihub_matter
     minihub_thread
     minihub_device_widget
-    esp_http_server esp_http_client esp_netif espressif__cjson
+    esp_http_server esp_https_server esp_http_client esp_netif espressif__cjson mbedtls
     spi_flash app_update joltwallet__littlefs
 )
 if(CONFIG_MINIHUB_ZIGBEE_SDK)

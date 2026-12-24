@@ -131,8 +131,9 @@ These routes register only when Tailscale is compiled in and use Host API authen
 Security boundary
 -----------------
 
-MiniHub Web and REST stay on HTTP; Tailscale protects transport on the tunnel; the Hub
-does not add a TLS listener. Keep Host login enabled, restrict visitors with tailnet
+Tailscale protects transport on the tunnel; it does not change how the Hub serves its
+own console on the device (HTTP by default, HTTPS only with a provisioned certificate).
+Keep Host login enabled, restrict visitors with tailnet
 ACLs, and avoid exposing management on ``100.x`` to accounts or tags that do not need
 Hub control. See :doc:`/products_and_field/security_model`.
 

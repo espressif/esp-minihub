@@ -928,5 +928,21 @@
   "rules.set_color_temp": "设置色温",
   "rules.set_color": "设置颜色",
   "sys.adapters.conflict_with_group": "与 Wi-Fi/BLE Mesh 冲突",
-  "sys.adapters.conflict_with_154": "与 Zigbee/Thread 冲突"
+  "sys.adapters.conflict_with_154": "与 Zigbee/Thread 冲突",
+  "sync.title": "同步时间、时区、位置信息到 MiniHub",
+  "sync.desc": "检测到以下信息与设备当前设置不同，是否同步到 MiniHub？",
+  "sync.time": "时间",
+  "sync.timezone": "时区",
+  "sync.location": "位置",
+  "sync.source_gps": "手机定位",
+  "sync.source_ip": "网络定位",
+  "sync.later": "暂不",
+  "sync.confirm": "同步",
+  "sync.syncing": "同步中…",
+  "sync.done": "已同步到 MiniHub",
+  "sync.failed": "同步失败",
+  "sync.use_portal_gps": "手机 GPS 精确定位",
+  "sync.gps_saved": "已保存手机 GPS 位置",
+  "sync.portal_unreachable": "无法打开定位服务页，位置未同步；请检查网络后重试",
+  "sync.gps_hint_http": "当前为 HTTP 连接，网络定位可能受 VPN 影响；点击「手机 GPS 精确定位」将通过安全页获取手机真实位置并返回。"
 }

@@ -7,12 +7,15 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include "esp_err.h"
 
 typedef struct {
     bool valid;
+    bool is_manual;
     double lat;
     double lon;
+    char source[16];
     char city[64];
     char region[64];
     char country[64];
@@ -25,6 +28,22 @@ esp_err_t minihub_web_get_geo(minihub_geo_t *out);
  * @brief Read cached geolocation only (never blocks on HTTP).
  */
 esp_err_t minihub_web_peek_geo(minihub_geo_t *out);
+
+/**
+ * @brief Persist a phone/manual coordinate and trigger reverse geocode + weather refresh.
+ */
+esp_err_t minihub_web_set_geo(double lat, double lon, const char *source,
+                              const char *city, const char *region, const char *country);
+
+/**
+ * @brief Clear persisted manual coordinate (resumes IP fallback when LOCAL_MAP is enabled).
+ */
+esp_err_t minihub_web_clear_manual_geo(void);
+
+/**
+ * @brief Load persisted coordinate from /data/config/location.json if present.
+ */
+void minihub_web_load_saved_geo(void);
 
 /**
  * @brief True if STA netif exists and has a non-zero IPv4 address (safe for HTTP/DNS); false otherwise.

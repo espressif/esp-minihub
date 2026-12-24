@@ -40,7 +40,12 @@ idf_dependencies:
   # #warning stubs that ESP-IDF turns into -Werror=cpp, and lv_ftsystem.c fails.
   # Do not "upgrade" this to lvgl 9.6 / esp_lvgl_adapter 0.7 — that is the
   # dependency deadlock an earlier attempt died in.
-  espressif/brookesia_gui_lvgl: '>=0.8.6,<0.9'
+  # Pinned exactly to 0.8.10 (the locally measured version): 0.8.11 uses
+  # CommonProps::click_area / PropsApplyMask::CommonClickArea, which the
+  # latest published brookesia_gui_interface (0.8.8) does not declare, so a
+  # fresh CI solve selecting 0.8.11 + 0.8.8 fails to compile. Revisit when a
+  # matching brookesia_gui_interface release is published.
+  espressif/brookesia_gui_lvgl: '0.8.10'
   espressif/brookesia_hal_adaptor: '0.8.*'
   espressif/brookesia_service_manager: '0.8.*'
   espressif/brookesia_service_helper: '0.8.*'

@@ -14,11 +14,14 @@
 #include <stdint.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <dirent.h>
 #include "sdkconfig.h"
 #include "esp_http_server.h"
+#include "esp_https_server.h"
 #include "esp_http_client.h"
+#include "minihub_https.h"
 #include "esp_check.h"
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
@@ -31,6 +34,7 @@
 #include "minihub_tailscale.h"
 #endif
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "minihub_provision.h"
 #include "minihub_net_cfg.h"
@@ -55,10 +59,7 @@
 #if CONFIG_MINIHUB_THREAD_ADAPTER
 #include "minihub_thread.h"
 #endif
-#include "minihub_map.h"
-#if CONFIG_MINIHUB_LOCAL_MAP
-#include "minihub_map_tiles.h"
-#endif
+#include "minihub_weather.h"
 #include "minihub_paths.h"
 #if CONFIG_MINIHUB_ZIGBEE_SDK
 #include "minihub_zigbee.h"
@@ -82,14 +83,6 @@ static const char *TAG = "minihub_web";
 #ifndef CONFIG_MINIHUB_VERSION
 #define CONFIG_MINIHUB_VERSION "0.1.0"
 #endif
-
-__attribute__((weak)) void minihub_map_download_begin(void)
-{
-}
-
-__attribute__((weak)) void minihub_map_download_end(void)
-{
-}
 
 __attribute__((weak)) void minihub_lcd_request_refresh(void)
 {
@@ -1352,11 +1345,6 @@ static esp_err_t handle_api_info(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "api_version", MINIHUB_CORE_API_VERSION);
     cJSON_AddBoolToObject(root, "auth_required", minihub_auth_enabled());
     cJSON_AddBoolToObject(root, "password_set", minihub_auth_password_set());
-#if CONFIG_MINIHUB_LOCAL_MAP
-    cJSON_AddBoolToObject(root, "map_enabled", true);
-#else
-    cJSON_AddBoolToObject(root, "map_enabled", false);
-#endif
 #if CONFIG_MINIHUB_TAILSCALE
     cJSON_AddBoolToObject(root, "tailscale_enabled", true);
 #else
@@ -1610,6 +1598,106 @@ static esp_err_t handle_api_system_timezone_post(httpd_req_t *req)
     if (!root) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
     }
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
+
+#define MINIHUB_TIME_MIN_EPOCH_SEC 1704067200LL /* 2024-01-01T00:00:00Z */
+#define MINIHUB_TIME_MAX_EPOCH_SEC 4102444800LL /* 2100-01-01T00:00:00Z */
+
+static esp_err_t handle_api_system_time_get(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    struct timeval tv = {0};
+    gettimeofday(&tv, NULL);
+    const double epoch_ms = (double)tv.tv_sec * 1000.0 + (double)(tv.tv_usec / 1000);
+    const bool synced = (tv.tv_sec >= MINIHUB_TIME_MIN_EPOCH_SEC);
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddNumberToObject(root, "epoch_ms", epoch_ms);
+    cJSON_AddBoolToObject(root, "synced", synced);
+    cJSON_AddStringToObject(root, "timezone", minihub_tz_id());
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
+
+static esp_err_t handle_api_system_time_post(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    char *buf = NULL;
+    size_t buflen = 0;
+    if (read_http_body(req, &buf, &buflen, 256) != ESP_OK || !buf) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad body");
+    }
+    cJSON *body = cJSON_Parse(buf);
+    free(buf);
+    if (!cJSON_IsObject(body)) {
+        cJSON_Delete(body);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad json");
+    }
+
+    const cJSON *epoch_item = cJSON_GetObjectItem(body, "epoch_ms");
+    const cJSON *tz_item = cJSON_GetObjectItem(body, "timezone");
+    const bool has_epoch = cJSON_IsNumber(epoch_item);
+    const bool has_tz = cJSON_IsString(tz_item) && tz_item->valuestring && tz_item->valuestring[0] != '\0';
+    if (!has_epoch && !has_tz) {
+        cJSON_Delete(body);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "epoch_ms or timezone required");
+    }
+
+    if (has_epoch) {
+        const double ms = epoch_item->valuedouble;
+        if (!isfinite(ms) ||
+            ms < (double)MINIHUB_TIME_MIN_EPOCH_SEC * 1000.0 ||
+            ms > (double)MINIHUB_TIME_MAX_EPOCH_SEC * 1000.0) {
+            cJSON_Delete(body);
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid epoch_ms");
+        }
+        struct timeval tv = {0};
+        tv.tv_sec = (time_t)(ms / 1000.0);
+        tv.tv_usec = (suseconds_t)(fmod(ms, 1000.0) * 1000.0);
+        if (tv.tv_usec < 0) {
+            tv.tv_usec = 0;
+        }
+        if (settimeofday(&tv, NULL) != 0) {
+            cJSON_Delete(body);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "settimeofday failed");
+        }
+        ESP_LOGI(TAG, "system clock synced from web: %lld", (long long)tv.tv_sec);
+    }
+
+    if (has_tz) {
+        if (minihub_tz_set(tz_item->valuestring) != ESP_OK) {
+            cJSON_Delete(body);
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "unknown timezone");
+        }
+    }
+
+    cJSON_Delete(body);
+
+    struct timeval now_tv = {0};
+    gettimeofday(&now_tv, NULL);
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddNumberToObject(root, "epoch_ms", (double)now_tv.tv_sec * 1000.0 + (double)(now_tv.tv_usec / 1000));
+    cJSON_AddBoolToObject(root, "synced", now_tv.tv_sec >= MINIHUB_TIME_MIN_EPOCH_SEC);
+    cJSON_AddStringToObject(root, "timezone", minihub_tz_id());
     err = send_json(req, root);
     cJSON_Delete(root);
     return err;
@@ -2053,26 +2141,45 @@ bool minihub_web_get_sta_ip(char *buf, size_t len)
     return minihub_net_get_ip(buf, len);
 }
 
-#if CONFIG_MINIHUB_LOCAL_MAP
-
 #define GEO_CACHE_TTL_US (3600LL * 1000000LL)
 #define GEO_RETRY_BACKOFF_US (60LL * 1000000LL)
-#define GEO_API_URL "http://ip-api.com/json/?fields=status,country,regionName,city,lat,lon,query"
+#define GEO_REV_API_FMT "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=zh"
+#define GEO_REV_HTTP_BUF_MAX 8192
 
 typedef struct {
     bool valid;
+    bool is_manual;
     int64_t fetched_us;
     double lat;
     double lon;
+    char source[16];
     char city[64];
     char region[64];
     char country[64];
     char public_ip[48];
 } geo_cache_t;
 
+static SemaphoreHandle_t s_geo_mu;
 static geo_cache_t s_geo_cache;
-static bool s_geo_refresh_inflight;
-static int64_t s_geo_last_fail_us;
+static bool s_geo_rev_inflight;
+static int64_t s_geo_rev_last_fail_us;
+
+static void geo_lock(void)
+{
+    if (!s_geo_mu) {
+        s_geo_mu = xSemaphoreCreateMutex();
+    }
+    if (s_geo_mu) {
+        xSemaphoreTake(s_geo_mu, portMAX_DELAY);
+    }
+}
+
+static void geo_unlock(void)
+{
+    if (s_geo_mu) {
+        xSemaphoreGive(s_geo_mu);
+    }
+}
 
 static void local_ip_str(char *buf, size_t len)
 {
@@ -2083,6 +2190,439 @@ static void local_ip_str(char *buf, size_t len)
         buf[0] = '\0';
     }
 }
+
+static esp_timer_handle_t s_geo_rev_retry_timer;
+
+static bool geo_coords_valid(double lat, double lon)
+{
+    if (!isfinite(lat) || !isfinite(lon) ||
+        lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
+        return false;
+    }
+    return !(fabs(lat) < 1e-6 && fabs(lon) < 1e-6);
+}
+
+static void geo_reverse_geocode_async(double lat, double lon);
+
+static void geo_rev_retry_timer_cb(void *arg)
+{
+    (void)arg;
+    bool need_retry = false;
+    double lat = 0.0, lon = 0.0;
+    geo_lock();
+    if (s_geo_cache.valid && !s_geo_cache.city[0] &&
+        geo_coords_valid(s_geo_cache.lat, s_geo_cache.lon)) {
+        need_retry = true;
+        lat = s_geo_cache.lat;
+        lon = s_geo_cache.lon;
+    }
+    geo_unlock();
+    if (need_retry) {
+        geo_reverse_geocode_async(lat, lon);
+    }
+}
+
+static void geo_rev_schedule_retry(uint64_t delay_us)
+{
+    if (!s_geo_rev_retry_timer) {
+        const esp_timer_create_args_t args = {
+            .callback = geo_rev_retry_timer_cb,
+            .name = "geo_rev_retry",
+        };
+        if (esp_timer_create(&args, &s_geo_rev_retry_timer) != ESP_OK) {
+            return;
+        }
+    }
+    (void)esp_timer_stop(s_geo_rev_retry_timer);
+    (void)esp_timer_start_once(s_geo_rev_retry_timer, delay_us);
+}
+
+static void geo_rev_cancel_retry(void)
+{
+    if (s_geo_rev_retry_timer) {
+        (void)esp_timer_stop(s_geo_rev_retry_timer);
+    }
+}
+
+static esp_err_t geo_save_file_locked(const geo_cache_t *g)
+{
+    if (!g || !g->valid || !g->is_manual) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return ESP_ERR_NO_MEM;
+    }
+    cJSON_AddNumberToObject(root, "lat", g->lat);
+    cJSON_AddNumberToObject(root, "lon", g->lon);
+    cJSON_AddStringToObject(root, "source", g->source[0] ? g->source : "manual");
+    if (g->city[0]) {
+        cJSON_AddStringToObject(root, "city", g->city);
+    }
+    if (g->region[0]) {
+        cJSON_AddStringToObject(root, "region", g->region);
+    }
+    if (g->country[0]) {
+        cJSON_AddStringToObject(root, "country", g->country);
+    }
+    char *printed = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!printed) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    (void)mkdir(MINIHUB_CONFIG_DIR, 0755);
+    const char *tmp_path = MINIHUB_LOCATION_JSON ".tmp";
+    FILE *f = fopen(tmp_path, "wb");
+    if (!f) {
+        free(printed);
+        return ESP_FAIL;
+    }
+    const size_t len = strlen(printed);
+    const size_t written = fwrite(printed, 1, len, f);
+    fclose(f);
+    free(printed);
+    if (written != len) {
+        unlink(tmp_path);
+        return ESP_FAIL;
+    }
+    if (rename(tmp_path, MINIHUB_LOCATION_JSON) != 0) {
+        unlink(tmp_path);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+void minihub_web_load_saved_geo(void)
+{
+    FILE *f = fopen(MINIHUB_LOCATION_JSON, "rb");
+    if (!f) {
+        return;
+    }
+    char buf[512];
+    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    if (n == 0) {
+        return;
+    }
+    buf[n] = '\0';
+
+    cJSON *root = cJSON_Parse(buf);
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return;
+    }
+    const cJSON *lat = cJSON_GetObjectItem(root, "lat");
+    const cJSON *lon = cJSON_GetObjectItem(root, "lon");
+    if (!cJSON_IsNumber(lat) || !cJSON_IsNumber(lon) ||
+        !isfinite(lat->valuedouble) || !isfinite(lon->valuedouble) ||
+        lat->valuedouble < -90.0 || lat->valuedouble > 90.0 ||
+        lon->valuedouble < -180.0 || lon->valuedouble > 180.0) {
+        cJSON_Delete(root);
+        return;
+    }
+
+    geo_cache_t loaded = {0};
+    loaded.valid = true;
+    loaded.is_manual = true;
+    loaded.fetched_us = esp_timer_get_time();
+    loaded.lat = lat->valuedouble;
+    loaded.lon = lon->valuedouble;
+
+    const cJSON *src = cJSON_GetObjectItem(root, "source");
+    const cJSON *city = cJSON_GetObjectItem(root, "city");
+    const cJSON *region = cJSON_GetObjectItem(root, "region");
+    const cJSON *country = cJSON_GetObjectItem(root, "country");
+    strncpy(loaded.source,
+            (cJSON_IsString(src) && src->valuestring && src->valuestring[0]) ? src->valuestring : "manual",
+            sizeof(loaded.source) - 1);
+    if (cJSON_IsString(city) && city->valuestring) {
+        strncpy(loaded.city, city->valuestring, sizeof(loaded.city) - 1);
+    }
+    if (cJSON_IsString(region) && region->valuestring) {
+        strncpy(loaded.region, region->valuestring, sizeof(loaded.region) - 1);
+    }
+    if (cJSON_IsString(country) && country->valuestring) {
+        strncpy(loaded.country, country->valuestring, sizeof(loaded.country) - 1);
+    }
+    cJSON_Delete(root);
+
+    geo_lock();
+    s_geo_cache = loaded;
+    geo_unlock();
+    ESP_LOGI(TAG, "loaded saved location: %s (%.4f, %.4f)", loaded.city, loaded.lat, loaded.lon);
+    if (loaded.valid && !loaded.city[0] && geo_coords_valid(loaded.lat, loaded.lon)) {
+        geo_rev_schedule_retry(5LL * 1000000LL);
+    }
+}
+
+typedef struct {
+    double lat;
+    double lon;
+    char city[64];
+    char region[64];
+    char country[64];
+} geo_rev_ctx_t;
+
+static esp_err_t geo_rev_worker_fn(void *arg)
+{
+    geo_rev_ctx_t *ctx = arg;
+    if (!minihub_web_sta_has_ip()) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    char url[192];
+    snprintf(url, sizeof(url), GEO_REV_API_FMT, ctx->lat, ctx->lon);
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .timeout_ms = 8000,
+        .buffer_size = 1024,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    if (!client) {
+        return ESP_FAIL;
+    }
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err != ESP_OK) {
+        esp_http_client_cleanup(client);
+        return err;
+    }
+    (void)esp_http_client_fetch_headers(client);
+    const int status = esp_http_client_get_status_code(client);
+
+    char *body = calloc(1, GEO_REV_HTTP_BUF_MAX);
+    if (!body) {
+        esp_http_client_close(client);
+        esp_http_client_cleanup(client);
+        return ESP_ERR_NO_MEM;
+    }
+    size_t total = 0;
+    while (total < GEO_REV_HTTP_BUF_MAX - 1) {
+        int r = esp_http_client_read(client, body + total, GEO_REV_HTTP_BUF_MAX - 1 - total);
+        if (r < 0) {
+            err = ESP_FAIL;
+            break;
+        }
+        if (r == 0) {
+            break;
+        }
+        total += (size_t)r;
+    }
+    body[total] = '\0';
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+
+    if (err != ESP_OK || status != 200 || total == 0) {
+        ESP_LOGW(TAG, "reverse geocode HTTP status=%d bytes=%u err=%s",
+                 status, (unsigned)total, esp_err_to_name(err));
+        free(body);
+        return ESP_FAIL;
+    }
+
+    cJSON *root = cJSON_Parse(body);
+    free(body);
+    if (!cJSON_IsObject(root)) {
+        ESP_LOGW(TAG, "reverse geocode JSON parse failed (bytes=%u)", (unsigned)total);
+        cJSON_Delete(root);
+        return ESP_FAIL;
+    }
+    const cJSON *city = cJSON_GetObjectItem(root, "city");
+    const cJSON *locality = cJSON_GetObjectItem(root, "locality");
+    const cJSON *subdiv = cJSON_GetObjectItem(root, "principalSubdivision");
+    const cJSON *country = cJSON_GetObjectItem(root, "countryName");
+
+    const char *city_str = (cJSON_IsString(city) && city->valuestring && city->valuestring[0])
+                               ? city->valuestring
+                               : ((cJSON_IsString(locality) && locality->valuestring) ? locality->valuestring : "");
+    strncpy(ctx->city, city_str, sizeof(ctx->city) - 1);
+    if (cJSON_IsString(subdiv) && subdiv->valuestring) {
+        strncpy(ctx->region, subdiv->valuestring, sizeof(ctx->region) - 1);
+    }
+    if (cJSON_IsString(country) && country->valuestring) {
+        strncpy(ctx->country, country->valuestring, sizeof(ctx->country) - 1);
+    }
+    cJSON_Delete(root);
+    return (ctx->city[0] || ctx->region[0] || ctx->country[0]) ? ESP_OK : ESP_FAIL;
+}
+
+static void geo_rev_async_done(esp_err_t err, void *user_ctx)
+{
+    geo_rev_ctx_t *ctx = user_ctx;
+    bool updated = false;
+    bool still_need_city = false;
+    geo_lock();
+    s_geo_rev_inflight = false;
+    if (err == ESP_OK && s_geo_cache.valid && s_geo_cache.is_manual &&
+        fabs(s_geo_cache.lat - ctx->lat) < 0.001 && fabs(s_geo_cache.lon - ctx->lon) < 0.001) {
+        if (ctx->city[0]) {
+            strncpy(s_geo_cache.city, ctx->city, sizeof(s_geo_cache.city) - 1);
+            s_geo_cache.city[sizeof(s_geo_cache.city) - 1] = '\0';
+        }
+        if (ctx->region[0]) {
+            strncpy(s_geo_cache.region, ctx->region, sizeof(s_geo_cache.region) - 1);
+            s_geo_cache.region[sizeof(s_geo_cache.region) - 1] = '\0';
+        }
+        if (ctx->country[0]) {
+            strncpy(s_geo_cache.country, ctx->country, sizeof(s_geo_cache.country) - 1);
+            s_geo_cache.country[sizeof(s_geo_cache.country) - 1] = '\0';
+        }
+        (void)geo_save_file_locked(&s_geo_cache);
+        s_geo_rev_last_fail_us = 0;
+        updated = true;
+    } else if (err != ESP_OK) {
+        s_geo_rev_last_fail_us = esp_timer_get_time();
+        ESP_LOGW(TAG, "reverse geocode failed: %s", esp_err_to_name(err));
+    }
+    still_need_city = s_geo_cache.valid && !s_geo_cache.city[0] &&
+                      geo_coords_valid(s_geo_cache.lat, s_geo_cache.lon);
+    geo_unlock();
+    if (updated) {
+        ESP_LOGI(TAG, "reverse geocode updated: %s, %s, %s", ctx->city, ctx->region, ctx->country);
+        minihub_lcd_request_refresh();
+    }
+    if (still_need_city) {
+        geo_rev_schedule_retry(GEO_RETRY_BACKOFF_US);
+    } else {
+        geo_rev_cancel_retry();
+    }
+    free(ctx);
+}
+
+static void geo_reverse_geocode_async(double lat, double lon)
+{
+    if (!geo_coords_valid(lat, lon)) {
+        geo_rev_cancel_retry();
+        return;
+    }
+    if (!minihub_web_sta_has_ip()) {
+        geo_rev_schedule_retry(10LL * 1000000LL);
+        return;
+    }
+    const int64_t now = esp_timer_get_time();
+    geo_lock();
+    if (s_geo_rev_inflight) {
+        geo_unlock();
+        return;
+    }
+    if (s_geo_rev_last_fail_us != 0 && (now - s_geo_rev_last_fail_us) < GEO_RETRY_BACKOFF_US) {
+        uint64_t wait_us = (uint64_t)(GEO_RETRY_BACKOFF_US - (now - s_geo_rev_last_fail_us));
+        geo_unlock();
+        geo_rev_schedule_retry(wait_us > 1000000ULL ? wait_us : 1000000ULL);
+        return;
+    }
+    geo_rev_ctx_t *ctx = calloc(1, sizeof(*ctx));
+    if (!ctx) {
+        geo_unlock();
+        geo_rev_schedule_retry(GEO_RETRY_BACKOFF_US);
+        return;
+    }
+    ctx->lat = lat;
+    ctx->lon = lon;
+    s_geo_rev_inflight = true;
+    geo_unlock();
+
+    if (minihub_http_run_worker_async(geo_rev_worker_fn, ctx, geo_rev_async_done, ctx) != ESP_OK) {
+        geo_lock();
+        s_geo_rev_inflight = false;
+        geo_unlock();
+        free(ctx);
+        geo_rev_schedule_retry(GEO_RETRY_BACKOFF_US);
+    }
+}
+
+static esp_err_t geo_copy_cache(minihub_geo_t *out)
+{
+    geo_lock();
+    if (!s_geo_cache.valid) {
+        geo_unlock();
+        return ESP_ERR_NOT_FOUND;
+    }
+    out->valid = true;
+    out->is_manual = s_geo_cache.is_manual;
+    out->lat = s_geo_cache.lat;
+    out->lon = s_geo_cache.lon;
+    strncpy(out->source, s_geo_cache.source, sizeof(out->source) - 1);
+    strncpy(out->city, s_geo_cache.city, sizeof(out->city) - 1);
+    strncpy(out->region, s_geo_cache.region, sizeof(out->region) - 1);
+    strncpy(out->country, s_geo_cache.country, sizeof(out->country) - 1);
+    strncpy(out->public_ip, s_geo_cache.public_ip, sizeof(out->public_ip) - 1);
+    geo_unlock();
+    return ESP_OK;
+}
+
+esp_err_t minihub_web_peek_geo(minihub_geo_t *out)
+{
+    if (!out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    return geo_copy_cache(out);
+}
+
+esp_err_t minihub_web_set_geo(double lat, double lon, const char *source,
+                              const char *city, const char *region, const char *country)
+{
+    if (!isfinite(lat) || !isfinite(lon) || lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    geo_cache_t next = {0};
+    next.valid = true;
+    next.is_manual = true;
+    next.fetched_us = esp_timer_get_time();
+    next.lat = lat;
+    next.lon = lon;
+    strncpy(next.source, (source && source[0]) ? source : "manual", sizeof(next.source) - 1);
+    if (city && city[0]) {
+        strncpy(next.city, city, sizeof(next.city) - 1);
+    }
+    if (region && region[0]) {
+        strncpy(next.region, region, sizeof(next.region) - 1);
+    }
+    if (country && country[0]) {
+        strncpy(next.country, country, sizeof(next.country) - 1);
+    }
+
+    geo_cache_t prev = {0};
+    geo_lock();
+    prev = s_geo_cache;
+    s_geo_cache = next;
+    s_geo_rev_last_fail_us = 0;
+    esp_err_t save_err = geo_save_file_locked(&s_geo_cache);
+    geo_unlock();
+
+    if (save_err != ESP_OK) {
+        ESP_LOGW(TAG, "failed to persist location.json: %s", esp_err_to_name(save_err));
+    }
+    if (!next.city[0]) {
+        geo_reverse_geocode_async(lat, lon);
+    } else {
+        geo_rev_cancel_retry();
+    }
+    (void)minihub_weather_invalidate_if_moved(lat, lon);
+    (void)minihub_weather_refresh_async();
+    minihub_lcd_request_refresh();
+    return ESP_OK;
+}
+
+esp_err_t minihub_web_clear_manual_geo(void)
+{
+    geo_rev_cancel_retry();
+    unlink(MINIHUB_LOCATION_JSON);
+    geo_lock();
+    memset(&s_geo_cache, 0, sizeof(s_geo_cache));
+    geo_unlock();
+    (void)minihub_weather_invalidate_if_moved(999.0, 999.0);
+    (void)minihub_web_refresh_geo_async();
+    minihub_lcd_request_refresh();
+    return ESP_OK;
+}
+
+static void geo_on_moved_hook(const geo_cache_t *prev, const geo_cache_t *next);
+
+#define GEO_API_URL "http://ip-api.com/json/?fields=status,country,regionName,city,lat,lon,query"
+
+static bool s_geo_refresh_inflight;
+static int64_t s_geo_last_fail_us;
 
 static esp_err_t fetch_ip_geo(geo_cache_t *out)
 {
@@ -2144,6 +2684,8 @@ static esp_err_t fetch_ip_geo(geo_cache_t *out)
     strncpy(out->region, cJSON_IsString(region) ? region->valuestring : "", sizeof(out->region) - 1);
     strncpy(out->country, cJSON_IsString(country) ? country->valuestring : "", sizeof(out->country) - 1);
     strncpy(out->public_ip, cJSON_IsString(query) ? query->valuestring : "", sizeof(out->public_ip) - 1);
+    strncpy(out->source, "ip", sizeof(out->source) - 1);
+    out->is_manual = false;
     out->valid = true;
     out->fetched_us = esp_timer_get_time();
     cJSON_Delete(root);
@@ -2178,7 +2720,11 @@ static void refresh_geo_cache_if_stale(void)
         return;
     }
     int64_t now = esp_timer_get_time();
-    if (s_geo_cache.valid && (now - s_geo_cache.fetched_us) <= GEO_CACHE_TTL_US) {
+    geo_lock();
+    const bool keep_current = s_geo_cache.valid &&
+                              (s_geo_cache.is_manual || (now - s_geo_cache.fetched_us) <= GEO_CACHE_TTL_US);
+    geo_unlock();
+    if (keep_current) {
         return;
     }
     if (geo_retry_backoff_active(now)) {
@@ -2218,6 +2764,7 @@ static void geo_refresh_async_done(esp_err_t err, void *user_ctx)
                  ctx->result.lat,
                  ctx->result.lon);
         minihub_lcd_request_refresh();
+        (void)minihub_weather_refresh_async();
     } else {
         geo_note_fetch_failure();
         ESP_LOGW(TAG, "geo refresh failed: %s", esp_err_to_name(err));
@@ -2227,6 +2774,12 @@ static void geo_refresh_async_done(esp_err_t err, void *user_ctx)
 
 esp_err_t minihub_web_refresh_geo_async(void)
 {
+    geo_lock();
+    const bool manual = s_geo_cache.valid && s_geo_cache.is_manual;
+    geo_unlock();
+    if (manual) {
+        return ESP_OK;
+    }
     if (!minihub_web_sta_has_ip()) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -2249,30 +2802,6 @@ esp_err_t minihub_web_refresh_geo_async(void)
     return err;
 }
 
-static esp_err_t geo_copy_cache(minihub_geo_t *out)
-{
-    if (!s_geo_cache.valid) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    out->valid = true;
-    out->lat = s_geo_cache.lat;
-    out->lon = s_geo_cache.lon;
-    strncpy(out->city, s_geo_cache.city, sizeof(out->city) - 1);
-    strncpy(out->region, s_geo_cache.region, sizeof(out->region) - 1);
-    strncpy(out->country, s_geo_cache.country, sizeof(out->country) - 1);
-    strncpy(out->public_ip, s_geo_cache.public_ip, sizeof(out->public_ip) - 1);
-    return ESP_OK;
-}
-
-esp_err_t minihub_web_peek_geo(minihub_geo_t *out)
-{
-    if (!out) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    memset(out, 0, sizeof(*out));
-    return geo_copy_cache(out);
-}
-
 esp_err_t minihub_web_get_geo(minihub_geo_t *out)
 {
     if (!out) {
@@ -2283,407 +2812,20 @@ esp_err_t minihub_web_get_geo(minihub_geo_t *out)
     return geo_copy_cache(out);
 }
 
-#define MAP_SNAPSHOT_ZOOM 13
-#define MAP_CACHE_EPSILON 0.02
-#define MAP_CACHE_TTL_US (24LL * 3600LL * 1000000LL)
-#define MAP_FETCH_RETRY_US (5LL * 60LL * 1000000LL)
-#define MAP_HTTP_UA "MiniHub/1.0 (ESP32-S3; +https://github.com/espressif/esp-brookesia)"
-/** Fastly anycast for tile.openstreetmap.org (bypass DNS). */
-#define OSM_TILE_HOST "tile.openstreetmap.org"
-#define OSM_TILE_IP "151.101.193.91"
-
-typedef struct {
-    bool valid;
-    int64_t fetched_us;
-    double lat;
-    double lon;
-} map_snapshot_cache_t;
-
-static map_snapshot_cache_t s_map_cache;
-static int64_t s_map_last_fail_us;
-
-static void geo_invalidate_map_cache_if_moved(const geo_cache_t *prev, const geo_cache_t *next)
-{
-    if (!prev->valid) {
-        s_map_cache.valid = false;
-        return;
-    }
-    if (prev->public_ip[0] != '\0' && next->public_ip[0] != '\0' &&
-        strcmp(prev->public_ip, next->public_ip) != 0) {
-        s_map_cache.valid = false;
-        return;
-    }
-    if (fabs(prev->lat - next->lat) > MAP_CACHE_EPSILON || fabs(prev->lon - next->lon) > MAP_CACHE_EPSILON) {
-        s_map_cache.valid = false;
-        return;
-    }
-    const bool was_china = minihub_map_in_china(prev->lat, prev->lon);
-    const bool now_china = minihub_map_in_china(next->lat, next->lon);
-    if (was_china != now_china) {
-        s_map_cache.valid = false;
-    }
-}
-
 static void geo_apply_cache(const geo_cache_t *fresh)
 {
     if (!fresh || !fresh->valid) {
         return;
     }
-    geo_invalidate_map_cache_if_moved(&s_geo_cache, fresh);
+    geo_lock();
+    if (s_geo_cache.valid && s_geo_cache.is_manual) {
+        geo_unlock();
+        return;
+    }
     s_geo_cache = *fresh;
+    geo_unlock();
 }
 
-static bool buffer_is_png(const unsigned char *data, size_t len)
-{
-    static const unsigned char k_sig[] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-    return data != NULL && len >= sizeof(k_sig) && memcmp(data, k_sig, sizeof(k_sig)) == 0;
-}
-
-static bool file_is_png(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return false;
-    }
-    unsigned char sig[8];
-    const size_t n = fread(sig, 1, sizeof(sig), f);
-    fclose(f);
-    return n == sizeof(sig) && buffer_is_png(sig, sizeof(sig));
-}
-
-static void remove_legacy_map_caches(void)
-{
-    char legacy[256];
-    snprintf(legacy, sizeof(legacy), "%s/ui/cache/map.bin", MINIHUB_VFS_MOUNT);
-    unlink(legacy);
-}
-
-static esp_err_t http_download_url_to_path(const char *url, const char *http_host, const char *path,
-                                           size_t *out_bytes)
-{
-    if (!url || !path) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .timeout_ms = 20000,
-        .buffer_size = 4096,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-        .common_name = http_host,
-    };
-    esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) {
-        return ESP_ERR_NO_MEM;
-    }
-
-    esp_http_client_set_header(client, "User-Agent", MAP_HTTP_UA);
-    esp_http_client_set_header(client, "Accept", "image/png,image/*");
-    esp_http_client_set_header(client, "Accept-Encoding", "identity");
-    if (http_host != NULL) {
-        esp_http_client_set_header(client, "Host", http_host);
-    }
-
-    esp_err_t err = esp_http_client_open(client, 0);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "map GET open failed (%s): %s", url, esp_err_to_name(err));
-        esp_http_client_cleanup(client);
-        return err;
-    }
-
-    (void)esp_http_client_fetch_headers(client);
-    const int status = esp_http_client_get_status_code(client);
-    if (status != 200) {
-        ESP_LOGW(TAG, "map GET HTTP %d: %s", status, url);
-        esp_http_client_close(client);
-        esp_http_client_cleanup(client);
-        return ESP_FAIL;
-    }
-
-    FILE *out = fopen(path, "wb");
-    if (!out) {
-        ESP_LOGE(TAG, "cannot write %s", path);
-        esp_http_client_close(client);
-        esp_http_client_cleanup(client);
-        return ESP_FAIL;
-    }
-
-    char buf[4096];
-    size_t total = 0;
-    while (true) {
-        const int n = esp_http_client_read(client, buf, sizeof(buf));
-        if (n < 0) {
-            err = ESP_FAIL;
-            break;
-        }
-        if (n == 0) {
-            err = ESP_OK;
-            break;
-        }
-        if (fwrite(buf, 1, (size_t)n, out) != (size_t)n) {
-            err = ESP_FAIL;
-            break;
-        }
-        total += (size_t)n;
-    }
-    fclose(out);
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
-    if (err != ESP_OK) {
-        unlink(path);
-        return err;
-    }
-    if (total < 128) {
-        ESP_LOGW(TAG, "map response too small (%u) from %s", (unsigned)total, url);
-        unlink(path);
-        return ESP_FAIL;
-    }
-    if (!file_is_png(path)) {
-        ESP_LOGW(TAG, "map response not PNG from %s", url);
-        unlink(path);
-        return ESP_FAIL;
-    }
-    if (out_bytes) {
-        *out_bytes = total;
-    }
-    return ESP_OK;
-}
-
-static esp_err_t fetch_map_snapshot_impl(double lat, double lon, int width_px, int height_px)
-{
-    if (!minihub_web_sta_has_ip()) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (width_px < 64 || width_px > 1280 || height_px < 64 || height_px > 1280) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    minihub_map_download_begin();
-    esp_err_t result = ESP_FAIL;
-
-    char path[256];
-    int pn = snprintf(path, sizeof(path), "%s/%s", MINIHUB_VFS_MOUNT, MINIHUB_MAP_SNAPSHOT_REL);
-    if (pn < 0 || pn >= (int)sizeof(path)) {
-        result = ESP_ERR_INVALID_SIZE;
-        goto done;
-    }
-    remove_legacy_map_caches();
-
-    char dir[256];
-    strncpy(dir, path, sizeof(dir) - 1);
-    dir[sizeof(dir) - 1] = '\0';
-    char *slash = strrchr(dir, '/');
-    if (slash) {
-        *slash = '\0';
-        if (mkdir(dir, 0755) != 0 && errno != EEXIST) {
-            ESP_LOGE(TAG, "mkdir %s failed", dir);
-            result = ESP_FAIL;
-            goto done;
-        }
-    }
-
-    char url[512];
-    size_t bytes = 0;
-    esp_err_t err = ESP_FAIL;
-    const char *source = NULL;
-
-    static const minihub_map_tile_source_t gaode_sources[] = {
-        { "https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d",
-          NULL,
-          MINIHUB_MAP_TILE_FMT_AMAP_XYZ,
-          true },
-        { "https://webrd02.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d",
-          NULL,
-          MINIHUB_MAP_TILE_FMT_AMAP_XYZ,
-          true },
-        { "https://webrd03.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d",
-          NULL,
-          MINIHUB_MAP_TILE_FMT_AMAP_XYZ,
-          true },
-        { "https://webrd04.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d",
-          NULL,
-          MINIHUB_MAP_TILE_FMT_AMAP_XYZ,
-          true },
-    };
-    static const minihub_map_tile_source_t osm_sources[] = {
-        { "https://" OSM_TILE_IP "/%d/%d/%d.png", OSM_TILE_HOST, MINIHUB_MAP_TILE_FMT_ZXY, false },
-        { "https://" OSM_TILE_HOST "/%d/%d/%d.png", NULL, MINIHUB_MAP_TILE_FMT_ZXY, false },
-    };
-
-    const bool in_china = minihub_map_in_china(lat, lon);
-    const minihub_map_tile_source_t *primary = in_china ? gaode_sources : osm_sources;
-    const size_t primary_count = in_china ? sizeof(gaode_sources) / sizeof(gaode_sources[0])
-                                          : sizeof(osm_sources) / sizeof(osm_sources[0]);
-    const minihub_map_tile_source_t *fallback = in_china ? osm_sources : NULL;
-    const size_t fallback_count = in_china ? sizeof(osm_sources) / sizeof(osm_sources[0]) : 0;
-
-    for (size_t pass = 0; pass < 2; ++pass) {
-        const minihub_map_tile_source_t *list = pass == 0 ? primary : fallback;
-        const size_t count = pass == 0 ? primary_count : fallback_count;
-        if (list == NULL || count == 0) {
-            continue;
-        }
-        for (size_t i = 0; i < count; ++i) {
-            err = minihub_map_build_tile_snapshot(lat,
-                                                  lon,
-                                                  MAP_SNAPSHOT_ZOOM,
-                                                  width_px,
-                                                  height_px,
-                                                  &list[i],
-                                                  path);
-            if (err == ESP_OK) {
-                source = list[i].http_host != NULL ? list[i].http_host : list[i].url_template;
-                struct stat st;
-                if (stat(path, &st) == 0) {
-                    bytes = (size_t)st.st_size;
-                }
-                goto success;
-            }
-        }
-    }
-
-    snprintf(url,
-             sizeof(url),
-             "https://staticmap.openstreetmap.de/staticmap.php?"
-             "center=%.6f,%.6f&zoom=%d&size=%dx%d&maptype=mapnik&markers=%.6f,%.6f,red-pushpin",
-             lat,
-             lon,
-             MAP_SNAPSHOT_ZOOM,
-             width_px,
-             height_px,
-             lat,
-             lon);
-    err = http_download_url_to_path(url, NULL, path, &bytes);
-    if (err == ESP_OK) {
-        source = "staticmap.de";
-        goto success;
-    }
-
-    s_map_last_fail_us = esp_timer_get_time();
-    ESP_LOGW(TAG, "map snapshot: all sources failed (DNS/network?)");
-    goto done;
-
-success:
-    ESP_LOGI(TAG, "map snapshot saved %s (%u bytes, source=%s)", path, (unsigned)bytes, source);
-    s_map_last_fail_us = 0;
-    s_map_cache.valid = true;
-    s_map_cache.fetched_us = esp_timer_get_time();
-    s_map_cache.lat = lat;
-    s_map_cache.lon = lon;
-    result = ESP_OK;
-
-done:
-    minihub_map_download_end();
-    return result;
-}
-
-typedef struct {
-    double lat;
-    double lon;
-    int width_px;
-    int height_px;
-} map_snapshot_worker_ctx_t;
-
-static esp_err_t map_snapshot_worker_fn(void *arg)
-{
-    map_snapshot_worker_ctx_t *ctx = arg;
-    return fetch_map_snapshot_impl(ctx->lat, ctx->lon, ctx->width_px, ctx->height_px);
-}
-
-bool minihub_web_map_snapshot_stale(double lat, double lon)
-{
-    char path[256];
-    snprintf(path, sizeof(path), "%s/%s", MINIHUB_VFS_MOUNT, MINIHUB_MAP_SNAPSHOT_REL);
-    struct stat st;
-    if (stat(path, &st) != 0 || st.st_size < 128 || !file_is_png(path)) {
-        return true;
-    }
-    if (!s_map_cache.valid) {
-        return true;
-    }
-    const int64_t now = esp_timer_get_time();
-    if ((now - s_map_cache.fetched_us) > MAP_CACHE_TTL_US) {
-        return true;
-    }
-    if (fabs(lat - s_map_cache.lat) > MAP_CACHE_EPSILON || fabs(lon - s_map_cache.lon) > MAP_CACHE_EPSILON) {
-        return true;
-    }
-    return false;
-}
-
-bool minihub_web_map_snapshot_should_fetch(double lat, double lon)
-{
-    if (!minihub_web_map_snapshot_stale(lat, lon)) {
-        return false;
-    }
-    if (s_map_last_fail_us != 0) {
-        const int64_t now = esp_timer_get_time();
-        if ((now - s_map_last_fail_us) < MAP_FETCH_RETRY_US) {
-            return false;
-        }
-    }
-    return true;
-}
-
-esp_err_t minihub_web_fetch_map_snapshot(double lat, double lon, int width_px, int height_px)
-{
-    map_snapshot_worker_ctx_t ctx = {
-        .lat = lat,
-        .lon = lon,
-        .width_px = width_px,
-        .height_px = height_px,
-    };
-    return minihub_http_run_worker(map_snapshot_worker_fn, &ctx);
-}
-
-typedef struct {
-    map_snapshot_worker_ctx_t params;
-    minihub_map_snapshot_done_cb_t cb;
-    void *user_ctx;
-} map_snapshot_async_ctx_t;
-
-static esp_err_t map_snapshot_async_worker_fn(void *arg)
-{
-    map_snapshot_async_ctx_t *ctx = arg;
-    return fetch_map_snapshot_impl(ctx->params.lat,
-                                   ctx->params.lon,
-                                   ctx->params.width_px,
-                                   ctx->params.height_px);
-}
-
-static void map_snapshot_async_done(esp_err_t err, void *user_ctx)
-{
-    map_snapshot_async_ctx_t *ctx = user_ctx;
-    minihub_map_snapshot_done_cb_t cb = ctx->cb;
-    void *cb_user = ctx->user_ctx;
-    free(ctx);
-    if (cb) {
-        cb(err, cb_user);
-    }
-}
-
-esp_err_t minihub_web_fetch_map_snapshot_async(double lat, double lon, int width_px, int height_px,
-                                                 minihub_map_snapshot_done_cb_t cb, void *user_ctx)
-{
-    if (!cb) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    map_snapshot_async_ctx_t *ctx = calloc(1, sizeof(*ctx));
-    if (!ctx) {
-        return ESP_ERR_NO_MEM;
-    }
-    ctx->params.lat = lat;
-    ctx->params.lon = lon;
-    ctx->params.width_px = width_px;
-    ctx->params.height_px = height_px;
-    ctx->cb = cb;
-    ctx->user_ctx = user_ctx;
-    esp_err_t err = minihub_http_run_worker_async(map_snapshot_async_worker_fn, ctx, map_snapshot_async_done, ctx);
-    if (err != ESP_OK) {
-        free(ctx);
-    }
-    return err;
-}
 
 static esp_err_t handle_api_location(httpd_req_t *req)
 {
@@ -2692,124 +2834,189 @@ static esp_err_t handle_api_location(httpd_req_t *req)
         return err;
     }
 
-    /* Never block httpd on outbound geo HTTP — that stalled /api/points and UI device refresh.
-     * Return cache immediately; kick async refresh when stale/forced. */
+    minihub_geo_t geo = {0};
+    const bool has_geo = (minihub_web_peek_geo(&geo) == ESP_OK && geo.valid);
+
+    /* Never block httpd on outbound geo HTTP — return cache immediately and
+     * kick async IP refresh when stale/forced (only when no manual coordinate). */
     const bool force_refresh = strstr(req->uri, "refresh=1") != NULL;
-    int64_t now = esp_timer_get_time();
-    const bool stale = !s_geo_cache.valid || (now - s_geo_cache.fetched_us) > GEO_CACHE_TTL_US;
-    if (force_refresh || stale) {
-        (void)minihub_web_refresh_geo_async();
+    if (!has_geo || !geo.is_manual) {
+        int64_t now = esp_timer_get_time();
+        geo_lock();
+        const bool stale = !s_geo_cache.valid || (now - s_geo_cache.fetched_us) > GEO_CACHE_TTL_US;
+        geo_unlock();
+        if (force_refresh || stale) {
+            (void)minihub_web_refresh_geo_async();
+        }
     }
 
     char local_ip[16] = {0};
     local_ip_str(local_ip, sizeof(local_ip));
 
     cJSON *root = cJSON_CreateObject();
-    cJSON_AddBoolToObject(root, "ok", s_geo_cache.valid);
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddBoolToObject(root, "ok", has_geo);
     if (local_ip[0]) {
         cJSON_AddStringToObject(root, "local_ip", local_ip);
     }
-    if (s_geo_cache.valid) {
-        cJSON_AddStringToObject(root, "source", "ip");
-        cJSON_AddNumberToObject(root, "lat", s_geo_cache.lat);
-        cJSON_AddNumberToObject(root, "lon", s_geo_cache.lon);
-        if (s_geo_cache.city[0]) {
-            cJSON_AddStringToObject(root, "city", s_geo_cache.city);
+    if (has_geo) {
+        cJSON_AddStringToObject(root, "source", geo.source[0] ? geo.source : "ip");
+        cJSON_AddNumberToObject(root, "lat", geo.lat);
+        cJSON_AddNumberToObject(root, "lon", geo.lon);
+        if (geo.city[0]) {
+            cJSON_AddStringToObject(root, "city", geo.city);
         }
-        if (s_geo_cache.region[0]) {
-            cJSON_AddStringToObject(root, "region", s_geo_cache.region);
+        if (geo.region[0]) {
+            cJSON_AddStringToObject(root, "region", geo.region);
         }
-        if (s_geo_cache.country[0]) {
-            cJSON_AddStringToObject(root, "country", s_geo_cache.country);
+        if (geo.country[0]) {
+            cJSON_AddStringToObject(root, "country", geo.country);
         }
-        cJSON_AddStringToObject(root, "map_provider", minihub_map_in_china(s_geo_cache.lat, s_geo_cache.lon) ? "amap" : "osm");
-        if (s_geo_cache.public_ip[0]) {
-            cJSON_AddStringToObject(root, "public_ip", s_geo_cache.public_ip);
+        if (geo.public_ip[0]) {
+            cJSON_AddStringToObject(root, "public_ip", geo.public_ip);
         }
         char address[256];
-        snprintf(address, sizeof(address), "%s, %s, %s",
-                 s_geo_cache.city, s_geo_cache.region, s_geo_cache.country);
-        cJSON_AddStringToObject(root, "address", address);
+        snprintf(address, sizeof(address), "%s%s%s%s%s",
+                 geo.city,
+                 (geo.city[0] && geo.region[0]) ? ", " : "",
+                 geo.region,
+                 ((geo.city[0] || geo.region[0]) && geo.country[0]) ? ", " : "",
+                 geo.country);
+        if (address[0]) {
+            cJSON_AddStringToObject(root, "address", address);
+        }
     }
     err = send_json(req, root);
     cJSON_Delete(root);
     return err;
 }
 
-#else /* !CONFIG_MINIHUB_LOCAL_MAP */
-
-esp_err_t minihub_web_refresh_geo_async(void)
-{
-    return ESP_ERR_NOT_SUPPORTED;
-}
-
-esp_err_t minihub_web_peek_geo(minihub_geo_t *out)
-{
-    if (!out) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    memset(out, 0, sizeof(*out));
-    return ESP_ERR_NOT_FOUND;
-}
-
-esp_err_t minihub_web_get_geo(minihub_geo_t *out)
-{
-    return minihub_web_peek_geo(out);
-}
-
-bool minihub_web_map_snapshot_stale(double lat, double lon)
-{
-    (void)lat;
-    (void)lon;
-    return false;
-}
-
-bool minihub_web_map_snapshot_should_fetch(double lat, double lon)
-{
-    (void)lat;
-    (void)lon;
-    return false;
-}
-
-esp_err_t minihub_web_fetch_map_snapshot(double lat, double lon, int width_px, int height_px)
-{
-    (void)lat;
-    (void)lon;
-    (void)width_px;
-    (void)height_px;
-    return ESP_ERR_NOT_SUPPORTED;
-}
-
-esp_err_t minihub_web_fetch_map_snapshot_async(double lat, double lon, int width_px, int height_px,
-                                                 minihub_map_snapshot_done_cb_t cb, void *user_ctx)
-{
-    (void)lat;
-    (void)lon;
-    (void)width_px;
-    (void)height_px;
-    if (cb) {
-        cb(ESP_ERR_NOT_SUPPORTED, user_ctx);
-    }
-    return ESP_ERR_NOT_SUPPORTED;
-}
-
-static esp_err_t handle_api_location(httpd_req_t *req)
+static esp_err_t handle_api_location_post(httpd_req_t *req)
 {
     esp_err_t err = api_auth(req);
     if (err != ESP_OK) {
         return err;
     }
+
+    char *buf = NULL;
+    size_t buflen = 0;
+    if (read_http_body(req, &buf, &buflen, 512) != ESP_OK || !buf) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad body");
+    }
+    cJSON *body = cJSON_Parse(buf);
+    free(buf);
+    if (!cJSON_IsObject(body)) {
+        cJSON_Delete(body);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "bad json");
+    }
+
+    const cJSON *lat = cJSON_GetObjectItem(body, "lat");
+    const cJSON *lon = cJSON_GetObjectItem(body, "lon");
+    if (!cJSON_IsNumber(lat) || !cJSON_IsNumber(lon) ||
+        !isfinite(lat->valuedouble) || !isfinite(lon->valuedouble) ||
+        lat->valuedouble < -90.0 || lat->valuedouble > 90.0 ||
+        lon->valuedouble < -180.0 || lon->valuedouble > 180.0) {
+        cJSON_Delete(body);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid lat/lon");
+    }
+
+    const cJSON *src = cJSON_GetObjectItem(body, "source");
+    const cJSON *city = cJSON_GetObjectItem(body, "city");
+    const cJSON *region = cJSON_GetObjectItem(body, "region");
+    const cJSON *country = cJSON_GetObjectItem(body, "country");
+
+    const char *src_str = (cJSON_IsString(src) && src->valuestring && src->valuestring[0]) ? src->valuestring : "manual";
+    const char *city_str = (cJSON_IsString(city) && city->valuestring) ? city->valuestring : NULL;
+    const char *region_str = (cJSON_IsString(region) && region->valuestring) ? region->valuestring : NULL;
+    const char *country_str = (cJSON_IsString(country) && country->valuestring) ? country->valuestring : NULL;
+
+    const double lat_v = lat->valuedouble;
+    const double lon_v = lon->valuedouble;
+    esp_err_t set_err = minihub_web_set_geo(lat_v, lon_v, src_str, city_str, region_str, country_str);
+    cJSON_Delete(body);
+    if (set_err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "set geo failed");
+    }
+
     cJSON *root = cJSON_CreateObject();
     if (!root) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
     }
-    cJSON_AddBoolToObject(root, "ok", false);
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddStringToObject(root, "source", src_str);
+    cJSON_AddNumberToObject(root, "lat", lat_v);
+    cJSON_AddNumberToObject(root, "lon", lon_v);
     err = send_json(req, root);
     cJSON_Delete(root);
     return err;
 }
 
-#endif /* CONFIG_MINIHUB_LOCAL_MAP */
+static esp_err_t handle_api_location_delete(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+    (void)minihub_web_clear_manual_geo();
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddBoolToObject(root, "ok", true);
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
+
+static esp_err_t handle_api_weather(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    const bool force_refresh = strstr(req->uri, "refresh=1") != NULL;
+    if (force_refresh || minihub_weather_is_stale()) {
+        (void)minihub_weather_refresh_async();
+    }
+
+    cJSON *root = minihub_weather_to_json();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
+
+static esp_err_t handle_api_weather_refresh(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    esp_err_t r = minihub_weather_refresh_async();
+    const char *result = "pending";
+    if (r == ESP_ERR_NOT_FOUND) {
+        result = "no_location";
+    } else if (r == ESP_ERR_NOT_FINISHED) {
+        result = "busy";
+    } else if (r == ESP_ERR_INVALID_STATE) {
+        result = "offline";
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddStringToObject(root, "result", result);
+    err = send_json(req, root);
+    cJSON_Delete(root);
+    return err;
+}
 
 static cJSON *point_to_json(const minihub_point_t *p)
 {
@@ -6518,6 +6725,10 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                                       .handler = handle_api_system_timezone_get };
     httpd_uri_t api_system_tz_post = { .uri = "/api/system/timezone", .method = HTTP_POST,
                                        .handler = handle_api_system_timezone_post };
+    httpd_uri_t api_system_time_get = { .uri = "/api/system/time", .method = HTTP_GET,
+                                        .handler = handle_api_system_time_get };
+    httpd_uri_t api_system_time_post = { .uri = "/api/system/time", .method = HTTP_POST,
+                                         .handler = handle_api_system_time_post };
     httpd_uri_t api_system_display_name_get = { .uri = "/api/system/display_name", .method = HTTP_GET,
                                                 .handler = handle_api_system_display_name_get };
     httpd_uri_t api_system_display_name_post = { .uri = "/api/system/display_name", .method = HTTP_POST,
@@ -6540,6 +6751,11 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
     httpd_uri_t config_adapters_put = { .uri = "/api/config/adapters", .method = HTTP_PUT,
                                         .handler = handle_api_config_adapters_put };
     httpd_uri_t location_api = { .uri = "/api/location", .method = HTTP_GET, .handler = handle_api_location };
+    httpd_uri_t location_post = { .uri = "/api/location", .method = HTTP_POST, .handler = handle_api_location_post };
+    httpd_uri_t location_del = { .uri = "/api/location", .method = HTTP_DELETE, .handler = handle_api_location_delete };
+    httpd_uri_t weather_api = { .uri = "/api/weather", .method = HTTP_GET, .handler = handle_api_weather };
+    httpd_uri_t weather_refresh = { .uri = "/api/weather/refresh", .method = HTTP_POST,
+                                    .handler = handle_api_weather_refresh };
     httpd_uri_t points = { .uri = "/api/points", .method = HTTP_GET, .handler = handle_api_points };
     httpd_uri_t points_history = { .uri = "/api/points/history", .method = HTTP_GET,
                                    .handler = handle_api_points_history };
@@ -6650,6 +6866,8 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_reset), TAG, "/api/system/reset");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_tz_get), TAG, "/api/system/timezone GET");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_tz_post), TAG, "/api/system/timezone POST");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_time_get), TAG, "/api/system/time GET");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_time_post), TAG, "/api/system/time POST");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_display_name_get), TAG,
                         "/api/system/display_name GET");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_system_display_name_post), TAG,
@@ -6665,7 +6883,12 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &adapters_api), TAG, "/api/adapters");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &config_adapters_get), TAG, "/api/config/adapters GET");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &config_adapters_put), TAG, "/api/config/adapters PUT");
+    minihub_web_load_saved_geo();
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &location_api), TAG, "/api/location");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &location_post), TAG, "/api/location POST");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &location_del), TAG, "/api/location DELETE");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &weather_api), TAG, "/api/weather");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &weather_refresh), TAG, "/api/weather/refresh");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &points), TAG, "/api/points");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &points_history), TAG, "/api/points/history");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &points_remove), TAG, "/api/points/remove");
@@ -6848,14 +7071,62 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
     return ESP_OK;
 }
 
-esp_err_t minihub_web_start(uint16_t port)
+static bool s_https_active;
+
+static esp_err_t start_https_server(uint16_t port,
+                                    const unsigned char *cert_pem, size_t cert_len,
+                                    const unsigned char *key_pem, size_t key_len)
+{
+#if !defined(CONFIG_ESP_HTTPS_SERVER_ENABLE) || !CONFIG_ESP_HTTPS_SERVER_ENABLE
+    (void)port;
+    (void)cert_pem;
+    (void)cert_len;
+    (void)key_pem;
+    (void)key_len;
+    return ESP_ERR_NOT_SUPPORTED;
+#else
+    httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
+    /* Default ctrl_port (32768) collides with RainMaker protocomm_httpd
+     * (on-network chal_resp). Keep the existing +1 offset. */
+    config.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
+    config.httpd.max_uri_handlers = 104;
+    /* Each TLS socket costs tens of KB; keep LRU so the pool cannot stall. */
+    config.httpd.max_open_sockets = 8;
+    /* Store install/upgrade may HTTP-download .mhub on this task (esp_http_client
+     * + local buffers). 8K overflows; 16K matches typical IDF httpd+client use. */
+    config.httpd.stack_size = 16384;
+    config.httpd.lru_purge_enable = true;
+    config.httpd.uri_match_fn = httpd_uri_match_wildcard;
+    config.servercert = cert_pem;
+    config.servercert_len = cert_len;
+    config.prvtkey_pem = key_pem;
+    config.prvtkey_len = key_len;
+    config.transport_mode = HTTPD_SSL_TRANSPORT_SECURE;
+    config.port_secure = port;
+
+    esp_err_t err = httpd_ssl_start(&s_server, &config);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = minihub_web_attach(s_server, NULL);
+    if (err != ESP_OK) {
+        httpd_ssl_stop(s_server);
+        s_server = NULL;
+        return err;
+    }
+    return ESP_OK;
+#endif
+}
+
+static esp_err_t start_http_server(uint16_t port)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = port;
     /* Default ctrl_port (32768) collides with RainMaker protocomm_httpd
      * (on-network chal_resp) which also uses HTTPD_DEFAULT_CONFIG. */
     config.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
-    config.max_uri_handlers = 96;
+    config.max_uri_handlers = 104;
     config.max_open_sockets = 20;
     /* Store install/upgrade may HTTP-download .mhub on this task (esp_http_client
      * + local buffers). 8K overflows; 16K matches typical IDF httpd+client use. */
@@ -6874,8 +7145,40 @@ esp_err_t minihub_web_start(uint16_t port)
         s_server = NULL;
         return err;
     }
+    return ESP_OK;
+}
 
-    ESP_LOGI(TAG, "HTTP server on port %u", port);
+esp_err_t minihub_web_start(uint16_t port)
+{
+    const unsigned char *cert_pem = NULL;
+    const unsigned char *key_pem = NULL;
+    size_t cert_len = 0;
+    size_t key_len = 0;
+    esp_err_t cert_err = minihub_https_load_provisioned(&cert_pem, &cert_len, &key_pem, &key_len);
+    if (cert_err == ESP_OK) {
+        esp_err_t err = start_https_server(443, cert_pem, cert_len, key_pem, key_len);
+        if (err == ESP_OK) {
+            s_https_active = true;
+            minihub_auth_set_https_enabled(true);
+            ESP_LOGI(TAG, "HTTPS server on port 443 (provisioned certificate)");
+            minihub_update_hint_start();
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "HTTPS start failed (%s); falling back to HTTP", esp_err_to_name(err));
+    } else if (cert_err != ESP_ERR_NOT_FOUND) {
+        ESP_LOGW(TAG, "provisioned HTTPS cert invalid (%s); starting HTTP", esp_err_to_name(cert_err));
+    } else {
+        ESP_LOGI(TAG, "no provisioned HTTPS certificate; starting HTTP");
+    }
+
+    uint16_t http_port = port ? port : 80;
+    esp_err_t err = start_http_server(http_port);
+    if (err != ESP_OK) {
+        return err;
+    }
+    s_https_active = false;
+    minihub_auth_set_https_enabled(false);
+    ESP_LOGI(TAG, "HTTP server on port %u", (unsigned)http_port);
     minihub_update_hint_start();
     return ESP_OK;
 }
@@ -6883,4 +7186,9 @@ esp_err_t minihub_web_start(uint16_t port)
 void *minihub_web_httpd(void)
 {
     return s_server;
+}
+
+bool minihub_web_https_active(void)
+{
+    return s_https_active;
 }

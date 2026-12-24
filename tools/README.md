@@ -25,7 +25,7 @@ python3 tools/dev_sync.py --port 9000
 # Optional defaults: MINIHUB_DEV_BASE=http://192.168.1.50 MINIHUB_DEV_TOKEN=...
 ```
 
-Enter the device URL (e.g. `http://minihub.local`) and optional Bearer. Needs firmware `CONFIG_MINIHUB_WEB_UI`; auth matches console REST.
+Enter the device URL (e.g. `http://minihub.local`, or `https://...` when a provisioned certificate is installed). Needs firmware `CONFIG_MINIHUB_WEB_UI`; auth matches console REST.
 
 | Resource | Device API | Device path |
 |----------|------------|-------------|

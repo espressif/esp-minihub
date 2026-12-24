@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/web/css/device_widgets.css">
 </head>
 <body class="i18n-pending">
-<div class="app"><aside class="sidebar" id="sidebar">  <div class="sb-brand"><div class="logo">M</div><div><div class="sb-title">MiniHub</div>    <div class="sb-sub" id="hub-ver">v0.1.0</div></div></div>  <nav class="nav">    <button class="nav-item active" data-view="overview"><span class="nav-ico">&#8962;</span><span data-i18n="title.overview">概览</span></button>    <button class="nav-item" data-view="map" id="nav-map"><span class="nav-ico">&#128205;</span><span data-i18n="title.map">地图</span></button>    <button class="nav-item" data-view="rules"><span class="nav-ico">&#8644;</span><span data-i18n="title.rules">规则</span></button>    <button class="nav-item" data-view="scenes"><span class="nav-ico">&#9733;</span><span data-i18n="title.scenes">场景</span></button>    <button class="nav-item" data-view="store"><span class="nav-ico">&#11015;</span><span data-i18n="title.store">MiniHub Store</span></button>    <button class="nav-item" data-view="config"><span class="nav-ico">&#128295;</span><span data-i18n="title.config">配置</span></button>    <button class="nav-item" data-view="system"><span class="nav-ico">&#9881;</span><span data-i18n="title.system">系统</span></button>  </nav>  <div class="sb-foot" id="user-row" data-i18n-title="ov.name_tip" title="点击设置本地名称">    <div class="user-row"><div class="user-ava" id="user-ava">用</div>    <div><div class="user-name" id="user-name" data-i18n="ov.user">用户</div>    <div class="user-sub" data-i18n="ov.user_local">本地账户</div></div></div></div></aside><div class="main">  <header class="topbar">    <button class="menu-btn" id="menu-btn">&#9776;</button>    <h2 id="page-title" data-i18n="title.overview">概览</h2>    <div class="topbar-right"><button class="lang-sel" id="lang-sel" type="button" onclick="switchLangSel()" aria-label="Language"></button><button class="btn-sm" type="button" id="hub-logout-btn" onclick="hubLogout()" data-i18n="ov.sign_out">退出</button><div style="font-size:.75rem;color:var(--dim)" id="foot">--</div></div>  </header>  <div id="update-hint" class="update-hint" hidden><span class="update-hint-text" id="update-hint-text"></span><button type="button" class="update-hint-x" id="update-hint-x" data-i18n="mdl.close">关闭</button></div>  <div class="page">    <div id="view-overview" class="view">      <div class="stats">        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_points">能力点</div><div class="stat-val" id="s-total">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_online">在线</div><div class="stat-val" id="s-online">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_adapters">适配器</div><div class="stat-val" id="s-adapters">-</div></div>      </div>      <div class="toolbar"><div id="chips"></div><select class="ov-select" id="filter-room" onchange="onRoomFilterChange(this.value)"><option value="" data-i18n="ov.all_rooms">全部房间</option></select><select class="ov-select" id="filter-type" onchange="onTypeFilterChange(this.value)"><option value="" data-i18n="ov.all_types">全部类型</option></select><input class="search" id="q" data-i18n-ph="ov.search_ph" placeholder="搜索设备..." /></div>      <div id="content"><div class="skel"></div></div>    </div>    <div id="view-system" class="view" hidden>
+<div class="app"><aside class="sidebar" id="sidebar">  <div class="sb-brand"><div class="logo">M</div><div><div class="sb-title">MiniHub</div>    <div class="sb-sub" id="hub-ver">v0.1.0</div></div></div>  <nav class="nav">    <button class="nav-item active" data-view="overview"><span class="nav-ico">&#8962;</span><span data-i18n="title.overview">概览</span></button>    <button class="nav-item" data-view="rules"><span class="nav-ico">&#8644;</span><span data-i18n="title.rules">规则</span></button>    <button class="nav-item" data-view="scenes"><span class="nav-ico">&#9733;</span><span data-i18n="title.scenes">场景</span></button>    <button class="nav-item" data-view="store"><span class="nav-ico">&#11015;</span><span data-i18n="title.store">MiniHub Store</span></button>    <button class="nav-item" data-view="config"><span class="nav-ico">&#128295;</span><span data-i18n="title.config">配置</span></button>    <button class="nav-item" data-view="system"><span class="nav-ico">&#9881;</span><span data-i18n="title.system">系统</span></button>  </nav>  <div class="sb-foot" id="user-row" data-i18n-title="ov.name_tip" title="点击设置本地名称">    <div class="user-row"><div class="user-ava" id="user-ava">用</div>    <div><div class="user-name" id="user-name" data-i18n="ov.user">用户</div>    <div class="user-sub" data-i18n="ov.user_local">本地账户</div></div></div></div></aside><div class="main">  <header class="topbar">    <button class="menu-btn" id="menu-btn">&#9776;</button>    <h2 id="page-title" data-i18n="title.overview">概览</h2>    <div class="topbar-right"><button class="lang-sel" id="lang-sel" type="button" onclick="switchLangSel()" aria-label="Language"></button><button class="btn-sm" type="button" id="hub-logout-btn" onclick="hubLogout()" data-i18n="ov.sign_out">退出</button><div style="font-size:.75rem;color:var(--dim)" id="foot">--</div></div>  </header>  <div id="update-hint" class="update-hint" hidden><span class="update-hint-text" id="update-hint-text"></span><button type="button" class="update-hint-x" id="update-hint-x" data-i18n="mdl.close">关闭</button></div>  <div class="page">    <div id="view-overview" class="view">      <div class="stats">        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_points">能力点</div><div class="stat-val" id="s-total">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_online">在线</div><div class="stat-val" id="s-online">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_adapters">适配器</div><div class="stat-val" id="s-adapters">-</div></div>      </div>      <div class="toolbar"><div id="chips"></div><select class="ov-select" id="filter-room" onchange="onRoomFilterChange(this.value)"><option value="" data-i18n="ov.all_rooms">全部房间</option></select><select class="ov-select" id="filter-type" onchange="onTypeFilterChange(this.value)"><option value="" data-i18n="ov.all_types">全部类型</option></select><input class="search" id="q" data-i18n-ph="ov.search_ph" placeholder="搜索设备..." /></div>      <div id="content"><div class="skel"></div></div>    </div>    <div id="view-system" class="view" hidden>
       <div class="sys-card sys-spec-frame" id="sys-spec-frame">
         <div class="sys-grid" id="sys-info-grid"></div>
       </div>
@@ -205,7 +205,7 @@
         </div>
       </div>
     </div>
-<div id="view-map" class="view" hidden>      <div class="map-info" id="map-info" data-i18n="map.locating">定位中…</div>      <div id="map-leaflet" class="map-leaflet"></div>      <p style="margin-top:12px;font-size:.78rem;color:var(--dim)" data-i18n="mdl.map_note">        位置来自公网 IP 地理库（城市级精度），设备标记为示意分布</p>    </div>    <div id="view-rules" class="view" hidden>
+    <div id="view-rules" class="view" hidden>
       <div class="rules-ai" id="rules-ai" hidden>
         <h3 data-i18n="mdl.rules_ai_title">用描述生成规则（云端）</h3>
         <textarea id="rules-ai-prompt" placeholder="例：当 button/mqtt_button 变为 pressed 时，让 light/zigbee_light 执行 turn_on" data-i18n-ph="mdl.rules_ai_ph"></textarea>
@@ -321,19 +321,18 @@
   </div>
 </div><div class="modal-overlay" id="matter-add-modal" hidden onclick="if(event.target===this)closeMatterAdd()">  <div class="modal matter-wide" role="dialog" aria-labelledby="matter-add-title">    <h3 id="matter-add-title" data-i18n="mdl.matter_title">添加 Matter 设备</h3>    <div class="modal-hint" id="matter-add-hint">默认经 BLE 发现，并同时使用 DNS-SD；不填 Wi-Fi 时写入 Hub Thread 数据集。</div>    <input type="hidden" id="matter-discovery" value="ble_thread" />    <label for="matter-code" data-i18n="mdl.matter_code_label">配对码 pairing_code</label>    <input id="matter-code" placeholder="1472-121-2614 或 MT:..." data-i18n-ph="mdl.matter_code_ph" autocomplete="off" />    <label for="matter-node" data-i18n="mdl.matter_node_label">节点 ID（可选，留空自动分配）</label>    <input id="matter-node" placeholder="2" inputmode="numeric" />    <label for="matter-eps" data-i18n="mdl.matter_eps_label">Endpoint（逗号分隔，默认 1）</label>    <input id="matter-eps" placeholder="1" value="1" />    <label for="matter-name" data-i18n="mdl.matter_name_label">设备名称（可选）</label>    <input id="matter-name" data-i18n-ph="mdl.matter_name_ph" placeholder="不填则使用默认名" maxlength="48" />    <div class="matter-wifi-row" id="matter-wifi-row">      <label class="lbl" id="matter-wifi-toggle-label" for="matter-wifi-enable" data-i18n="mdl.matter_wifi_toggle">是否配置 Wi-Fi 信息</label>      <label class="toggle">        <input type="checkbox" id="matter-wifi-enable" onchange="onMatterWifiToggle()" aria-labelledby="matter-wifi-toggle-label" />        <span class="slider"></span>      </label>    </div>    <div id="matter-wifi-block" hidden>      <label for="matter-wifi-ssid">STA SSID</label>      <input id="matter-wifi-ssid" autocomplete="off" disabled />      <label for="matter-wifi-pass" data-i18n="mdl.matter_wifi_password">Wi-Fi 密码</label>      <div class="secret-field"><input id="matter-wifi-pass" type="password" autocomplete="off" placeholder="可留空沿用 Hub 已保存密码" disabled /><button type="button" class="secret-toggle" aria-label="显示密码" data-i18n-aria="mdl.aria_show_password" onclick="toggleSecret(this)" data-i18n="mdl.show">显示</button></div>    </div>    <div class="matter-spacer" aria-hidden="true"></div>    <div class="modal-actions">      <button class="btn-sm" type="button" onclick="closeMatterAdd()" data-i18n="mdl.cancel">取消</button>      <button class="btn-sm on" type="button" id="matter-add-submit" onclick="submitMatterAdd()" data-i18n="mdl.matter_add">添加</button>    </div>  </div></div><div class="modal-overlay" id="update-notes-modal" hidden onclick="if(event.target===this)closeUpdateNotes()"><div class="modal" role="dialog" aria-labelledby="update-notes-title"><h3 id="update-notes-title">Release Notes</h3><div class="modal-hint" id="update-notes-meta"></div><pre class="release-notes" id="update-notes-body"></pre><div class="modal-actions"><button class="btn-sm" type="button" onclick="closeUpdateNotes()" data-i18n="mdl.close">关闭</button></div></div></div>
 <div class="toast" id="toast"></div>
-<script src="/web/js/config.js"></script>
-<script src="/web/js/i18n.js"></script>
-<script src="/web/js/qrcode.min.js"></script>
-<script src="/web/js/app.js"></script>
-<script src="/web/js/system.js"></script>
-<script src="/web/js/adapters_config.js"></script>
-<script src="/web/js/rules.js"></script>
-<script src="/web/js/scenes.js"></script>
-<script src="/web/js/store.js"></script>
-<script src="/web/js/map.js"></script>
-<script src="/web/js/overview.js"></script>
-<script src="/web/js/device_widgets.js"></script>
-<script src="/web/js/boot.js"></script>
+<script defer src="/web/js/config.js"></script>
+<script defer src="/web/js/i18n.js"></script>
+<script defer src="/web/js/qrcode.min.js"></script>
+<script defer src="/web/js/app.js"></script>
+<script defer src="/web/js/system.js"></script>
+<script defer src="/web/js/adapters_config.js"></script>
+<script defer src="/web/js/rules.js"></script>
+<script defer src="/web/js/scenes.js"></script>
+<script defer src="/web/js/store.js"></script>
+<script defer src="/web/js/overview.js"></script>
+<script defer src="/web/js/device_widgets.js"></script>
+<script defer src="/web/js/boot.js"></script>
 <div class="modal-overlay" id="ota-format-modal" hidden onclick="if(event.target===this)otaFormatCancel()">
   <div class="modal" role="dialog" aria-labelledby="ota-format-title">
     <h3 id="ota-format-title" data-i18n="sys.format_title">介质需要格式化</h3>
@@ -341,6 +340,17 @@
     <div class="modal-actions" style="justify-content:flex-end;margin-top:14px">
       <button class="btn-sm" type="button" onclick="otaFormatCancel()" data-i18n="sys.format_cancel">取消</button>
       <button class="btn-sm on" type="button" id="ota-format-ok" onclick="otaFormatOk()" data-i18n="sys.format_ok">格式化并继续</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="phone-sync-modal" hidden onclick="if(event.target===this)phoneSyncDismiss()">
+  <div class="modal" role="dialog" aria-labelledby="phone-sync-title">
+    <h3 id="phone-sync-title" data-i18n="sync.title">同步时间、时区、位置信息到 MiniHub</h3>
+    <p class="modal-hint" id="phone-sync-desc" data-i18n="sync.desc">检测到以下信息与设备当前设置不同，是否同步到 MiniHub？</p>
+    <div id="phone-sync-rows" style="display:flex;flex-direction:column;gap:8px;margin:12px 0;font-size:.9rem"></div>
+    <div class="modal-actions" style="justify-content:flex-end;margin-top:14px">
+      <button class="btn-sm" type="button" onclick="phoneSyncDismiss()" data-i18n="sync.later">暂不</button>
+      <button class="btn-sm on" type="button" id="phone-sync-ok" onclick="phoneSyncConfirm()" data-i18n="sync.confirm">同步</button>
     </div>
   </div>
 </div>

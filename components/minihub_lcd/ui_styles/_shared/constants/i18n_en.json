@@ -417,6 +417,8 @@
       "sys_fw_update": "Firmware update",
       "sys_sec_pref": "Preferences",
       "sys_sec_ops": "Device actions",
+      "sys_sec_local_qr": "Local Web QR",
+      "sys_local_qr_hint": "Scan to open local Web console",
       "fav_max": "At most 4 favorites",
       "fav_save_fail": "Could not save favorite"
     }

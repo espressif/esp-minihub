@@ -573,6 +573,45 @@ user line.
    * **HTTP 200** — ``{"display_name":"..."}``
    * **HTTP 400** — Missing, empty, or invalid ``display_name``
 
+GET /api/system/time
+~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``GET /api/system/time``
+
+Returns the Hub wall clock and active fixed-offset timezone.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — ``{"ok":true,"epoch_ms":...,"synced":true,"timezone":"UTC+8"}``.
+
+POST /api/system/time
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/system/time``
+
+Sets the Hub wall clock via ``settimeofday()`` and optionally updates the fixed-offset timezone.
+
+.. container:: mh-api-block mh-api-parameters
+
+   **Parameters (JSON body, max 256 bytes)**
+
+   * ``epoch_ms`` (optional, number): Unix timestamp in milliseconds (2024-01-01 to 2100-01-01 UTC).
+   * ``timezone`` (optional, string): Fixed-offset timezone ID such as ``UTC``, ``UTC+8``,
+     ``UTC-5``, or ``UTC+5:30``. At least one of ``epoch_ms`` or ``timezone`` is required.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — Updated ``{"ok":true,"epoch_ms":...,"synced":...,"timezone":"..."}``
+   * **HTTP 400** — Missing both fields, out-of-range ``epoch_ms``, or unknown ``timezone``
+
 GET /api/location
 ~~~~~~~~~~~~~~~~~
 
@@ -580,19 +619,105 @@ GET /api/location
 
    ``GET /api/location``
 
-Estimates location from public IP; cached result. Location and map features compile only when
-``CONFIG_MINIHUB_LOCAL_MAP`` is enabled (default off). When off, handler returns ``ok: false`` and
-does not call location or map services. When on, ``?refresh=1`` starts background refresh; this
-response is still cached.
+Returns the cached Hub location. Location sources apply in order:
+
+1. Coordinates saved via ``POST /api/location`` (persisted in ``/data/config/location.json``).
+2. Public-IP lookup (enabled by default as a fallback when no coordinates are saved).
+
+When no coordinates are saved, ``?refresh=1`` or a stale cache triggers an
+async IP lookup while returning the current cache.
 
 .. container:: mh-api-block mh-api-returns
 
    **Returns**
 
-   * **HTTP 200** — ``ok`` false until first successful lookup, or when ``CONFIG_MINIHUB_LOCAL_MAP``
-     is off. When ``ok`` true: ``lat``, ``lon``, ``city``, ``region``, ``country``, ``address``,
-     ``map_provider`` (``amap`` or ``osm``), ``public_ip``. With option on and Hub has address,
-     includes ``local_ip``.
+   * **HTTP 200** — ``ok`` is ``false`` until coordinates are stored or IP lookup succeeds. When
+     ``ok`` is ``true``: ``source`` (``phone``, ``manual``, or ``ip``), ``lat``, ``lon``, and when
+     known ``city``, ``region``, ``country``, ``address``, and ``public_ip``. Includes ``local_ip``
+     when the Hub has an IPv4 address.
+
+POST /api/location
+~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/location``
+
+Persists coordinates to ``/data/config/location.json``. When ``city`` is omitted, schedules
+background reverse geocoding via BigDataCloud to fill in city information.
+
+.. container:: mh-api-block mh-api-parameters
+
+   **Parameters (JSON body, max 512 bytes)**
+
+   * ``lat`` (required, number): Latitude in ``[-90, 90]``.
+   * ``lon`` (required, number): Longitude in ``[-180, 180]``.
+   * ``source`` (optional, string): ``phone`` or ``manual`` (default ``manual``).
+   * ``city``, ``region``, ``country`` (optional, string): Pre-resolved place names.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — ``{"ok":true,"source":"...","lat":...,"lon":...}``
+   * **HTTP 400** — Invalid JSON or out-of-range ``lat``/``lon``
+
+DELETE /api/location
+~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``DELETE /api/location``
+
+Deletes ``/data/config/location.json`` and clears the manual coordinate, falling back to public-IP geolocation.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — ``{"ok":true}``
+
+GET /api/weather
+~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``GET /api/weather``
+
+Returns cached weather for the Hub coordinates, fetched asynchronously from Open-Meteo.
+Never blocks the HTTP server. Cache TTL is 30 minutes with a 60-second failure backoff; moving
+coordinates by more than 0.01 degrees invalidates the cache. Pass ``?refresh=1`` to trigger a
+background refresh while returning the current cache.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — When no coordinates are stored:
+     ``{"ok":false,"pending":false,"error":"no_location"}``.
+   * **HTTP 200** — When coordinates exist: ``ok`` (``true`` once cached), ``pending`` (``true``
+     while a fetch is in flight), optional ``stale``, ``location`` (``lat``, ``lon``, optional
+     ``city``/``region``/``country``/``source``), ``timezone``, ``current`` (``temperature_c``,
+     ``apparent_temperature_c``, ``humidity_pct``, ``wind_speed_kmh``, WMO ``weather_code``,
+     ``is_day``), and ``daily`` (up to 3 days of ``date``, ``weather_code``, ``temp_max_c``,
+     ``temp_min_c``).
+
+POST /api/weather/refresh
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/weather/refresh``
+
+Triggers an asynchronous Open-Meteo weather refresh for the stored coordinates.
+
+.. container:: mh-api-block mh-api-returns
+
+   **Returns**
+
+   * **HTTP 200** — ``{"result":"pending"}`` when scheduled, ``{"result":"busy"}`` when a fetch is
+     already in flight, ``{"result":"no_location"}`` when no coordinates are set, or
+     ``{"result":"offline"}`` when the Hub has no IP address.
 
 .. _rest-net-config:
 

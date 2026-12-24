@@ -152,7 +152,6 @@ Thread 和 Zigbee 可同时编入固件。射频模式在构建时选择，适�
   ``MINIHUB_BOARD`` 是商店和升级请求中的板级 ID，不是硬件配方中的 ``board``。
 * **网络与射频**：``MINIHUB_LCD_UI`` 要求关闭 ``MINIHUB_NET_ETH``。
   片上 Zigbee 或 Thread 与 Wi-Fi 的运行限制见 :doc:`/device_connectivity/radios_and_access_overview`。
-  ``MINIHUB_LOCAL_MAP`` 默认关闭，启用后会向第三方服务请求定位和地图数据。
 * **配网与登录**：保留 ``MINIHUB_WIFI_SSID`` 的默认值 ``YOUR_SSID``，避免将
   Wi-Fi 凭据编入应用程序镜像。``MINIHUB_WEB_LOGIN_AUTH_TOKEN`` 默认非空，
   出货前请按 :doc:`/products_and_field/security_model` 配置鉴权。

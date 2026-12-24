@@ -326,10 +326,9 @@ static esp_err_t start_wifi_sta(void)
 
 #if CONFIG_MINIHUB_WIFI_PROVISIONING
     /* network_prov's SoftAP HTTP server binds port 80, colliding with the
-     * MiniHub web console (also port 80) -> web unreachable after a factory
-     * reset. Wi-Fi is instead configured through the web UI (POST /api/net/wifi
-     * -> minihub_net_set_wifi_sta), so skip network_prov and bring up a plain
-     * SoftAP purely so the web console on port 80 stays reachable. */
+     * MiniHub web console. Wi-Fi is instead configured through the web UI
+     * (POST /api/net/wifi -> minihub_net_set_wifi_sta), so skip network_prov
+     * and bring up a plain SoftAP purely so the HTTPS console stays reachable. */
     ESP_LOGI(TAG, "no Wi-Fi credentials; starting SoftAP for web configuration");
     s_ap_netif = esp_netif_create_default_wifi_ap();
     if (!s_ap_netif) {

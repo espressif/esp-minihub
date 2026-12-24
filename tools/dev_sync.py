@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import ssl
 import sys
 import urllib.error
 import urllib.request
@@ -31,6 +32,8 @@ HTML_PATH = HERE / "dev_sync.html"
 DEFAULT_PORT = 8765
 PROXY_PREFIX = "/hub/"
 MAX_PROXY_BYTES = 2 * 1024 * 1024
+# Allow https:// device URLs when a provisioned certificate is installed.
+_SSL_CTX = ssl._create_unverified_context()
 
 
 def _normalize_device_base(raw: str) -> tuple[str | None, str | None]:
@@ -179,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
         req.add_header("Accept", "*/*")
 
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=60, context=_SSL_CTX) as resp:
                 data = resp.read(MAX_PROXY_BYTES + 1)
                 if len(data) > MAX_PROXY_BYTES:
                     self._send(502, b"upstream body too large", "text/plain; charset=utf-8")
@@ -215,7 +218,7 @@ class HubClient:
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=60, context=_SSL_CTX) as resp:
                 raw = resp.read().decode("utf-8", "replace")
                 return resp.getcode(), (_json_loads(raw) if raw else None)
         except urllib.error.HTTPError as e:

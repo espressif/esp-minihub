@@ -1257,7 +1257,44 @@ def run_build(
     ensure_gen_bmgr_placeholder()
     ensure_board_manager()
 
-    idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in idf_args)
+    want_fs_usage = any(
+        v in {"build", "flash", "storage-flash", "modstore-flash"} for v in idf_args
+    )
+    split_monitor = want_fs_usage and "monitor" in idf_args
+    if split_monitor:
+        mon_idx = idf_args.index("monitor")
+        pre_args = idf_args[:mon_idx]
+        # Preserve leading idf.py global options (e.g. -p <port>, -b <baud>, -B <dir>)
+        # for the second idf.py invocation that starts monitor.
+        global_opts: list[str] = []
+        i = 0
+        while i < mon_idx:
+            tok = idf_args[i]
+            if tok.startswith("-"):
+                global_opts.append(tok)
+                if tok in ("-p", "--port", "-b", "--baud", "-B", "--build-dir", "-C", "--project-dir") and i + 1 < mon_idx:
+                    global_opts.append(idf_args[i + 1])
+                    i += 2
+                    continue
+                i += 1
+            else:
+                break
+        mon_args = global_opts + idf_args[mon_idx:]
+        idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in pre_args)
+        mon_cmd = "idf.py " + " ".join(shlex.quote(a) for a in mon_args)
+        fs_usage_cmd = (
+            f"{shlex.quote(sys.executable)} -c "
+            + shlex.quote(
+                f"import sys; from pathlib import Path; "
+                f"sys.path.insert(0, {str(ROOT / 'tools')!r}); "
+                f"import build_firmware; "
+                f"build_firmware.print_fs_partition_usage(Path({str(BUILD_DIR)!r}))"
+            )
+        )
+    else:
+        idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in idf_args)
+        mon_cmd = ""
+        fs_usage_cmd = ""
     patch_cmd = (
         f'export MINIHUB_APP_DIR={shlex.quote(str(APP_DIR))} && '
         f"{shlex.quote(str(ROOT / 'tools/apply_component_patches.sh'))}"
@@ -1296,6 +1333,9 @@ def run_build(
     )
     shell_parts.append(patch_cmd)
     shell_parts.append(idf_cmd)
+    if split_monitor:
+        shell_parts.append(fs_usage_cmd)
+        shell_parts.append(mon_cmd)
 
     # vibe_mode.bin is built by the Host CMake target ``vibe_mode``
     # (components/minihub_vibe/project_include.cmake), same pattern as
@@ -1305,7 +1345,7 @@ def run_build(
 
     script = "\n".join(shell_parts) + "\n"
     rc = subprocess.run(["bash", "-c", script], cwd=str(APP_DIR)).returncode
-    if rc == 0 and any(v in {"build", "flash", "storage-flash", "modstore-flash"} for v in idf_args):
+    if rc == 0 and want_fs_usage and not split_monitor:
         print_fs_partition_usage()
     if pack_after:
         rc = maybe_pack_modules_after_build(idf_args, rc)

@@ -7,7 +7,7 @@ dependencies:
   espressif/esp_board_manager: ~0.5.15
   espressif/esp_lcd_touch_gt1151: '*'
   espressif/brookesia_lib_utils: 0.8.*
-  espressif/brookesia_gui_lvgl: '>=0.8.6,<0.9'
+  espressif/brookesia_gui_lvgl: 0.8.10
   espressif/brookesia_hal_adaptor: 0.8.*
   espressif/brookesia_service_manager: 0.8.*
   espressif/brookesia_service_helper: 0.8.*

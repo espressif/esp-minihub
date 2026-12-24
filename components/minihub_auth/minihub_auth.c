@@ -373,16 +373,25 @@ void minihub_auth_logout(void)
     sess_clear(NULL);
 }
 
+static bool s_cookie_secure;
+
+void minihub_auth_set_https_enabled(bool enabled)
+{
+    s_cookie_secure = enabled;
+}
+
 void minihub_auth_set_session_cookie(httpd_req_t *req, const char *sess_hex)
 {
     snprintf(s_cookie_hdr, sizeof(s_cookie_hdr),
-             "mh_sess=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d",
-             sess_hex, MINIHUB_AUTH_SESS_SEC);
+             "mh_sess=%s; Path=/; HttpOnly;%s SameSite=Lax; Max-Age=%d",
+             sess_hex, s_cookie_secure ? " Secure;" : "", MINIHUB_AUTH_SESS_SEC);
     httpd_resp_set_hdr(req, "Set-Cookie", s_cookie_hdr);
 }
 
 void minihub_auth_clear_session_cookie(httpd_req_t *req)
 {
-    snprintf(s_cookie_hdr, sizeof(s_cookie_hdr), "mh_sess=; Path=/; HttpOnly; Max-Age=0");
+    snprintf(s_cookie_hdr, sizeof(s_cookie_hdr),
+             "mh_sess=; Path=/; HttpOnly;%s Max-Age=0",
+             s_cookie_secure ? " Secure;" : "");
     httpd_resp_set_hdr(req, "Set-Cookie", s_cookie_hdr);
 }

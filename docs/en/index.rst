@@ -117,6 +117,7 @@ Upstream docs: `ESP-IDF Programming Guide <https://docs.espressif.com/projects/e
    /appendix/source_tree
    /appendix/built_in_device_types
    /appendix/built_in_parameters
+   /appendix/weather_icons
    /appendix/capacity_limits_and_defaults
    /appendix/faqs
    /appendix/troubleshooting
