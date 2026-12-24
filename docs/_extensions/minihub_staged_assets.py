@@ -46,6 +46,10 @@ def _stage_assets(app, config):
     staged = out.parent / ".minihub-staging" / out.name / config.language / profile
     for name in ("minihub_api.css", "minihub_versions.js"):
         write_asset(staged / name, (_SOURCE_STATIC / name).read_bytes())
+    weather_dir = _SOURCE_STATIC / "weather"
+    if weather_dir.is_dir():
+        for png in sorted(weather_dir.glob("*.png")):
+            write_asset(staged / "weather" / png.name, png.read_bytes())
     flow = (_SOURCE_STATIC / "rainmaker" / "add_device_flow_preview.html").read_text(encoding="utf-8")
     html_lang = "zh-CN" if config.language == "zh_CN" else "en"
     flow = flow.replace('<html lang="zh-CN">', f'<html lang="{html_lang}">', 1)

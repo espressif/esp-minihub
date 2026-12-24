@@ -10,7 +10,6 @@
 #include <stdint.h>
 #include "esp_err.h"
 #include "minihub_geo.h"
-#include "minihub_map.h"
 
 /**
  * @brief Attach MiniHub REST/SPA routes to an already-running httpd.
@@ -36,3 +35,7 @@ esp_err_t minihub_web_ws_start(void *server);
  * @brief Running httpd handle, or NULL if not started.
  */
 void *minihub_web_httpd(void);
+/**
+ * @brief True when the web server is serving HTTPS (provisioned cert active).
+ */
+bool minihub_web_https_active(void);

@@ -199,24 +199,14 @@ async function loadGeo(force) {
                 return j;
             }
         }
-    } catch (e) {}
-    try {
-        const r = await fetch('http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,country,lat,lon,query');
-        if (r.ok) {
-            const d = await r.json();
-            if (d.status === 'success') {
-                geoLoc = {
-                    ok: true,
-                    source: 'browser',
-                    lat: d.lat,
-                    lon: d.lon,
-                    city: d.city,
-                    region: d.regionName,
-                    country: d.country,
-                    public_ip: d.query,
-                    address: [d.city, d.regionName, d.country].filter(Boolean).join(', ')
-                };
-                return geoLoc;
+        if (!force) {
+            const again = await fetch('/api/location?refresh=1');
+            if (again.ok) {
+                const j = await again.json();
+                if (j.ok && j.lat) {
+                    geoLoc = j;
+                    return j;
+                }
             }
         }
     } catch (e) {}

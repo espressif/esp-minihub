@@ -111,6 +111,7 @@ MiniHub 将不同协议的设备接入同一台 Hub。你可以通过 Web 控制
    /appendix/source_tree
    /appendix/built_in_device_types
    /appendix/built_in_parameters
+   /appendix/weather_icons
    /appendix/capacity_limits_and_defaults
    /appendix/faqs
    /appendix/troubleshooting

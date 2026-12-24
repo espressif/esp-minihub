@@ -1755,6 +1755,116 @@
         },
         {
           "type": "label",
+          "id": "sys_sec_local_qr",
+          "labelProps": {
+            "text": "${constant.strings.sys_sec_local_qr}"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "textColor": "#aab6c8",
+            "fontSize": "14sp",
+            "paddingTop": "8dp",
+            "paddingBottom": "4dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "sys_local_qr_card",
+          "layout": {
+            "type": "flex",
+            "flexFlow": "row",
+            "mainAlign": "start",
+            "crossAlign": "center",
+            "gap": "16dp"
+          },
+          "placement": {
+            "width": "100%",
+            "height": "wrap",
+            "flexGrow": 0
+          },
+          "style": {
+            "bgColor": "#141923",
+            "borderWidth": "1dp",
+            "borderColor": "#283244",
+            "radius": "12dp",
+            "padding": "12dp"
+          },
+          "children": [
+            {
+              "type": "container",
+              "id": "sys_local_qr_slot",
+              "placement": {
+                "width": "116dp",
+                "height": "116dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#0d1118",
+                "radius": "8dp",
+                "padding": "0dp"
+              }
+            },
+            {
+              "type": "container",
+              "id": "sys_local_qr_info",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "mainAlign": "center",
+                "crossAlign": "start",
+                "gap": "6dp"
+              },
+              "placement": {
+                "width": "wrap",
+                "height": "wrap",
+                "flexGrow": 1
+              },
+              "style": {
+                "padding": "0dp"
+              },
+              "children": [
+                {
+                  "type": "label",
+                  "id": "sys_local_qr_url",
+                  "labelProps": {
+                    "text": "--"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "textColor": "#f2f5fa",
+                    "fontSize": "16sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "sys_local_qr_hint",
+                  "labelProps": {
+                    "text": "${constant.strings.sys_local_qr_hint}"
+                  },
+                  "placement": {
+                    "width": "100%",
+                    "height": "wrap",
+                    "flexGrow": 0
+                  },
+                  "style": {
+                    "textColor": "#aab6c8",
+                    "fontSize": "13sp"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "label",
           "id": "sys_sec_ops",
           "labelProps": {
             "text": "${constant.strings.sys_sec_ops}"

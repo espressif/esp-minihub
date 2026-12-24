@@ -119,8 +119,7 @@ REST 接口
 安全边界
 --------
 
-MiniHub Web 和 REST 仍使用 HTTP；Tailscale 只保护隧道传输，Hub 端没有新增 TLS
-监听器。继续启用 Host 登录，使用 tailnet ACL 限制访问者，并避免把 ``100.x`` 地址上的
+Tailscale 只保护隧道传输，不改变 Hub 在设备本地提供控制台的方式（默认 HTTP，仅预置证书时使用 HTTPS）。继续启用 Host 登录，使用 tailnet ACL 限制访问者，并避免把 ``100.x`` 地址上的
 管理服务开放给不需要控制 Hub 的账号或 tag。详情见 :doc:`/products_and_field/security_model`。
 
 Auth key 以明文形式保存在设备 NVS 中，不会通过状态接口返回。为自动部署生成权限受限的

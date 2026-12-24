@@ -254,7 +254,7 @@ void app_main(void)
 
     sntp_init_sync();
 
-    /* Bring up HTTP before radio stacks so UI stays reachable during Zigbee form. */
+    /* Bring up HTTP/HTTPS before radio stacks so UI stays reachable during Zigbee form. */
     err = minihub_rules_init(minihub_config_get_rules());
     if (err != ESP_OK) {
         return;

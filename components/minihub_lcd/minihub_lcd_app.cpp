@@ -60,9 +60,9 @@ extern "C" {
 #include "minihub_pack.h"
 #include "minihub_module.h"
 #include "minihub_geo.h"
+#include "minihub_weather.h"
 /* Avoid minihub_auth.h (pulls esp_http_server into this component). */
 bool minihub_auth_session_active(void);
-#include "minihub_map.h"
 #include "minihub_ota.h"
 #include "minihub_vibe.h"
 #include "minihub_task.h"
@@ -122,6 +122,7 @@ esp_err_t esp_vfs_littlefs_unregister(const char *partition_label);
 bool minihub_net_get_ip(char *buf, size_t len);
 bool minihub_web_sta_has_ip(void);
 bool minihub_web_get_sta_ip(char *buf, size_t len);
+bool minihub_web_https_active(void);
 #if CONFIG_LV_FONT_MONTSERRAT_14
 LV_FONT_DECLARE(lv_font_montserrat_14);
 #endif
@@ -677,14 +678,6 @@ constexpr size_t kOverviewCardPaintBatch = 8;
 /* Bumped on every refresh_overview so a stale progressive paint from a prior
  * filter (miot → mqtt) cannot keep writing the old list into the card slots. */
 static uint32_t s_overview_paint_gen = 0;
-constexpr const char *MAP_IMAGE_VIEW = LCD_VIEW_MAP_IMAGE;
-constexpr const char *MAP_STATUS_VIEW = LCD_VIEW_MAP_STATUS;
-/* Kconfig bool with default n is undefined when off — use a 0/1 constant. */
-#if CONFIG_MINIHUB_LOCAL_MAP
-constexpr bool kLocalMapEnabled = true;
-#else
-constexpr bool kLocalMapEnabled = false;
-#endif
 static const char *const kStorePrefixes[] = {LCD_ENUM_STORE_PREFIXES};
 /* Module-side i18n key, not a UI action name; split the literal so the
  * contract lint (which greps for bare action names) does not misclassify it. */
@@ -793,7 +786,6 @@ static int s_home_device_page_count = 1;
 static bool s_home_swipe_moved = false;
 static lv_obj_t *s_home_page_lbl = nullptr;
 
-bool map_snapshot_file_ready();
 
 void refresh_map();
 void refresh_adapter_view();
@@ -2045,9 +2037,100 @@ static void web_qr_ensure_children(lv_obj_t *slot)
     }
 }
 
+static lv_obj_t *s_sys_local_qr = nullptr;
+static char s_sys_local_qr_url[64] = {};
+
+static void sys_local_qr_refresh()
+{
+    if (s_sys_local_qr != nullptr && !lv_obj_is_valid(s_sys_local_qr)) {
+        s_sys_local_qr = nullptr;
+        s_sys_local_qr_url[0] = '\0';
+    }
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    auto slot_view = s_lcd.runtime->find_view(
+        s_lcd.document_id, "/system/system_main/sys_local_qr_card/sys_local_qr_slot");
+    if (!slot_view.valid()) {
+        return;
+    }
+    lv_obj_t *slot = nullptr;
+    (void)s_lcd.runtime->with_native_object(slot_view, [&slot](void *native) {
+        auto *obj = static_cast<lv_obj_t *>(native);
+        if (obj != nullptr && lv_obj_is_valid(obj)) {
+            slot = obj;
+        }
+    });
+    if (slot == nullptr) {
+        return;
+    }
+    if (s_sys_local_qr == nullptr) {
+        s_sys_local_qr = lv_qrcode_create(slot);
+        if (s_sys_local_qr != nullptr) {
+            lv_qrcode_set_size(s_sys_local_qr, 108);
+            lv_qrcode_set_dark_color(s_sys_local_qr, lv_color_hex(s_shell.theme.text));
+            lv_qrcode_set_light_color(s_sys_local_qr, lv_color_hex(s_shell.theme.card));
+            lv_obj_set_style_border_width(s_sys_local_qr, 2, 0);
+            lv_obj_set_style_border_color(s_sys_local_qr, lv_color_hex(s_shell.theme.line), 0);
+            lv_obj_set_style_pad_all(s_sys_local_qr, 2, 0);
+            lv_obj_set_style_radius(s_sys_local_qr, 6, 0);
+            lv_obj_align(s_sys_local_qr, LV_ALIGN_CENTER, 0, 0);
+            lv_obj_clear_flag(s_sys_local_qr, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_flag(s_sys_local_qr, LV_OBJ_FLAG_HIDDEN);
+        }
+    } else if (lv_obj_get_parent(s_sys_local_qr) != slot) {
+        lv_obj_set_parent(s_sys_local_qr, slot);
+        lv_obj_align(s_sys_local_qr, LV_ALIGN_CENTER, 0, 0);
+    }
+
+    auto set_qr_url_label = [](const char *txt) {
+        auto url_view = s_lcd.runtime->find_view(
+            s_lcd.document_id, "/system/system_main/sys_local_qr_card/sys_local_qr_info/sys_local_qr_url");
+        if (url_view.valid()) {
+            url_view.as_label().set_text(txt);
+        }
+    };
+
+    char ip[48] = {};
+    /* minihub_web_get_sta_ip() delegates to minihub_net_get_ip(): ETH > Wi-Fi STA > AP IP. */
+    const bool has_ip = minihub_web_get_sta_ip(ip, sizeof(ip)) && ip[0] != '\0';
+    if (!has_ip) {
+        if (s_sys_local_qr != nullptr) {
+            lv_obj_add_flag(s_sys_local_qr, LV_OBJ_FLAG_HIDDEN);
+        }
+        s_sys_local_qr_url[0] = '\0';
+        set_qr_url_label("--");
+        return;
+    }
+
+    char url[64];
+    snprintf(url, sizeof(url), "%s://%s/", minihub_web_https_active() ? "https" : "http", ip);
+    set_qr_url_label(url);
+    if (s_sys_local_qr == nullptr) {
+        return;
+    }
+    if (strcmp(url, s_sys_local_qr_url) != 0) {
+        if (lv_qrcode_update(s_sys_local_qr, url, (uint32_t)strlen(url)) != LV_RESULT_OK) {
+            lv_obj_add_flag(s_sys_local_qr, LV_OBJ_FLAG_HIDDEN);
+            return;
+        }
+        snprintf(s_sys_local_qr_url, sizeof(s_sys_local_qr_url), "%s", url);
+    }
+    lv_obj_remove_flag(s_sys_local_qr, LV_OBJ_FLAG_HIDDEN);
+}
+
 void web_qr_refresh()
 {
+    sys_local_qr_refresh();
     web_qr_drop_stale();
+    /* Sidebar QR disabled: local IP QR is now unified in the System screen. */
+    if (s_web_qr != nullptr && lv_obj_is_valid(s_web_qr)) {
+        lv_obj_add_flag(s_web_qr, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_web_qr_hint_box != nullptr && lv_obj_is_valid(s_web_qr_hint_box)) {
+        lv_obj_add_flag(s_web_qr_hint_box, LV_OBJ_FLAG_HIDDEN);
+    }
+    return;
     lv_obj_t *slot = find_visible_web_qr_slot();
     if (slot == nullptr) {
         if (s_web_qr != nullptr && lv_obj_is_valid(s_web_qr)) {
@@ -2078,7 +2161,7 @@ void web_qr_refresh()
         lv_obj_add_flag(s_web_qr_hint_box, LV_OBJ_FLAG_HIDDEN);
     }
     char url[64];
-    snprintf(url, sizeof(url), "http://%s/", ip);
+    snprintf(url, sizeof(url), "%s://%s/", minihub_web_https_active() ? "https" : "http", ip);
     if (strcmp(url, s_web_qr_url) == 0) {
         lv_obj_remove_flag(s_web_qr, LV_OBJ_FLAG_HIDDEN);
         return;
@@ -4055,6 +4138,134 @@ lv_obj_t *sb_dot(lv_obj_t *parent, lv_coord_t x, lv_coord_t y,
 }
 } // namespace
 
+static lv_obj_t *s_sb_weather_icon = nullptr;
+static char s_sb_weather_icon_src[96] = {};
+static lv_obj_t *s_strip_weather_icon = nullptr;
+static char s_strip_weather_icon_src[96] = {};
+
+static const char *weather_icon_id_for_wmo(int code, bool is_day)
+{
+    switch (code) {
+    case 0:
+        return is_day ? "clear_day" : "clear_night";
+    case 1:
+        return is_day ? "mainly_clear_day" : "mainly_clear_night";
+    case 2:
+        return is_day ? "partly_cloudy_day" : "partly_cloudy_night";
+    case 3:
+        return "cloudy";
+    case 45:
+        return "fog";
+    case 48:
+        return "dense_fog";
+    case 51:
+    case 53:
+    case 55:
+        return "drizzle";
+    case 56:
+    case 57:
+    case 66:
+    case 67:
+        return "freezing_rain";
+    case 61:
+        return "rain_light";
+    case 63:
+        return "rain";
+    case 65:
+        return "rain_heavy";
+    case 71:
+        return "snow_light";
+    case 73:
+        return "snow";
+    case 75:
+        return "snow_heavy";
+    case 77:
+        return "sleet";
+    case 80:
+    case 81:
+    case 82:
+        return is_day ? "shower_day" : "shower_night";
+    case 85:
+    case 86:
+        return is_day ? "snow_shower_day" : "snow_shower_night";
+    case 95:
+        return "thunderstorm";
+    case 96:
+    case 99:
+        return "thunder_hail";
+    default:
+        return is_day ? "clear_day" : "clear_night";
+    }
+}
+
+static void sb_set_image_color(lv_obj_t *img, uint32_t rgb);
+
+static void weather_set_icon_img(lv_obj_t *img, char *cached_src, size_t cached_len,
+                                 const char *icon_id, lv_coord_t target_px)
+{
+    if (img == nullptr || !lv_obj_is_valid(img) || icon_id == nullptr) {
+        return;
+    }
+    char path[96];
+    snprintf(path, sizeof(path), "A:/data/ui/shared/images/weather/%s.png", icon_id);
+    if (strcmp(path, cached_src) != 0) {
+        lv_image_set_src(img, path);
+        const uint16_t scale = target_px > 0 ? static_cast<uint16_t>((target_px * 256) / 24) : 256;
+        lv_image_set_scale(img, scale);
+        snprintf(cached_src, cached_len, "%s", path);
+    }
+    sb_set_image_color(img, s_shell.theme.weather);
+}
+
+static void weather_capsule_summary(char *temp_out, size_t temp_len,
+                                    char *sub_out, size_t sub_len,
+                                    const char **icon_out)
+{
+    temp_out[0] = '\0';
+    if (sub_out && sub_len > 0) {
+        sub_out[0] = '\0';
+    }
+    *icon_out = "clear_day";
+
+    minihub_weather_t w {};
+    if (minihub_weather_peek(&w) == ESP_OK && w.valid) {
+        snprintf(temp_out, temp_len, "%.0f°", w.temperature_c);
+        *icon_out = weather_icon_id_for_wmo(w.weather_code, w.is_day);
+        if (sub_out && sub_len > 0) {
+            minihub_geo_t geo {};
+            if (minihub_web_peek_geo(&geo) == ESP_OK && geo.valid && geo.city[0] != '\0') {
+                snprintf(sub_out, sub_len, "%s", geo.city);
+            } else {
+                snprintf(sub_out, sub_len, "%s", lcd_tr(LCD_STR_BADGE_WEATHER));
+            }
+        }
+        if (minihub_weather_is_stale()) {
+            (void)minihub_weather_refresh_async();
+        }
+        return;
+    }
+
+    (void)minihub_weather_refresh_async();
+
+    minihub_point_t *points = nullptr;
+    size_t count = 0;
+    if (minihub_point_list(&points, &count) == ESP_OK && points != nullptr) {
+        for (size_t i = 0; i < count; ++i) {
+            if (strstr(points[i].type, "temp") != nullptr) {
+                snprintf(temp_out, temp_len, "%.0f°", strtof(points[i].value, nullptr));
+                break;
+            }
+        }
+        minihub_point_list_free(points, count);
+    }
+    if (temp_out[0] == '\0') {
+        snprintf(temp_out, temp_len, "--°");
+    }
+    if (sub_out && sub_len > 0) {
+        snprintf(sub_out, sub_len, "%s", lcd_tr(LCD_STR_BADGE_WEATHER));
+    }
+}
+
 void bottom_sb_overlay_init()
 {
     if (s_sb_root != nullptr && lv_obj_is_valid(s_sb_root)) {
@@ -4101,10 +4312,13 @@ void bottom_sb_overlay_init()
     lv_obj_set_style_text_align(s_sb_clock_sub, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     lv_obj_t *weather = sb_capsule(s_sb_root, weather_x, sb.chip_y, sb.weather_w, sb.chip_h);
-    lv_obj_t *sun = sb_dot(weather, sun_g.x, sun_g.y, sun_g.w, sun_g.h, sun_g.r,
-                           s_shell.theme.weather);
-    lv_obj_set_style_bg_grad_color(sun, lv_color_hex(s_shell.theme.warn), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_dir(sun, LV_GRAD_DIR_VER, LV_PART_MAIN);
+    s_sb_weather_icon = lv_image_create(weather);
+    lv_obj_remove_flag(s_sb_weather_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(s_sb_weather_icon, sun_g.x, sun_g.y);
+    lv_obj_set_size(s_sb_weather_icon, sun_g.w, sun_g.h);
+    s_sb_weather_icon_src[0] = '\0';
+    weather_set_icon_img(s_sb_weather_icon, s_sb_weather_icon_src, sizeof(s_sb_weather_icon_src),
+                         "clear_day", sun_g.w);
     s_sb_weather = sb_label(weather, wt.x, wt.y, wt.w, static_cast<uint32_t>(wt.font_px),
                             s_shell.theme.text);
     s_sb_weather_sub = sb_label(weather, ws.x, ws.y, ws.w, static_cast<uint32_t>(ws.font_px),
@@ -4285,23 +4499,13 @@ void refresh_bottom_statusbar()
     bottom_sb_refresh_network();
 
     char weather[24] = {};
-    minihub_point_t *points = nullptr;
-    size_t count = 0;
-    if (minihub_point_list(&points, &count) == ESP_OK && points != nullptr) {
-        for (size_t i = 0; i < count; ++i) {
-            const minihub_point_t &pt = points[i];
-            if (strstr(pt.type, "temp") != nullptr) {
-                snprintf(weather, sizeof(weather), "%.0f°", strtof(pt.value, nullptr));
-                break;
-            }
-        }
-        minihub_point_list_free(points, count);
-    }
-    if (weather[0] == '\0') {
-        snprintf(weather, sizeof(weather), "--°");
-    }
+    char weather_sub[64] = {};
+    const char *icon_id = "clear_day";
+    weather_capsule_summary(weather, sizeof(weather), weather_sub, sizeof(weather_sub), &icon_id);
+    weather_set_icon_img(s_sb_weather_icon, s_sb_weather_icon_src, sizeof(s_sb_weather_icon_src),
+                         icon_id, s_shell.bottom_status_bar.weather_sun.w);
     sb_set_text(s_sb_weather, weather);
-    sb_set_text(s_sb_weather_sub, lcd_tr(LCD_STR_BADGE_WEATHER));
+    sb_set_text(s_sb_weather_sub, weather_sub);
 
     char devs[32] = {};
     snprintf(devs, sizeof(devs), "Dev %d/%d",
@@ -7168,120 +7372,6 @@ void format_geo_hub_label(const minihub_geo_t &geo, char *out, size_t out_len)
     }
 }
 
-bool map_snapshot_file_ready()
-{
-    struct stat st {};
-    if (stat(MINIHUB_MAP_SNAPSHOT_ABS, &st) != 0 || st.st_size < 128) {
-        return false;
-    }
-    FILE *f = fopen(MINIHUB_MAP_SNAPSHOT_ABS, "rb");
-    if (!f) {
-        return false;
-    }
-    unsigned char header[24];
-    const size_t n = fread(header, 1, sizeof(header), f);
-    fclose(f);
-    static const unsigned char kPngSig[] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-    if (n != sizeof(header) || memcmp(header, kPngSig, sizeof(kPngSig)) != 0) {
-        unlink(MINIHUB_MAP_SNAPSHOT_ABS);
-        unlink("/data/ui/cache/map.bin");
-        return false;
-    }
-    const int w = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
-    const int h = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
-    if (w != s_shell.map_canvas.w || h != s_shell.map_canvas.h) {
-        unlink(MINIHUB_MAP_SNAPSHOT_ABS);
-        return false;
-    }
-    return true;
-}
-
-void show_map_image_if_ready()
-{
-    if (!map_snapshot_file_ready()) {
-        return;
-    }
-    set_image_src(MAP_IMAGE_VIEW, MINIHUB_MAP_SNAPSHOT_ABS);
-}
-
-void set_map_status_overlay(bool show, const char *text)
-{
-    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
-        return;
-    }
-    auto view = lcd_find_view(MAP_STATUS_VIEW);
-    if (!view.valid()) {
-        return;
-    }
-    if (show && text) {
-        view.as_label().set_text(text);
-        view.set_hidden(false);
-    } else {
-        view.set_hidden(true);
-    }
-}
-
-void update_map_ready_ui(bool map_ready, bool fetching)
-{
-    if (map_ready) {
-        show_map_image_if_ready();
-    }
-    if (map_ready && !fetching) {
-        set_label_text(LCD_VIEW_MAP_INFO, "OpenStreetMap · Hub location · © OSM");
-        set_map_status_overlay(false, nullptr);
-    } else {
-        set_label_text(LCD_VIEW_MAP_INFO, "");
-        set_map_status_overlay(true, "Updating map...");
-    }
-}
-
-extern "C" void minihub_map_download_begin(void)
-{
-    /* Map tiles decode via stb_image + PSRAM; keep LVGL running for touch/nav. */
-}
-
-extern "C" void minihub_map_download_end(void)
-{
-}
-
-extern "C" void on_map_snapshot_fetch_done(esp_err_t err, void * /*user_ctx*/)
-{
-    if (s_lcd.scheduler) {
-        s_lcd.scheduler->post([err]() {
-            s_map_fetching.store(false, std::memory_order_relaxed);
-            with_lvgl_lock([err]() {
-                if (err != ESP_OK) {
-                    ESP_LOGW(TAG, "map snapshot: %s", esp_err_to_name(err));
-                }
-                refresh_map();
-            });
-            request_display_refresh();
-        });
-    } else {
-        s_map_fetching.store(false, std::memory_order_relaxed);
-    }
-}
-
-void schedule_map_snapshot_fetch(double lat, double lon)
-{
-    if (!kLocalMapEnabled) {
-        return;
-    }
-    if (s_map_fetching.load(std::memory_order_relaxed) ||
-        !minihub_web_map_snapshot_should_fetch(lat, lon)) {
-        return;
-    }
-    s_map_fetching.store(true, std::memory_order_relaxed);
-    set_map_status_overlay(true, "Updating map...");
-    set_label_text(LCD_VIEW_MAP_INFO, "");
-    const esp_err_t err =
-        minihub_web_fetch_map_snapshot_async(lat, lon, s_shell.map_canvas.w, s_shell.map_canvas.h, on_map_snapshot_fetch_done, nullptr);
-    if (err != ESP_OK) {
-        s_map_fetching.store(false, std::memory_order_relaxed);
-        ESP_LOGW(TAG, "map snapshot queue: %s", esp_err_to_name(err));
-    }
-}
-
 void apply_map_nav_visibility()
 {
     /* Sidebar styles (Cobalt) declare nav_map hidden in their JSON: the map
@@ -7294,37 +7384,7 @@ void apply_map_nav_visibility()
 
 void refresh_map()
 {
-    /* The "map" screen id is reused as the device station. This release has no
-     * local map UI; skip geo lookup / OSM snapshot entirely (the map nodes are
-     * hidden in JSON). Keep the code below for a future map release. */
-    constexpr bool kDeviceStationOnly = true;
-    if (kDeviceStationOnly || !kLocalMapEnabled) {
-        return;
-    }
-    if (!minihub_web_sta_has_ip()) {
-        set_label_text(LCD_VIEW_MAP_HUB, "Waiting for network...");
-        set_label_text(LCD_VIEW_MAP_INFO, "");
-        set_map_status_overlay(false, nullptr);
-        return;
-    }
-    minihub_geo_t geo = {};
-    esp_err_t geo_err = minihub_web_peek_geo(&geo);
-    if (geo_err != ESP_OK || !geo.valid) {
-        (void)minihub_web_refresh_geo_async();
-        set_label_text(LCD_VIEW_MAP_HUB, "Resolving location...");
-        set_label_text(LCD_VIEW_MAP_INFO, "");
-        set_map_status_overlay(false, nullptr);
-        return;
-    }
-
-    char hub[192];
-    format_geo_hub_label(geo, hub, sizeof(hub));
-    set_label_text(LCD_VIEW_MAP_HUB, hub);
-
-    const bool map_ready = map_snapshot_file_ready();
-    const bool fetching = s_map_fetching.load(std::memory_order_relaxed);
-    update_map_ready_ui(map_ready, fetching);
-    schedule_map_snapshot_fetch(geo.lat, geo.lon);
+    /* The "map" screen id is reused as the device station; no local map UI. */
 }
 
 /* Same Hub store as Web GET/POST /api/system/display_name. */
@@ -16047,20 +16107,14 @@ void status_strip_init()
     s_strip_clock_sub = strip_label(clock, "", st.font_sub_px, s_shell.theme.dim);
 
     lv_obj_t *wx = strip_capsule(left);
-    lv_obj_t *dot = lv_obj_create(wx);
-    lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(dot, st.weather_dot, st.weather_dot);
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(dot, lv_color_hex(s_shell.theme.weather), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_color(dot, lv_color_hex(s_shell.theme.warn), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_dir(dot, LV_GRAD_DIR_VER, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_width(dot, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(dot, 0, LV_PART_MAIN);
+    s_strip_weather_icon = lv_image_create(wx);
+    lv_obj_remove_flag(s_strip_weather_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_strip_weather_icon, st.weather_dot, st.weather_dot);
+    s_strip_weather_icon_src[0] = '\0';
+    weather_set_icon_img(s_strip_weather_icon, s_strip_weather_icon_src, sizeof(s_strip_weather_icon_src),
+                         "clear_day", st.weather_dot);
     s_strip_weather = strip_label(wx, "--°", st.font_primary_px, s_shell.theme.text);
     s_strip_weather_sub = strip_label(wx, "", st.font_sub_px, s_shell.theme.dim);
-    dot = nullptr;
 
     s_strip_eth_cap = strip_capsule(right);
     s_strip_eth_icon = lv_image_create(s_strip_eth_cap);
@@ -16113,24 +16167,17 @@ void status_strip_refresh()
     strip_set(s_strip_clock_sub,
               clock_set ? "" : lcd_tr(LCD_STR_STANDBY_TIME_PENDING), s_shell.theme.dim);
 
-    /* weather: first temperature-typed point, else the placeholder. */
-    char weather[16] = {};
-    minihub_point_t *points = nullptr;
-    size_t count = 0;
-    if (minihub_point_list(&points, &count) == ESP_OK && points != nullptr) {
-        for (size_t i = 0; i < count; ++i) {
-            if (strstr(points[i].type, "temp") != nullptr) {
-                snprintf(weather, sizeof(weather), "%.0f°", strtof(points[i].value, nullptr));
-                break;
-            }
-        }
-        minihub_point_list_free(points, count);
-    }
-    if (weather[0] == '\0') {
-        snprintf(weather, sizeof(weather), "--°");
-    }
+    /* weather: Open-Meteo cache first, else first temperature-typed point, else placeholder. */
+    char weather[24] = {};
+    char weather_sub[64] = {};
+    const char *icon_id = "clear_day";
+    weather_capsule_summary(weather, sizeof(weather), weather_sub, sizeof(weather_sub), &icon_id);
+    weather_set_icon_img(s_strip_weather_icon, s_strip_weather_icon_src, sizeof(s_strip_weather_icon_src),
+                         icon_id, s_shell.status_strip.weather_dot);
     strip_set(s_strip_weather, weather, s_shell.theme.text);
-    strip_set(s_strip_weather_sub, "", s_shell.theme.dim);
+    strip_set(s_strip_weather_sub,
+              strcmp(weather_sub, lcd_tr(LCD_STR_BADGE_WEATHER)) == 0 ? "" : weather_sub,
+              s_shell.theme.dim);
 
     minihub_net_iface_status_t wifi {};
     const esp_err_t wifi_err = minihub_net_get_iface_status(MINIHUB_NET_IF_WIFI, &wifi);
@@ -16642,9 +16689,7 @@ bool setup_lcd_ui_mount()
         esp_timer_start_periodic(s_clock_timer, 1000 * 1000);
     }
 
-    if (kLocalMapEnabled) {
-        (void)minihub_web_refresh_geo_async();
-    }
+    (void)minihub_web_refresh_geo_async();
     /* Shell only here: first overview fill was ~4.5s for 32 cards and used to
      * run under BootLvglHold, so the user kept seeing splash until cards done.
      * Show the empty overview chrome now; fill cards on the next worker tick

@@ -1,5 +1,5 @@
 /* MiniHub web — startup */
-window.mhWebBuild = '2026-12-14-15:22:00';
+window.mhWebBuild = '2026-12-24-00:50:00';
 // Replaced by minify_web_assets.py from CONFIG_MINIHUB_WEB_VERSION (never edit by hand):
 window.mhWebVersion = 'dev';
 
@@ -455,3 +455,309 @@ if (updateHintClose) updateHintClose.addEventListener('click', dismissUpdateHint
 pollUpdateHint();
 setInterval(pollUpdateHint, 60000);
 if (typeof loadTimezone === 'function') loadTimezone();
+
+const PHONE_SYNC_SESSION_KEY = 'mh_sync_prompted_v1';
+const PHONE_SYNC_TIME_DRIFT_MS = 10000;
+const PHONE_SYNC_LOC_EPS = 0.01;
+let pendingPhoneSync = null;
+
+function formatBrowserUtcOffset() {
+    const eastMin = -new Date().getTimezoneOffset();
+    if (!Number.isFinite(eastMin) || eastMin < -12 * 60 || eastMin > 14 * 60 || (eastMin % 15) !== 0) {
+        return '';
+    }
+    if (eastMin === 0) return 'UTC';
+    const sign = eastMin > 0 ? '+' : '-';
+    const absMin = Math.abs(eastMin);
+    const h = Math.floor(absMin / 60);
+    const m = absMin % 60;
+    return m === 0 ? ('UTC' + sign + h) : ('UTC' + sign + h + ':' + String(m).padStart(2, '0'));
+}
+
+function formatLocalDateTime(ms) {
+    const d = new Date(ms);
+    const p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+        p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+const PORTAL_LOCATE_URL = 'https://minihub.espressif.com/locate/';
+
+async function probePortalLocate(timeoutMs) {
+    if (navigator.onLine === false) return false;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, timeoutMs || 2000);
+    try {
+        await fetch(PORTAL_LOCATE_URL, {
+            method: 'GET',
+            mode: 'no-cors',
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+        });
+        return true;
+    } catch (e) {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function openPortalLocate() {
+    const ret = location.origin + location.pathname + location.search;
+    const rawLang = (typeof lang !== 'undefined' && lang) ? String(lang) : (navigator.language || 'zh');
+    const qLang = rawLang.toLowerCase().startsWith('en') ? 'en' : 'zh';
+    // If the navigation stalls (no route to the portal), warn in-place instead
+    // of leaving the user staring at a loading page. Cleared on pagehide when
+    // the navigation actually commits.
+    const slowTimer = setTimeout(() => {
+        if (typeof toast === 'function') toast(t('sync.portal_unreachable'), true);
+        const okBtn = document.getElementById('phone-sync-ok');
+        if (okBtn) {
+            okBtn.disabled = false;
+            okBtn.textContent = t('sync.confirm');
+        }
+    }, 8000);
+    window.addEventListener('pagehide', () => clearTimeout(slowTimer), { once: true });
+    location.href = PORTAL_LOCATE_URL + '?return=' + encodeURIComponent(ret) + '&lang=' + qLang;
+}
+
+async function consumePortalLocateHash() {
+    const raw = (location.hash || '').replace(/^#/, '');
+    if (!raw || !raw.includes('mh_loc=')) return false;
+    const params = new URLSearchParams(raw);
+    const locStr = params.get('mh_loc');
+    try {
+        history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) {}
+    if (!locStr) return false;
+    const parts = locStr.split(',');
+    if (parts.length !== 2) return false;
+    const lat = Number(parts[0]);
+    const lon = Number(parts[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
+        lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return false;
+    }
+    try {
+        const r = await fetch('/api/location', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat, lon, source: 'phone' })
+        });
+        if (r.ok) {
+            if (typeof geoLoc !== 'undefined') geoLoc = null;
+            phoneSyncMarkDone();
+            if (typeof toast === 'function') toast(t('sync.gps_saved'));
+            return true;
+        }
+    } catch (e) {}
+    if (typeof toast === 'function') toast(t('sync.failed'), true);
+    return false;
+}
+
+function collectBrowserLocation() {
+    const gpsPromise = (window.isSecureContext && navigator.geolocation)
+        ? new Promise(resolve => {
+            navigator.geolocation.getCurrentPosition(
+                pos => resolve({
+                    lat: pos.coords.latitude,
+                    lon: pos.coords.longitude,
+                    via: 'gps',
+                    source: 'phone'
+                }),
+                () => resolve(null),
+                { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+            );
+        })
+        : Promise.resolve(null);
+
+    return gpsPromise.then(async gps => {
+        if (gps) return gps;
+        try {
+            await fetch('/api/location?refresh=1', { cache: 'no-store' });
+            for (let i = 0; i < 8; i++) {
+                const r = await fetch('/api/location', { cache: 'no-store' });
+                if (r.ok) {
+                    const d = await r.json();
+                    if (d && d.ok && typeof d.lat === 'number' && typeof d.lon === 'number') {
+                        return {
+                            lat: d.lat,
+                            lon: d.lon,
+                            city: d.city || '',
+                            region: d.region || '',
+                            country: d.country || '',
+                            via: 'ip',
+                            source: 'phone'
+                        };
+                    }
+                }
+                await new Promise(resolve => setTimeout(resolve, 400));
+            }
+        } catch (e) {}
+        return null;
+    });
+}
+
+function phoneSyncMarkDone() {
+    try { sessionStorage.setItem(PHONE_SYNC_SESSION_KEY, '1'); } catch (e) {}
+}
+
+function phoneSyncDismiss() {
+    const modal = document.getElementById('phone-sync-modal');
+    if (modal) modal.hidden = true;
+    pendingPhoneSync = null;
+    phoneSyncMarkDone();
+}
+
+async function phoneSyncConfirm() {
+    if (!pendingPhoneSync) return phoneSyncDismiss();
+    const state = pendingPhoneSync;
+    const okBtn = document.getElementById('phone-sync-ok');
+    if (okBtn) {
+        okBtn.disabled = true;
+        okBtn.textContent = t('sync.syncing');
+    }
+    try {
+        const tasks = [];
+        if (state.timeChanged || state.tzChanged) {
+            const payload = {};
+            if (state.timeChanged) payload.epoch_ms = Date.now();
+            if (state.tzChanged && state.tz) payload.timezone = state.tz;
+            tasks.push(fetch('/api/system/time', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }));
+        }
+        if (!state.offerPortalGps && state.locChanged && state.loc) {
+            const locPayload = {
+                lat: state.loc.lat,
+                lon: state.loc.lon,
+                source: state.loc.source || 'phone'
+            };
+            if (state.loc.city) locPayload.city = state.loc.city;
+            if (state.loc.region) locPayload.region = state.loc.region;
+            if (state.loc.country) locPayload.country = state.loc.country;
+            tasks.push(fetch('/api/location', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(locPayload)
+            }));
+        }
+        const probePromise = state.offerPortalGps ? probePortalLocate(2000) : Promise.resolve(false);
+        const [results, portalOk] = await Promise.all([
+            tasks.length ? Promise.all(tasks) : Promise.resolve([]),
+            probePromise
+        ]);
+        const allOk = results.every(r => r && r.ok);
+        if (allOk) {
+            if (typeof loadTimezone === 'function' && state.tzChanged) loadTimezone();
+            if (typeof geoLoc !== 'undefined' && state.locChanged) geoLoc = null;
+            if (state.offerPortalGps) {
+                if (!portalOk) {
+                    if (typeof toast === 'function') toast(t('sync.portal_unreachable'), true);
+                    phoneSyncDismiss();
+                    return;
+                }
+                openPortalLocate();
+                return;
+            }
+            if (typeof toast === 'function') toast(t('sync.done'));
+            phoneSyncDismiss();
+        } else {
+            if (typeof toast === 'function') toast(t('sync.failed'), true);
+            if (okBtn) {
+                okBtn.disabled = false;
+                okBtn.textContent = t('sync.confirm');
+            }
+        }
+    } catch (e) {
+        if (typeof toast === 'function') toast(t('sync.failed'), true);
+        if (okBtn) {
+            okBtn.disabled = false;
+            okBtn.textContent = t('sync.confirm');
+        }
+    }
+}
+
+async function maybePromptPhoneSync() {
+    if (window.i18nReady) {
+        try { await window.i18nReady; } catch (e) {}
+    }
+
+    const portalSaved = await consumePortalLocateHash();
+
+    try {
+        if (sessionStorage.getItem(PHONE_SYNC_SESSION_KEY) === '1') return;
+    } catch (e) {}
+
+    const tz = formatBrowserUtcOffset();
+    const [loc, timeRes, locRes] = await Promise.all([
+        portalSaved ? Promise.resolve(null) : collectBrowserLocation(),
+        fetch('/api/system/time', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch('/api/location', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
+    ]);
+
+    const nowMs = Date.now();
+    const timeChanged = !!(timeRes && timeRes.ok &&
+        (!timeRes.synced || Math.abs(nowMs - Number(timeRes.epoch_ms || 0)) > PHONE_SYNC_TIME_DRIFT_MS));
+    const tzChanged = !!(tz && timeRes && timeRes.ok && tz !== String(timeRes.timezone || ''));
+    const locChanged = !!(loc && (!locRes || !locRes.ok ||
+        Math.abs(loc.lat - Number(locRes.lat)) > PHONE_SYNC_LOC_EPS ||
+        Math.abs(loc.lon - Number(locRes.lon)) > PHONE_SYNC_LOC_EPS));
+    const hubHasPhoneLoc = !!(locRes && locRes.ok && (locRes.source === 'phone' || locRes.source === 'manual'));
+    const offerPortalGps = !window.isSecureContext && !portalSaved && !hubHasPhoneLoc;
+
+    if (!timeChanged && !tzChanged && !locChanged && !offerPortalGps) {
+        phoneSyncMarkDone();
+        return;
+    }
+
+    const modal = document.getElementById('phone-sync-modal');
+    const rowsEl = document.getElementById('phone-sync-rows');
+    const okBtn = document.getElementById('phone-sync-ok');
+    const gpsBtn = document.getElementById('phone-sync-gps-btn');
+    if (!modal || !rowsEl) return;
+
+    const rows = [];
+    const safeEsc = typeof esc === 'function' ? esc : s => String(s);
+    if (timeChanged) {
+        rows.push('<div><b>' + safeEsc(t('sync.time')) + '：</b>' + safeEsc(formatLocalDateTime(nowMs)) + '</div>');
+    }
+    if (tzChanged) {
+        rows.push('<div><b>' + safeEsc(t('sync.timezone')) + '：</b>' + safeEsc(tz) + '</div>');
+    }
+    if (offerPortalGps) {
+        rows.push('<div><b>' + safeEsc(t('sync.location')) + '：</b>' + safeEsc(t('sync.source_gps')) + '</div>');
+    } else if (locChanged && loc) {
+        const srcLbl = loc.via === 'gps' ? t('sync.source_gps') : t('sync.source_ip');
+        const place = [loc.city, loc.region].filter(Boolean).join(', ');
+        const coord = loc.lat.toFixed(4) + ', ' + loc.lon.toFixed(4);
+        const text = place ? (place + ' (' + coord + ') · ' + srcLbl) : (coord + ' · ' + srcLbl);
+        rows.push('<div><b>' + safeEsc(t('sync.location')) + '：</b>' + safeEsc(text) + '</div>');
+    }
+
+    rowsEl.innerHTML = rows.join('');
+    if (gpsBtn) {
+        gpsBtn.hidden = true;
+    }
+    if (okBtn) {
+        okBtn.hidden = false;
+        okBtn.disabled = false;
+        okBtn.textContent = t('sync.confirm');
+    }
+    pendingPhoneSync = { timeChanged, tzChanged, locChanged, offerPortalGps, tz, loc };
+    modal.hidden = false;
+}
+
+maybePromptPhoneSync();
+
+// Returning from the portal via Back (bfcache restore) does not rerun JS, so
+// reset the confirm button that phoneSyncConfirm() disabled before jumping.
+window.addEventListener('pageshow', () => {
+    const okBtn = document.getElementById('phone-sync-ok');
+    if (okBtn && typeof t === 'function') {
+        okBtn.disabled = false;
+        okBtn.textContent = t('sync.confirm');
+    }
+});

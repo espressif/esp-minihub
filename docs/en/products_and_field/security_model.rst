@@ -3,9 +3,11 @@ Security model
 
 :link_to_translation:`zh_CN:[中文]`
 
-Today, Web login limits access to the console and protected APIs only; HTTP is not
-encrypted. The MQTT Broker is on by default and allows anonymous clients. Before
-shipment, set access control per :doc:`/device_connectivity/mqtt`, or disable an unused Broker.
+Today, Web login limits access to the console and protected APIs only. By default the
+console is plain HTTP and is not encrypted; it serves HTTPS only when the operator has
+provisioned a certificate and key (see Transport and updates). The MQTT Broker is on by default
+and allows anonymous clients. Before shipment, set access control per
+:doc:`/device_connectivity/mqtt`, or disable an unused Broker.
 
 Login and sessions
 ------------------
@@ -49,10 +51,13 @@ store secrets in those files. These APIs need no authentication:
 Transport and updates
 ---------------------
 
-The Host serves plain HTTP. Passwords, Bearer tokens, and configuration travel in cleartext.
-Restrict guest access to the Hub. Remote access can use VPN, a reverse proxy, or
+By default the Host serves plain HTTP on port 80, so passwords, Bearer tokens, and
+configuration travel in cleartext. When both ``/data/config/web_https_cert.pem`` and
+``/data/config/web_https_key.pem`` are present and valid, the Host serves HTTPS on port
+443 instead and sets the session cookie with ``Secure``. The firmware never generates
+a certificate. Restrict guest access to the Hub. Remote access can use VPN, a reverse proxy, or
 :doc:`/networking_and_remote_access/tailscale`, with Hub login and network ACLs still in place. Tailscale protects the
-tunnel; the Hub still uses HTTP on the device.
+tunnel; the Hub still serves its own console on the device.
 
 Publish firmware, assets, and plugins from controlled HTTPS servers. The download URL
 decides what the Hub writes. Assets, Web, and LCD UI verify ``sha256`` before replacing

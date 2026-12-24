@@ -566,6 +566,45 @@ GET 返回 ``{"display_name":"..."}``。POST 请求体为
    * **HTTP 200** — ``{"display_name":"..."}``
    * **HTTP 400** — 缺少、为空或非法的 ``display_name``
 
+GET /api/system/time
+~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``GET /api/system/time``
+
+返回 Hub 当前系统时间与生效的固定偏移时区。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — ``{"ok":true,"epoch_ms":...,"synced":true,"timezone":"UTC+8"}``。
+
+POST /api/system/time
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/system/time``
+
+通过 ``settimeofday()`` 校准 Hub 系统时间，并可选更新固定偏移时区。
+
+.. container:: mh-api-block mh-api-parameters
+
+   **参数（JSON 请求体，最大 256 字节）**
+
+   * ``epoch_ms`` （可选，数字）：毫秒级 Unix 时间戳（2024-01-01 至 2100-01-01 UTC）。
+   * ``timezone`` （可选，字符串）：固定偏移时区 ID，如 ``UTC``、``UTC+8``、``UTC-5`` 或
+     ``UTC+5:30``。``epoch_ms`` 与 ``timezone`` 至少提供一个。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — 更新后的 ``{"ok":true,"epoch_ms":...,"synced":...,"timezone":"..."}``
+   * **HTTP 400** — 两项均缺失、``epoch_ms`` 越界或 ``timezone`` 无效
+
 GET /api/location
 ~~~~~~~~~~~~~~~~~
 
@@ -573,19 +612,101 @@ GET /api/location
 
    ``GET /api/location``
 
-按公网 IP 估算位置，结果来自缓存。定位和地图功能只在
-``CONFIG_MINIHUB_LOCAL_MAP`` 打开时编进固件（缺省关闭）。关闭时处理函数返回
-``ok: false``，不会访问定位或地图服务。选项打开时 ``?refresh=1`` 启动后台
-刷新，本次响应仍是缓存值。
+返回 Hub 当前的位置信息，数据来自缓存。位置来源按以下优先级生效：
+
+1. 通过 ``POST /api/location`` 上报的坐标（保存在 ``/data/config/location.json``，重启保留）。
+2. 公网 IP 自动定位（默认作为兜底启用，用于未上报坐标时自动获取城市与天气）。
+
+未上报过坐标时，带 ``?refresh=1`` 或缓存过期会触发一次后台 IP 定位刷新，
+本次响应仍立即返回当前缓存。
 
 .. container:: mh-api-block mh-api-returns
 
    **返回**
 
-   * **HTTP 200** — ``ok`` 在首次查询成功前为 false，``CONFIG_MINIHUB_LOCAL_MAP``
-     关闭时也为 false。``ok`` 为 true 时还有 ``lat``、``lon``、``city``、
-     ``region``、``country``、``address``、``map_provider`` （``amap`` 或
-     ``osm``）和 ``public_ip``。选项打开且 Hub 有地址时带 ``local_ip``。
+   * **HTTP 200** — 未保存坐标且无 IP 定位结果时 ``ok`` 为 ``false``。``ok`` 为 ``true`` 时包含
+     ``source`` （``phone``、``manual`` 或 ``ip``）、``lat``、``lon``，已知时还带 ``city``、
+     ``region``、``country``、``address`` 与 ``public_ip``。Hub 有 IPv4 地址时带 ``local_ip``。
+
+POST /api/location
+~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/location``
+
+将坐标持久化到 ``/data/config/location.json``。未提供 ``city`` 时在后台异步调用 BigDataCloud
+逆地理编码补全城市信息。
+
+.. container:: mh-api-block mh-api-parameters
+
+   **参数（JSON 请求体，最大 512 字节）**
+
+   * ``lat`` （必填，数字）：纬度，范围 ``[-90, 90]``。
+   * ``lon`` （必填，数字）：经度，范围 ``[-180, 180]``。
+   * ``source`` （可选，字符串）：``phone`` 或 ``manual`` （默认 ``manual``）。
+   * ``city``、``region``、``country`` （可选，字符串）：已解析的地名字段。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — ``{"ok":true,"source":"...","lat":...,"lon":...}``
+   * **HTTP 400** — JSON 无效或 ``lat`` / ``lon`` 越界
+
+DELETE /api/location
+~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``DELETE /api/location``
+
+删除 ``/data/config/location.json`` 并清除手动坐标，随后恢复公网 IP 定位兜底。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — ``{"ok":true}``
+
+GET /api/weather
+~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``GET /api/weather``
+
+返回当前坐标对应的缓存天气数据，由后台异步向 Open-Meteo 拉取，不阻塞 HTTP 服务。
+缓存有效期 30 分钟，失败退避 60 秒；坐标偏移超过 0.01 度时自动失效。带 ``?refresh=1`` 可触发后台
+刷新，同时立即返回当前缓存。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — 无坐标时返回 ``{"ok":false,"pending":false,"error":"no_location"}``。
+   * **HTTP 200** — 有坐标时返回 ``ok`` （已有缓存时为 ``true``）、``pending`` （正在拉取时为
+     ``true``）、可选 ``stale``、``location`` （``lat``、``lon`` 及可选 ``city`` / ``region`` /
+     ``country`` / ``source``）、``timezone``、``current`` （``temperature_c``、
+     ``apparent_temperature_c``、``humidity_pct``、``wind_speed_kmh``、WMO ``weather_code``、
+     ``is_day``）和 ``daily`` （最多 3 天，含 ``date``、``weather_code``、``temp_max_c``、
+     ``temp_min_c``）。
+
+POST /api/weather/refresh
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/weather/refresh``
+
+手动触发一次基于当前坐标的异步 Open-Meteo 天气刷新。
+
+.. container:: mh-api-block mh-api-returns
+
+   **返回**
+
+   * **HTTP 200** — ``{"result":"pending"}`` 表示已发起，``{"result":"busy"}`` 表示已有请求在进行，
+     ``{"result":"no_location"}`` 表示尚未设置坐标，``{"result":"offline"}`` 表示 Hub 未联网。
 
 .. _rest-net-config:
 
