@@ -198,9 +198,11 @@ class LcdManifestTest(unittest.TestCase):
         manifests = (lcd_product().get("component_manifests") or {}).get("minihub_lcd") or {}
         self.assertNotIn("espressif/brookesia_hal_boards", manifests.get("dependencies") or {})
 
-    def test_gui_lvgl_pinned_to_the_measured_floor(self):
+    def test_gui_lvgl_pinned_exact(self):
+        """0.8.11 needs a brookesia_gui_interface newer than the published
+        0.8.8 (click_area/CommonClickArea), so pin the measured 0.8.10."""
         deps = lcd_product().get("idf_dependencies") or {}
-        self.assertEqual(deps.get("espressif/brookesia_gui_lvgl"), ">=0.8.6,<0.9")
+        self.assertEqual(deps.get("espressif/brookesia_gui_lvgl"), "0.8.10")
         self.assertEqual(deps.get("espressif/esp_lvgl_adapter"), "0.6.*")
 
     def test_sibling_brookesia_packages_stay_on_the_measured_08_series(self):
