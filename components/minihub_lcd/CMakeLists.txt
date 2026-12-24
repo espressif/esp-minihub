@@ -5,12 +5,13 @@ if(CONFIG_MINIHUB_LCD_UI)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     # Brookesia/LVGL come from application/minihub_lcd main idf_component.yml
     # (not this shared component's yml — that stays empty so ordinary minihub
-    # never downloads lvgl). Fail early if the product forgot to pull them.
-    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/managed_components/espressif__brookesia_gui_lvgl"
-       AND NOT EXISTS "${CMAKE_SOURCE_DIR}/managed_components/lvgl__lvgl")
+    # never downloads lvgl). The espressif/brookesia_gui_lvgl local override
+    # lives in the shared components/ tree, so lvgl__lvgl in managed_components
+    # is the check that the LCD product actually pulled the stack.
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/managed_components/lvgl__lvgl")
         message(FATAL_ERROR
-            "MINIHUB_LCD_UI is enabled but esp-brookesia/lvgl are not in managed_components.\n"
-            "  Build product application/minihub_lcd (its main idf_component.yml pulls Brookesia).\n"
+            "MINIHUB_LCD_UI is enabled but lvgl is not in managed_components.\n"
+            "  Build product application/minihub_lcd (its main idf_component.yml pulls Brookesia/LVGL).\n"
             "  Ordinary application/minihub must leave CONFIG_MINIHUB_LCD_UI unset.")
     endif()
     idf_component_register(

@@ -7,8 +7,8 @@ menu "JS plugins"
 
     config MINIHUB_JS_WORKER_STACK_SIZE
         int "js_worker task stack size (bytes, PSRAM)"
-        default 65536
-        range 16384 131072
+        default 262144
+        range 16384 1048576
         depends on MINIHUB_JS_PLUGINS
         help
             FreeRTOS stack for the dedicated QuickJS worker. All JS_Eval /
@@ -45,8 +45,8 @@ menu "JS plugins"
 
     config MINIHUB_JS_WORKER_STACK_BUDGET
         int "QuickJS C-stack budget on js_worker (bytes)"
-        default 49152
-        range 8192 126976
+        default 245760
+        range 8192 1032192
         depends on MINIHUB_JS_PLUGINS
         help
             Passed to JS_SetMaxStackSize after JS_UpdateStackTop on
@@ -54,6 +54,7 @@ menu "JS plugins"
             deep script throws "Maximum call stack size exceeded" instead
             of a hardware stack-protection fault. A value greater than or
             equal to the task stack fails the build. Keep ~16 KB of
-            FreeRTOS headroom under the task stack.
+            FreeRTOS headroom under the task stack; the range ceiling
+            (1048576 - 16384) matches the 1 MiB task-stack ceiling.
 
 endmenu
