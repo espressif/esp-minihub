@@ -53,6 +53,7 @@
 #include "mbedtls/base64.h"
 #include "minihub_config.h"
 #include "minihub_core.h"
+#include "minihub_http_nb.h"
 #include "minihub_tz.h"
 #include "minihub_module.h"
 #include "minihub_paths.h"
@@ -1280,6 +1281,8 @@ static JSValue js_http_request(JSContext *ctx, JSValueConst this_val, int argc, 
         .buffer_size = 4096,
         .buffer_size_tx = 4096,
         .disable_auto_redirect = true,
+        .is_async = true,
+        .keep_alive_enable = true,
         /* Cloud APIs often return 401 for bad cookies/signatures — do not treat
          * that as an HTTP Basic/Digest challenge (would yield ESP_ERR_NOT_SUPPORTED). */
         .max_authorization_retries = -1,
@@ -1355,7 +1358,8 @@ static JSValue js_http_request(JSContext *ctx, JSValueConst this_val, int argc, 
     }
 
     const int64_t t0 = esp_timer_get_time();
-    esp_err_t err = esp_http_client_perform(client);
+    const int timeout_ms = cfg.timeout_ms > 0 ? cfg.timeout_ms : 15000;
+    esp_err_t err = minihub_http_perform(client, timeout_ms);
     int status = esp_http_client_get_status_code(client);
     /* Transport failure (no status): throw. Soft HTTP errors (401/403/5xx): return
      * status+body so JS can handle them — esp_http_client may return ESP_FAIL after
@@ -1646,6 +1650,8 @@ static esp_err_t js_http_perform(const js_http_req_t *req, js_http_res_t *res)
         .buffer_size = 4096,
         .buffer_size_tx = 4096,
         .disable_auto_redirect = true,
+        .is_async = true,
+        .keep_alive_enable = true,
         .max_authorization_retries = -1,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = js_http_event_handler,
@@ -1677,7 +1683,7 @@ static esp_err_t js_http_perform(const js_http_req_t *req, js_http_res_t *res)
         esp_http_client_set_post_field(client, req->body, (int)strlen(req->body));
     }
     const int64_t t0 = esp_timer_get_time();
-    esp_err_t err = esp_http_client_perform(client);
+    esp_err_t err = minihub_http_perform(client, cfg.timeout_ms);
     int status = esp_http_client_get_status_code(client);
     res->err = err;
     res->status = status;

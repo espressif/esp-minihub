@@ -18,8 +18,11 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
@@ -188,29 +191,6 @@ void minihub_net_refresh_default_netif(void)
     refresh_default_netif();
 }
 
-/** If DHCP only gave one DNS (often the router), add a public backup for resolve failures. */
-static void ensure_dns_backup(esp_netif_t *netif)
-{
-    if (!netif) {
-        return;
-    }
-    esp_netif_dns_info_t backup = {0};
-    if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &backup) == ESP_OK &&
-        backup.ip.type == ESP_IPADDR_TYPE_V4 && backup.ip.u_addr.ip4.addr != 0) {
-        return;
-    }
-    /* AliDNS — better reachability than 8.8.8.8 on many CN networks. */
-    esp_netif_dns_info_t dns = {0};
-    dns.ip.type = ESP_IPADDR_TYPE_V4;
-    dns.ip.u_addr.ip4.addr = ESP_IP4TOADDR(223, 5, 5, 5);
-    esp_err_t err = esp_netif_set_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "set DNS backup 223.5.5.5 failed: %s", esp_err_to_name(err));
-        return;
-    }
-    ESP_LOGI(TAG, "DNS backup set to 223.5.5.5");
-}
-
 static void on_got_ip(const char *ifname, esp_netif_t *netif)
 {
     if (s_net_eg) {
@@ -219,7 +199,8 @@ static void on_got_ip(const char *ifname, esp_netif_t *netif)
 
     refresh_default_netif();
 
-    ensure_dns_backup(netif);
+    minihub_net_cfg_reapply_dns(netif);
+    minihub_net_cfg_ensure_dns_fallback(netif);
     ESP_LOGI(TAG, "%s got IP", ifname ? ifname : "netif");
     log_netif_dns(ifname ? ifname : "netif", netif);
     minihub_rainmaker_notify_got_ip();
@@ -688,6 +669,8 @@ fail:
 }
 #endif /* ETH */
 
+static void dns_health_task(void *arg);
+
 esp_err_t minihub_net_init(void)
 {
     if (s_started) {
@@ -754,6 +737,9 @@ esp_err_t minihub_net_init(void)
              0
 #endif
     );
+    if (xTaskCreate(dns_health_task, "dns_health", 4096, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGW(TAG, "dns health task create failed");
+    }
     return ESP_OK;
 }
 
@@ -916,15 +902,93 @@ esp_netif_t *minihub_net_wifi_netif(void)
 #endif
 }
 
+/* Every third health tick, resolve a real hostname so a connected-but-dead
+ * Wi-Fi data plane can be detected. getaddrinfo() is the probe the stall
+ * watchdog consumes; the periodic DNS slot dump is gone. */
+static int s_last_host_gai = -1; /* -1 = no real hostname probe this tick */
+
+static void dns_health_dump(bool probe_host)
+{
+    s_last_host_gai = -1;
+    if (!probe_host) {
+        return;
+    }
+    struct addrinfo hints = {0};
+    struct addrinfo *res = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    int host_gai = getaddrinfo("minihub.espressif.com", "443", &hints, &res);
+    if (host_gai == 0 && res) {
+        freeaddrinfo(res);
+    }
+    s_last_host_gai = host_gai;
+}
+
+#if CONFIG_MINIHUB_NET_WIFI_STA
+/* Connected-but-dead Wi-Fi data plane: the STA stays associated (beacons and
+ * RSSI look fine, no STA_DISCONNECTED event) but unicast RX/TX stops, so DNS
+ * queries to both primary and fallback servers time out and TCP connects hit
+ * ETIMEDOUT. The existing event handler only reconnects on STA_DISCONNECTED,
+ * so force one when real hostname resolution fails twice in a row (~60 s).
+ * Reconnecting resets both the AP's per-station state and driver BA/RX state. */
+#define DNS_STALL_TRIGGER_FAILS 2
+#define DNS_STALL_RESET_MIN_MS  90000
+static uint8_t s_dns_fail_streak;
+static int64_t s_last_wifi_reset_us = -(int64_t)DNS_STALL_RESET_MIN_MS * 1000;
+#endif
+
+static void dns_health_task(void *arg)
+{
+    (void)arg;
+    uint32_t tick = 0;
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(10000));
+        bool probe_host = (++tick % 3) == 0;
+        /* DHCP renew does not always post GOT_IP. IDF owns the lwIP DNS
+         * callback slot, so restore custom DNS here if a renew wrote over it. */
+#if CONFIG_MINIHUB_NET_WIFI_STA
+        minihub_net_cfg_reapply_dns(s_sta_netif);
+#endif
+#if CONFIG_MINIHUB_NET_ETH
+        minihub_net_cfg_reapply_dns(minihub_net_eth_netif());
+#endif
+        dns_health_dump(probe_host);
+#if CONFIG_MINIHUB_NET_WIFI_STA
+        if (!probe_host) {
+            continue;
+        }
+        /* Shared probe result from dns_health_dump (avoid a second lookup). */
+        if (s_last_host_gai == 0) {
+            s_dns_fail_streak = 0;
+        } else if (s_last_host_gai > 0) {
+            s_dns_fail_streak++;
+        }
+        if (s_dns_fail_streak >= DNS_STALL_TRIGGER_FAILS &&
+            !s_wifi_hold_reconnect && !s_wifi_sta_disabled &&
+            netif_has_ip(s_sta_netif) &&
+            (esp_timer_get_time() - s_last_wifi_reset_us) >=
+                (int64_t)DNS_STALL_RESET_MIN_MS * 1000) {
+            s_last_wifi_reset_us = esp_timer_get_time();
+            s_dns_fail_streak = 0;
+            ESP_LOGW(TAG, "dns health: Wi-Fi data-plane stall (%u probes failed), forcing reassociation",
+                     (unsigned)DNS_STALL_TRIGGER_FAILS);
+            (void)esp_wifi_disconnect();
+        }
+#endif
+    }
+}
+
 void minihub_net_dns_probe(const char *hostname)
 {
+    dns_health_dump(false);
     esp_netif_t *netif = minihub_net_get_netif();
     if (!netif) {
         ESP_LOGW(TAG, "dns_probe: no netif with IP (hostname=%s)", hostname ? hostname : "(none)");
         return;
     }
     /* Without SET_DNS_PER_DEFAULT_NETIF, get_dns_info reads lwIP dns_getserver(). */
-    ensure_dns_backup(netif);
+    minihub_net_cfg_reapply_dns(netif);
+    minihub_net_cfg_ensure_dns_fallback(netif);
     const char *ifkey = esp_netif_get_ifkey(netif);
     log_netif_dns(ifkey ? ifkey : "netif", netif);
 
@@ -1130,7 +1194,7 @@ esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool 
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Wi-Fi set_config: %s (saved for next start)", esp_err_to_name(err));
         (void)esp_wifi_connect();
-        return ESP_OK;
+        return err;
     }
     err = esp_wifi_connect();
     if (err != ESP_OK && err != ESP_ERR_WIFI_CONN) {

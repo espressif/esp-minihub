@@ -4622,28 +4622,35 @@ static void poll_overview_auth_status_unlocked()
     if (!minihub_module_pick_auth_adapter(auth_adapter, sizeof(auth_adapter))) {
         return;
     }
-    s_auth_logged_in = false;
     char logged_out[32] = {};
     snprintf(logged_out, sizeof(logged_out), "%s",
              lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN));
     (void)minihub_module_ui_label(auth_adapter, "logged_out", logged_out, sizeof(logged_out));
-    strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
     cJSON *result = nullptr;
-    if (minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result) == ESP_OK && result) {
-        const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
-        const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
-        const cJSON *region = cJSON_GetObjectItem(result, "region");
-        if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
-            s_auth_logged_in = true;
-            if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
-                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s",
-                         uid->valuestring, region->valuestring);
-            } else {
-                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
-            }
-        }
-        cJSON_Delete(result);
+    const esp_err_t err = minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result);
+    if (err != ESP_OK || !result) {
+        /* Keep the last known state: a transient status RPC failure while the
+         * JS worker is busy syncing must not look like a logout (which would
+         * reset s_auth_auto_sync_done and re-open the home picker after sync). */
+        return;
     }
+    const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
+    const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
+    const cJSON *region = cJSON_GetObjectItem(result, "region");
+    if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
+        s_auth_logged_in = true;
+        if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
+            snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s",
+                     uid->valuestring, region->valuestring);
+        } else {
+            snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
+        }
+    } else {
+        s_auth_logged_in = false;
+        strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
+        s_auth_acct[sizeof(s_auth_acct) - 1] = '\0';
+    }
+    cJSON_Delete(result);
 }
 
 static void schedule_overview_auth_poll()
@@ -12136,14 +12143,15 @@ static void refresh_system_wifi(bool light, const WifiCredentials &credentials)
         const bool same_iface =
             retained && s_wifi_iface_painted && s_wifi_iface.dhcp == dhcp && s_wifi_iface.up == st.up &&
             strcmp(s_wifi_iface.ip, st.ip) == 0 && strcmp(s_wifi_iface.gw, st.gw) == 0 &&
-            strcmp(s_wifi_iface.netmask, st.netmask) == 0 && strcmp(s_wifi_iface.dns_main, st.dns_main) == 0;
+            strcmp(s_wifi_iface.netmask, st.netmask) == 0 && strcmp(s_wifi_iface.dns_main, st.dns_main) == 0 &&
+            strcmp(s_wifi_iface.dns_cfg_main, st.dns_cfg_main) == 0;
         /* Brookesia set_binding_value is ~50ms+ per field even when unchanged. */
         if (!same_iface) {
             s_net_static = !dhcp;
             s_net_ip = st.ip;
             s_net_gw = st.gw;
             s_net_mask = st.netmask;
-            s_net_dns = st.dns_main;
+            s_net_dns = st.dns_cfg_main;
             std::vector<gui::BindingValueUpdate> updates;
             auto append_changed = [&](const char *path, const char *key, const std::string &value) {
                 if (read_text_input(path) != value) {
@@ -12197,11 +12205,12 @@ void apply_wifi_dhcp_field_visibility()
     set_label_text(LCD_VIEW_SYSTEM_NET_MODE,
                    s_net_static ? lcd_tr(LCD_STR_WIFI_MODE_MANUAL)
                                 : lcd_tr(LCD_STR_WIFI_MODE_AUTO));
-    /* Rows stay visible; only the manual TextInputs toggle. */
+    /* Rows stay visible; only the static address TextInputs toggle. DNS is
+     * editable independently of DHCP/static mode. */
     set_view_hidden(LCD_VIEW_SYSTEM_NET_IP, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_NET_GW, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_NET_MASK, hide_input);
-    set_view_hidden(LCD_VIEW_SYSTEM_NET_DNS, hide_input);
+    set_view_hidden(LCD_VIEW_SYSTEM_NET_DNS, false);
     if (!hide_input && !s_wifi_inputs_shown) {
         silence_net_textinputs_deferred();
     }
@@ -12218,7 +12227,7 @@ void apply_eth_dhcp_field_visibility()
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_IP, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_GW, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_MASK, hide_input);
-    set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_DNS, hide_input);
+    set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_DNS, false);
     if (!hide_input && !s_eth_inputs_shown) {
         silence_net_textinputs_deferred();
     }
@@ -12266,7 +12275,7 @@ static void refresh_system_eth(bool light)
     s_eth_ip = eth.ip;
     s_eth_gw = eth.gw;
     s_eth_mask = eth.netmask;
-    s_eth_dns = eth.dns_main;
+    s_eth_dns = eth.dns_cfg_main;
     if (!s_eth_mode_touched) {
         s_eth_static = false; /* 默认自动 */
     }
@@ -12732,6 +12741,12 @@ static void handle_net_save()
     strncpy(cfg.gw, gw.c_str(), sizeof(cfg.gw) - 1);
     strncpy(cfg.netmask, mask.c_str(), sizeof(cfg.netmask) - 1);
     strncpy(cfg.dns_main, dns.c_str(), sizeof(cfg.dns_main) - 1);
+    if (!dns.empty()) {
+        minihub_net_iface_status_t st{};
+        if (minihub_net_get_iface_status(MINIHUB_NET_IF_WIFI, &st) == ESP_OK) {
+            strncpy(cfg.dns_backup, st.dns_cfg_backup, sizeof(cfg.dns_backup) - 1);
+        }
+    }
     const esp_err_t err = minihub_net_set_iface_config(MINIHUB_NET_IF_WIFI, &cfg);
     with_lvgl_lock([err]() {
         show_alert(lcd_tr(LCD_STR_WIFI_NET_SAVE),
@@ -12763,6 +12778,12 @@ static void handle_eth_net_save()
     strncpy(cfg.gw, gw.c_str(), sizeof(cfg.gw) - 1);
     strncpy(cfg.netmask, mask.c_str(), sizeof(cfg.netmask) - 1);
     strncpy(cfg.dns_main, dns.c_str(), sizeof(cfg.dns_main) - 1);
+    if (!dns.empty()) {
+        minihub_net_iface_status_t st{};
+        if (minihub_net_get_iface_status(MINIHUB_NET_IF_ETH, &st) == ESP_OK) {
+            strncpy(cfg.dns_backup, st.dns_cfg_backup, sizeof(cfg.dns_backup) - 1);
+        }
+    }
     const esp_err_t err = minihub_net_set_iface_config(MINIHUB_NET_IF_ETH, &cfg);
     with_lvgl_lock([err]() {
         show_alert(lcd_tr(LCD_STR_WIFI_NET_SAVE),
@@ -16544,6 +16565,7 @@ static void clock_timer_cb(void *)
 void stop_lcd_point_events()
 {
     minihub_event_bus_unsubscribe("point.updated", on_point_event);
+    minihub_event_bus_unsubscribe("point.online", on_point_event);
     minihub_event_bus_unsubscribe("point.registered", on_point_event);
     minihub_event_bus_unsubscribe("point.unregistered", on_point_event);
     minihub_event_bus_unsubscribe("hub.reloaded", on_point_event);
@@ -16794,6 +16816,7 @@ bool setup_lcd_ui_mount()
     if (esp_timer_create(&coalesce_args, &s_coalesce_timer) == ESP_OK) {
         bool all = true;
         all &= minihub_event_bus_subscribe("point.updated", on_point_event, nullptr) == ESP_OK;
+        all &= minihub_event_bus_subscribe("point.online", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("point.registered", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("point.unregistered", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("hub.reloaded", on_point_event, nullptr) == ESP_OK;

@@ -5,6 +5,7 @@
  */
 
 #include "minihub_ota.h"
+#include "minihub_http_nb.h"
 #include "minihub_net.h"
 #include "minihub_task.h"
 #include "minihub_vibe.h"
@@ -504,6 +505,7 @@ static void url_ota_task(void *arg)
     esp_http_client_config_t config = {
         .url = url,
         .timeout_ms = 60000,
+        .is_async = true,
         .buffer_size = 4096,
         .keep_alive_enable = true,
     };
@@ -521,7 +523,7 @@ static void url_ota_task(void *arg)
         return;
     }
 
-    err = esp_http_client_open(client, 0);
+    err = minihub_http_open(client, 0, config.timeout_ms);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "http open: %s", esp_err_to_name(err));
         esp_http_client_cleanup(client);
@@ -533,7 +535,7 @@ static void url_ota_task(void *arg)
         return;
     }
 
-    int content_length = esp_http_client_fetch_headers(client);
+    int content_length = (int)minihub_http_fetch_headers(client, config.timeout_ms);
     int status = esp_http_client_get_status_code(client);
     if (status != 200) {
         ESP_LOGE(TAG, "HTTP status %d", status);
@@ -566,7 +568,7 @@ static void url_ota_task(void *arg)
     }
 
     while (1) {
-        int n = esp_http_client_read(client, buf, 4096);
+        int n = minihub_http_read(client, buf, 4096, config.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;

@@ -21,6 +21,15 @@ menu "Networking"
             console or POST /api/net/country are persisted in NVS and take
             precedence over this default.
 
+    config MINIHUB_NET_DNS_OVERRIDE
+        bool "Keep configured DNS across DHCP updates"
+        default y
+        select LWIP_DNS_SETSERVER_WITH_NETIF
+        help
+            Install a lwIP DNS hook so DHCP ACKs/renewals do not overwrite a
+            user-configured primary/backup DNS server. Required for DNS to be
+            configurable independently of DHCP/static IP mode.
+
     config MINIHUB_NET_WIFI_SOFTAP
         bool "Wi-Fi SoftAP in use (external stack)"
         default n

@@ -39,6 +39,7 @@
 #include "minihub_provision.h"
 #include "minihub_net_cfg.h"
 #include "minihub_core.h"
+#include "minihub_http_nb.h"
 #include "minihub_tz.h"
 #include "minihub_http_worker.h"
 #include "minihub_config.h"
@@ -1402,6 +1403,16 @@ static cJSON *iface_status_json(minihub_net_iface_t iface)
         }
         cJSON_AddItemToObject(o, "dns", dns);
     }
+    cJSON *dns_custom = cJSON_CreateArray();
+    if (dns_custom) {
+        if (st.dns_cfg_main[0]) {
+            cJSON_AddItemToArray(dns_custom, cJSON_CreateString(st.dns_cfg_main));
+        }
+        if (st.dns_cfg_backup[0]) {
+            cJSON_AddItemToArray(dns_custom, cJSON_CreateString(st.dns_cfg_backup));
+        }
+        cJSON_AddItemToObject(o, "dns_custom", dns_custom);
+    }
     return o;
 }
 
@@ -2430,6 +2441,7 @@ static esp_err_t geo_rev_worker_fn(void *arg)
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 8000,
+        .is_async = true,
         .buffer_size = 1024,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -2437,12 +2449,12 @@ static esp_err_t geo_rev_worker_fn(void *arg)
     if (!client) {
         return ESP_FAIL;
     }
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     const int status = esp_http_client_get_status_code(client);
 
     char *body = calloc(1, GEO_REV_HTTP_BUF_MAX);
@@ -2453,7 +2465,7 @@ static esp_err_t geo_rev_worker_fn(void *arg)
     }
     size_t total = 0;
     while (total < GEO_REV_HTTP_BUF_MAX - 1) {
-        int r = esp_http_client_read(client, body + total, GEO_REV_HTTP_BUF_MAX - 1 - total);
+        int r = minihub_http_read(client, body + total, GEO_REV_HTTP_BUF_MAX - 1 - total, cfg.timeout_ms);
         if (r < 0) {
             err = ESP_FAIL;
             break;
@@ -2687,6 +2699,7 @@ static esp_err_t fetch_ip_geo(geo_cache_t *out)
     esp_http_client_config_t cfg = {
         .url = GEO_API_URL,
         .timeout_ms = 8000,
+        .is_async = true,
         .buffer_size = 1024,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -2695,15 +2708,15 @@ static esp_err_t fetch_ip_geo(geo_cache_t *out)
         return ESP_FAIL;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     char body[512];
-    int n = esp_http_client_read_response(client, body, sizeof(body) - 1);
+    int n = minihub_http_read_response(client, body, sizeof(body) - 1, cfg.timeout_ms);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     if (n <= 0) {
@@ -3695,6 +3708,7 @@ static esp_err_t rules_http_get_body(const char *url, char **out_body, size_t *o
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 8000,
+        .is_async = true,
         .buffer_size = 4096,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -3703,13 +3717,13 @@ static esp_err_t rules_http_get_body(const char *url, char **out_body, size_t *o
         return ESP_ERR_NO_MEM;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     if (esp_http_client_get_status_code(client) != 200) {
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
@@ -3754,7 +3768,7 @@ static esp_err_t rules_http_get_body(const char *url, char **out_body, size_t *o
             esp_http_client_cleanup(client);
             return ESP_ERR_INVALID_SIZE;
         }
-        int n = esp_http_client_read(client, buf + total, (int)space);
+        int n = minihub_http_read(client, buf + total, (int)space, cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -3983,6 +3997,8 @@ static esp_err_t handle_api_rules_ai_chat(httpd_req_t *req)
         .url = url,
         .method = HTTP_METHOD_POST,
         .timeout_ms = 60000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 4096,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -3996,13 +4012,13 @@ static esp_err_t handle_api_rules_ai_chat(httpd_req_t *req)
     memset(auth_hdr, 0, sizeof(auth_hdr));
 
     const int post_len = (int)strlen(post_body);
-    err = esp_http_client_open(client, post_len);
+    err = minihub_http_open(client, post_len, cfg.timeout_ms);
     if (err != ESP_OK) {
         free(post_body);
         esp_http_client_cleanup(client);
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "upstream open");
     }
-    int w = esp_http_client_write(client, post_body, post_len);
+    int w = minihub_http_write(client, post_body, post_len, cfg.timeout_ms);
     free(post_body);
     post_body = NULL;
     if (w < 0 || w != post_len) {
@@ -4011,7 +4027,7 @@ static esp_err_t handle_api_rules_ai_chat(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "upstream write");
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     const int status = esp_http_client_get_status_code(client);
 
     char *resp = malloc(RULES_AI_RESP_MAX_BYTES + 1);
@@ -4022,7 +4038,7 @@ static esp_err_t handle_api_rules_ai_chat(httpd_req_t *req)
     }
     int total = 0;
     while (total < RULES_AI_RESP_MAX_BYTES) {
-        int n = esp_http_client_read(client, resp + total, RULES_AI_RESP_MAX_BYTES - total);
+        int n = minihub_http_read(client, resp + total, RULES_AI_RESP_MAX_BYTES - total, cfg.timeout_ms);
         if (n < 0) {
             free(resp);
             esp_http_client_close(client);
@@ -4034,7 +4050,9 @@ static esp_err_t handle_api_rules_ai_chat(httpd_req_t *req)
         }
         total += n;
     }
-    esp_http_client_close(client);
+    if (status < 200 || status >= 300) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     resp[total] = '\0';
 

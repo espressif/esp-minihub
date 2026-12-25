@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "esp_http_client.h"
+#include "minihub_http_nb.h"
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
 #include "esp_crt_bundle.h"
 #endif
@@ -142,6 +143,8 @@ esp_err_t mh_update_http_get(const char *url, char **body, size_t *len, size_t m
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 15000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 4096,
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -151,12 +154,12 @@ esp_err_t mh_update_http_get(const char *url, char **body, size_t *len, size_t m
     if (!client) {
         return ESP_ERR_NO_MEM;
     }
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     int status = esp_http_client_get_status_code(client);
     if (status != 200) {
         ESP_LOGW(TAG, "GET %s HTTP %d", url, status);
@@ -173,7 +176,7 @@ esp_err_t mh_update_http_get(const char *url, char **body, size_t *len, size_t m
     }
     size_t total = 0;
     while (total + 1 < max_len) {
-        int n = esp_http_client_read(client, buf + total, (int)(max_len - total - 1));
+        int n = minihub_http_read(client, buf + total, (int)(max_len - total - 1), cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -187,7 +190,9 @@ esp_err_t mh_update_http_get(const char *url, char **body, size_t *len, size_t m
     if (err == ESP_OK && total + 1 >= max_len) {
         err = ESP_ERR_INVALID_SIZE;
     }
-    esp_http_client_close(client);
+    if (err != ESP_OK) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     if (err != ESP_OK) {
         free(buf);
@@ -220,6 +225,8 @@ esp_err_t mh_update_download_verified(const char *url, const char *dest,
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 120000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 1024,
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -229,12 +236,12 @@ esp_err_t mh_update_download_verified(const char *url, const char *dest,
     if (!client) {
         return ESP_ERR_NO_MEM;
     }
-    err = esp_http_client_open(client, 0);
+    err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     {
         int status = esp_http_client_get_status_code(client);
         if (status != 200) {
@@ -269,7 +276,7 @@ esp_err_t mh_update_download_verified(const char *url, const char *dest,
     }
     size_t total = 0;
     while (1) {
-        int n = esp_http_client_read(client, chunk, 1024);
+        int n = minihub_http_read(client, chunk, 1024, cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -287,7 +294,9 @@ esp_err_t mh_update_download_verified(const char *url, const char *dest,
     }
     free(chunk);
     fclose(out);
-    esp_http_client_close(client);
+    if (err != ESP_OK) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     uint8_t raw[32];
     char hex[65];

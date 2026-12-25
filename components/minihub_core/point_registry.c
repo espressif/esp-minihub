@@ -235,15 +235,32 @@ esp_err_t minihub_point_set_online(const char *point_id, bool online)
         return ESP_ERR_INVALID_ARG;
     }
 
+    bool changed = false;
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     int idx = find_index_locked(point_id);
     if (idx < 0) {
         xSemaphoreGive(s_mutex);
         return ESP_ERR_NOT_FOUND;
     }
-    s_points[idx].online = online;
+    if (s_points[idx].online != online) {
+        s_points[idx].online = online;
+        changed = true;
+    }
     s_points[idx].updated_ms = esp_timer_get_time() / 1000;
     xSemaphoreGive(s_mutex);
+
+    if (changed) {
+        /* Online transitions used to be silent: UI refresh event subscribers
+         * (e.g. LCD overview, which skips full card rebuilds on heartbeat) had
+         * no way to notice a device going online until a screen switch. */
+        cJSON *data = cJSON_CreateObject();
+        if (data) {
+            cJSON_AddStringToObject(data, "point_id", point_id);
+            cJSON_AddBoolToObject(data, "online", online);
+        }
+        (void)minihub_event_bus_publish("point.online", data);
+        cJSON_Delete(data);
+    }
     return ESP_OK;
 }
 

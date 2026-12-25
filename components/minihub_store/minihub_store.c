@@ -23,6 +23,7 @@
 #include "minihub_module_abi_check.h"
 #include "minihub_config.h"
 #include "minihub_core.h"
+#include "minihub_http_nb.h"
 #include "hub_zip.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
@@ -782,6 +783,8 @@ static esp_err_t http_get_body(const char *url, char **out_body, size_t *out_len
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 5000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 4096,
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -792,7 +795,7 @@ static esp_err_t http_get_body(const char *url, char **out_body, size_t *out_len
         return ESP_ERR_NO_MEM;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         int sock_err = esp_http_client_get_errno(client);
         ESP_LOGE(TAG, "http_get_body open failed: url=%s err=%s sock_errno=%d (%s)",
@@ -801,7 +804,7 @@ static esp_err_t http_get_body(const char *url, char **out_body, size_t *out_len
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     int status = esp_http_client_get_status_code(client);
     if (status != 200) {
         ESP_LOGW(TAG, "GET %s HTTP %d", url, status);
@@ -831,7 +834,7 @@ static esp_err_t http_get_body(const char *url, char **out_body, size_t *out_len
             }
             buf = nb;
         }
-        int n = esp_http_client_read(client, buf + total, (int)(cap - total - 1));
+        int n = minihub_http_read(client, buf + total, (int)(cap - total - 1), cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -842,7 +845,9 @@ static esp_err_t http_get_body(const char *url, char **out_body, size_t *out_len
         }
         total += (size_t)n;
     }
-    esp_http_client_close(client);
+    if (err != ESP_OK) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     if (err != ESP_OK) {
         free(buf);
@@ -868,6 +873,8 @@ static esp_err_t http_download_file(const char *url, const char *path)
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 120000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 1024,
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -878,13 +885,13 @@ static esp_err_t http_download_file(const char *url, const char *path)
         return ESP_ERR_NO_MEM;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     if (esp_http_client_get_status_code(client) != 200) {
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
@@ -908,7 +915,7 @@ static esp_err_t http_download_file(const char *url, const char *path)
         return ESP_ERR_NO_MEM;
     }
     while (true) {
-        int n = esp_http_client_read(client, chunk, 1024);
+        int n = minihub_http_read(client, chunk, 1024, cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -924,7 +931,9 @@ static esp_err_t http_download_file(const char *url, const char *path)
     }
     free(chunk);
     fclose(out);
-    esp_http_client_close(client);
+    if (err != ESP_OK) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     if (err != ESP_OK) {
         unlink(path);
@@ -1409,6 +1418,8 @@ static esp_err_t http_download_to_psram(const char *url, uint8_t **out, size_t *
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 120000,
+        .is_async = true,
+        .keep_alive_enable = true,
         .buffer_size = 1024,
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -1419,13 +1430,13 @@ static esp_err_t http_download_to_psram(const char *url, uint8_t **out, size_t *
         return ESP_ERR_NO_MEM;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     if (esp_http_client_get_status_code(client) != 200) {
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
@@ -1463,7 +1474,7 @@ static esp_err_t http_download_to_psram(const char *url, uint8_t **out, size_t *
 
     size_t total = 0;
     while (total < cap) {
-        int n = esp_http_client_read(client, (char *)buf + total, (int)(cap - total));
+        int n = minihub_http_read(client, (char *)buf + total, (int)(cap - total), cfg.timeout_ms);
         if (n < 0) {
             err = ESP_FAIL;
             break;
@@ -1476,14 +1487,16 @@ static esp_err_t http_download_to_psram(const char *url, uint8_t **out, size_t *
         if (content_len <= 0 && total == cap) {
             /* Unknown length hit max — reject as oversize if more data follows */
             char probe[1];
-            int extra = esp_http_client_read(client, probe, 1);
+            int extra = minihub_http_read(client, probe, 1, cfg.timeout_ms);
             if (extra > 0) {
                 err = ESP_ERR_INVALID_SIZE;
             }
             break;
         }
     }
-    esp_http_client_close(client);
+    if (err != ESP_OK) {
+        esp_http_client_close(client);
+    }
     esp_http_client_cleanup(client);
     if (err != ESP_OK || total == 0) {
         heap_caps_free(buf);
