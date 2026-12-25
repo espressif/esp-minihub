@@ -113,14 +113,6 @@ Host 二次开发
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
-- ``tools/test_lcd_ui_contract.py`` 拿 ``ui/**/*.json`` 对照
-  ``components/minihub_lcd/ui_styles/<style>/ui_contract.json`` 校验。固件会读的每个 view 路径和
-  action 名都必须存在于 JSON 里。 ``root.json`` 必须带上契约要求的版本。device
-  槽位数必须与模板一致。固件不认识的改名会让 ``idf.py`` configure 失败，而不是
-  等到屏上才出错。
-- ``CONFIG_MINIHUB_STORAGE_MIN_FREE_BYTES`` （在 Store 安装路径上检查）会拒绝
-  吃掉 UI 与设备状态所需余量的包。
-
 ``--restore`` 将 ``variants/default.yml`` 复制为 ``app.yml``，不重置 ``sdkconfig``，
 也不恢复上一次使用的配方。
 
@@ -145,19 +137,78 @@ Host 二次开发
 **Web 控制台**：将 ``CONFIG_MINIHUB_CUSTOM_WEB_SRC`` 设为自定义目录，例如
 ``application/myhub/web``。该目录替代默认资源树，不会与默认文件合并。详见 :doc:`/quick_start/web_console`。
 
-**LCD 界面**：启用 ``CONFIG_MINIHUB_LCD_UI`` 后，构建脚本将
-``components/minihub_lcd/ui/`` 下的资源写入 ``storage`` 镜像。设备启动时从
-``/data/ui/root.json`` 加载资源：
+**LCD 界面**：启用 ``CONFIG_MINIHUB_LCD_UI`` 后，构建按 ``MINIHUB_LCD_UI_PACK_*`` 把
+``components/minihub_lcd/ui_styles/`` 中的风格写入 ``storage`` 镜像。打包后的风格位于
+``/data/ui/styles/``，共享资源位于 ``/data/ui/shared/``。``/data/ui/active.json``
+记录 ``MINIHUB_LCD_UI_DEFAULT_*`` 指定的默认风格。设备启动时先读 ``active.json``，
+再从当前风格目录加载 ``root.json``：
 
 * ``assets`` 按顺序列出主题、图标、模板、屏幕和 ``flows/main.json``。
   新增屏幕时，将文件加入 ``assets``，并在流程中配置导航。
 * ``variants`` 根据界面语言加载相应的文案。中文显示还需要
-  ``/data/ui/fonts/minihub_sc.otf``。
+  ``/data/ui/shared/fonts/minihub_sc.otf``。
 
-修改布局时，保留 ``components/minihub_lcd/ui_contract.json`` 规定的视图路径和动作名。
-在仓库根目录运行 ``python3 tools/test_lcd_ui_contract.py`` 检查兼容性。
-新增固件尚未实现的动作时，还需修改并更新固件。
+修改布局时，保留该风格 ``ui_contract.json`` 规定的视图路径和动作名。在仓库根目录运行
+``python3 tools/test_lcd_ui_contract.py`` 检查兼容性。该套件检查 ``MINIHUB_LCD_UI_STYLE``
+指定的风格；未设置时检查 ``halo``。固件会读的每个视图路径和动作名都必须存在于 JSON 中。
+``root.json`` 必须带上契约要求的版本。设备槽位数必须与模板一致。新增固件尚未实现的动作时，
+还需修改并更新固件。
 
 仅修改资源时，可在 LCD 上更新整套界面（见 :doc:`/products_and_field/versions`）。开发时也可启用
 ``CONFIG_MINIHUB_DEV_FS_UPLOAD``，通过 ``PUT /api/dev/fs/ui/`` 加相对路径上传单个文件
 （上限 2 MiB）。更新后重启 Hub。
+
+LCD 风格包与能力清单
+----------------------
+
+风格源码位于 ``components/minihub_lcd/ui_styles/``。``_shared/`` 存放字体、图标和多语言文案，
+每个风格目录存放 ``screens/``、``templates/``、``flows/``、``manifest.json``、
+``root.json``、``ui_contract.json`` 和 ``constants/theme.json``。``index.json`` 列出仓库中的风格。
+``MINIHUB_LCD_UI_PACK_*`` 选择其中哪些风格写入 ``storage`` 镜像。
+
+固件按 ``manifest.json`` 中的 ``shell.layout`` 绘制屏幕布局。该字段取 ``sidebar``、
+``bottom`` 或 ``grid``。
+
+更换风格或扩展屏幕布局时：
+
+* 同一 ``shell.layout``：修改该风格的 JSON 与 ``constants/theme.json``。
+* Wi-Fi 与以太网图标：像素数据在固件
+  ``components/minihub_lcd/icons/wifi_icons.inc`` 和 ``eth_icon.inc`` 中。更换图标时替换这两个文件。
+* 新布局或新的固件绘制组件：同时修改固件代码、``capabilities.json`` 和 ``ui_contract.json``。
+
+``components/minihub_lcd/ui_styles/capabilities.json`` （schema ``minihub.lcd.capabilities/1``）
+是 C 固件与风格包之间的能力契约。``tools/check_lcd_ui_capabilities.py`` 读取该文件，
+并同时读取各风格的 ``manifest.json``、``constants/theme.json``、``ui_contract.json``，
+以及 ``minihub_lcd_app.cpp`` 读取的宏：
+
+* ``layouts``：按 ``shell.layout`` 列出固件绘制的组件（``c_chrome``，可带 ``when`` 生效条件）、
+  ``manifest.json`` 必填与推荐字段，以及示例风格。
+* ``theme_required``：``constants/theme.json`` 必须提供的颜色角色，值须为 ``#RRGGBB``。
+* ``theme_optional``：可选颜色角色及其 ``fallback``。省略时使用指定的回退角色。
+  ``on_accent`` 回退到 ``#ffffff``。
+* ``pack_required_files``：每个风格包必须自带的文件，包括 ``manifest.json``、``root.json``、
+  ``ui_contract.json``、``constants/theme.json`` 和 ``screens/standby.json``。
+* ``notes``：固件绘制与 JSON 配置的边界约定，例如待机时钟 ``screens/standby.json`` 由 C 以
+  ``GuiLayer::Top`` 临时屏挂载，其几何由 ``manifest.json`` 的 ``standby.panel`` 与
+  ``screens/standby.json`` 的 ``placement`` 共同确定。
+
+用检查工具核对风格包缺口：
+
+.. code-block:: bash
+
+   python3 tools/check_lcd_ui_capabilities.py
+   python3 tools/check_lcd_ui_capabilities.py --style aurora
+   python3 tools/check_lcd_ui_capabilities.py --styles aurora,cobalt
+   python3 tools/check_lcd_ui_capabilities.py --all
+   python3 tools/check_lcd_ui_capabilities.py --all --json
+
+未指定 ``--style``、``--styles`` 或 ``--all`` 时，检查 ``MINIHUB_LCD_UI_STYLE`` 指定的风格；
+未设置该变量时检查 ``halo``。``--all`` 检查 ``index.json`` 中的全部风格。
+
+退出码 ``0`` 表示无必填缺口（可选主题键缺失仅打印警告），``1`` 表示存在必填缺口
+（缺失包文件、必填主题色、未知 ``shell.layout``，或 ``ui_contract.json`` 未声明固件读取的
+``LCD_VIEW_*`` / ``LCD_ACTION_*`` / ``LCD_ENUM_*`` / ``LCD_COUNT_*`` / ``LCD_TEMPLATE_*`` 宏），
+``2`` 表示用法错误、未知风格，或 ``capabilities.json`` 缺失或无法读取。
+加 ``--strict-optional`` 可将可选主题键缺失也视为必填缺口。
+打包 LCD UI 资源时，CMake 会在 minify 之前对已选打包风格运行
+``check_lcd_ui_capabilities.py --styles``。

@@ -59,8 +59,9 @@ a device to this guide:
   ``configs/sdkconfig/common.defaults``. Deploy path ``Firmwares/esp32s31/0.1.0/``.
 * ``CONFIG_MINIHUB_WEB_VERSION``: Web version; defaults to firmware version. Deploy path
   ``Webs/v0.1.0/``. Written to ``/data/web/version.txt`` and ``window.mhWebVersion`` at build.
-* ``CONFIG_MINIHUB_LCD_UI_VERSION``: LCD UI version; when LCD is enabled, defaults to
-  firmware version. Deploy path ``LCD_UI/v0.1.0/``. Written to ``/data/ui/version.txt`` at build.
+* ``CONFIG_MINIHUB_LCD_UI_VERSION``: LCD UI version override; when unset, each style uses
+  the version in its ``manifest.json``. Deploy paths are ``LCD_UI/STYLE/v0.1.0/`` and
+  ``LCD_UI/_shared/v0.1.0/``. The Host build writes ``/data/ui/styles/STYLE/version.txt``.
 
 For a custom console, point Web sources elsewhere; see :doc:`/quick_start/web_console`. ``--fw-version``
 on the deploy script only names the publish folder; it does not change the compiled firmware
