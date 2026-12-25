@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 
@@ -204,10 +205,15 @@ static JSValue js_udp_recvfrom(JSContext *ctx, JSValueConst this_val, int argc, 
     }
     JS_FreeValue(ctx, m);
 
-    struct timeval tv;
-    tv.tv_sec = timeout_ms / 1000;
-    tv.tv_usec = (timeout_ms % 1000) * 1000;
-    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int flags = 0;
+    if (timeout_ms <= 0) {
+        flags = MSG_DONTWAIT;
+    } else {
+        struct timeval tv;
+        tv.tv_sec = timeout_ms / 1000;
+        tv.tv_usec = (timeout_ms % 1000) * 1000;
+        (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    }
 
     uint8_t *buf = malloc((size_t)max_len);
     if (!buf) {
@@ -216,7 +222,7 @@ static JSValue js_udp_recvfrom(JSContext *ctx, JSValueConst this_val, int argc, 
     struct sockaddr_in from;
     memset(&from, 0, sizeof(from));
     socklen_t fromlen = sizeof(from);
-    ssize_t n = recvfrom(fd, buf, (size_t)max_len, 0, (struct sockaddr *)&from, &fromlen);
+    ssize_t n = recvfrom(fd, buf, (size_t)max_len, flags, (struct sockaddr *)&from, &fromlen);
     if (n <= 0) {
         free(buf);
         return JS_NULL;
@@ -483,9 +489,52 @@ static JSValue js_tcp_close(JSContext *ctx, JSValueConst this_val, int argc, JSV
 #endif
 }
 
+/* --- host.net.info ---------------------------------------------------- */
+
+static bool netif_get_valid_ip(esp_netif_t *netif, esp_netif_ip_info_t *out)
+{
+    if (!netif || !out) {
+        return false;
+    }
+    return esp_netif_get_ip_info(netif, out) == ESP_OK && out->ip.addr != 0;
+}
+
+static JSValue js_net_info(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+
+    esp_netif_ip_info_t info = {0};
+    bool ok = netif_get_valid_ip(esp_netif_get_default_netif(), &info);
+    if (!ok) {
+        ok = netif_get_valid_ip(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"), &info);
+    }
+    if (!ok) {
+        ok = netif_get_valid_ip(esp_netif_get_handle_from_ifkey("ETH_DEF"), &info);
+    }
+    if (!ok) {
+        return JS_NULL;
+    }
+
+    char ip_buf[16];
+    char mask_buf[16];
+    char gw_buf[16];
+    esp_ip4addr_ntoa(&info.ip, ip_buf, sizeof(ip_buf));
+    esp_ip4addr_ntoa(&info.netmask, mask_buf, sizeof(mask_buf));
+    esp_ip4addr_ntoa(&info.gw, gw_buf, sizeof(gw_buf));
+
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "ip", JS_NewString(ctx, ip_buf));
+    JS_SetPropertyStr(ctx, obj, "netmask", JS_NewString(ctx, mask_buf));
+    JS_SetPropertyStr(ctx, obj, "gw", JS_NewString(ctx, gw_buf));
+    return obj;
+}
+
 void minihub_js_attach_net(JSContext *ctx, JSValue host)
 {
     JSValue net = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, net, "info", JS_NewCFunction(ctx, js_net_info, "info", 0));
 
     JSValue udp = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, udp, "open", JS_NewCFunction(ctx, js_udp_open, "open", 1));

@@ -1,0 +1,68 @@
+menu "Agent (esp-claw light core)"
+
+    config MINIHUB_AGENT
+        bool "Enable MiniHub Agent"
+        default y
+        depends on MINIHUB_MCP_SERVER
+        help
+            Integrate the esp-claw light core (claw_core + claw_cap + claw_skill)
+            with in-process MiniHub MCP tools. Exposes /api/v1/agent/* REST APIs
+            and Rules / LCD / IM interaction entries. Zero Lua runtime, no
+            separate /system FATFS partition.
+
+    config MINIHUB_AGENT_MEMORY
+        bool "Enable agent memory / session history"
+        default y
+        depends on MINIHUB_AGENT
+
+    config MINIHUB_AGENT_IM
+        bool "Enable IM channels (cap_im_platform)"
+        default y
+        depends on MINIHUB_AGENT
+
+    config MINIHUB_AGENT_TASK_STACK_SIZE
+        int "Agent core task stack size (bytes)"
+        default 12288
+        range 8192 32768
+        depends on MINIHUB_AGENT
+
+    config MINIHUB_AGENT_ROUTER_STACK_SIZE
+        int "Event router task stack size (bytes)"
+        default 16384
+        range 8192 32768
+        depends on MINIHUB_AGENT
+        help
+            The event router runs send_message actions synchronously, which
+            includes HTTPS/TLS handshakes (mbedtls hash, certificate bundle).
+            The previous 8 KiB stack overflowed in mbedtls_sha512 during a
+            Feishu send; keep at least 16 KiB when IM sending is enabled.
+
+    config MINIHUB_AGENT_MAX_TOOL_ITERATIONS
+        int "Maximum tool iterations per agent run"
+        default 8
+        range 1 32
+        depends on MINIHUB_AGENT
+
+    # Compatibility symbols normally defined by esp-claw's app_claw/Kconfig.
+    # Defining them here lets cap_im_platform compile without app_claw.
+    config APP_CLAW_CAP_IM_FEISHU
+        bool "Feishu IM capability"
+        default y
+        depends on MINIHUB_AGENT && MINIHUB_AGENT_IM
+
+    config APP_CLAW_CAP_IM_TG
+        bool "Telegram IM capability"
+        default y
+        depends on MINIHUB_AGENT && MINIHUB_AGENT_IM
+
+    config APP_CLAW_CAP_IM_QQ
+        bool "QQ IM capability"
+        default y
+        depends on MINIHUB_AGENT && MINIHUB_AGENT_IM
+
+    config APP_CLAW_CAP_IM_WECHAT
+        bool "WeChat IM capability"
+        default y
+        depends on MINIHUB_AGENT && MINIHUB_AGENT_IM
+
+endmenu

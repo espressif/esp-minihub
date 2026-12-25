@@ -47,6 +47,8 @@
 核心与服务
     ``minihub_core/`` 管理点位、命令和事件。``minihub_net/`` 负责网络连接，
     ``minihub_hub/`` 协调重载，``minihub_update/`` 处理固件和资源更新。
+    ``minihub_agent/`` 运行设备端 Agent。``minihub_claw/`` 存放 MCP、Agent
+    和 HTTP 复用仍在编译的 C 模块。
 
 设备模型与 UI
     ``minihub_device_widget/model/`` 存放设备类型和参数源表，``minihub_web/web/``

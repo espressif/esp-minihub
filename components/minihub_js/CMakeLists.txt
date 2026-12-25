@@ -12,7 +12,7 @@ idf_component_register(
     # minihub_mqtt_broker supplies minihub_mqtt.h + the loopback client; when
     # CONFIG_MINIHUB_MQTT_ADAPTER is off that source is omitted and the
     # component may be INTERFACE-only, so this stays valid.
-    REQUIRES minihub_core minihub_config minihub_module minihub_adapter esp_http_client mbedtls lwip minihub_ble_gatt mdns minihub_mqtt_broker
+    REQUIRES minihub_core minihub_config minihub_module minihub_adapter esp_http_client minihub_claw esp_netif mbedtls lwip minihub_ble_gatt mdns minihub_mqtt_broker
 )
 
 if(CONFIG_MINIHUB_JS_PLUGINS)

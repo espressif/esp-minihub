@@ -68,6 +68,10 @@ typedef struct {
     char cmd[MINIHUB_CMD_MAX];
     char types[48];
     char message[128];
+    char prompt[256];        /* then.type="agent": prompt sent to the agent */
+    char session_id[64];     /* then.type="agent": optional session id */
+    char target_channel[32]; /* then.type="agent": optional reply channel */
+    char target_chat_id[96]; /* then.type="agent": optional reply chat id */
     int delay_sec;
     cJSON *params; /* optional command parameters (e.g. {"brightness": 50}); owned by the rule */
 } then_action_t;
@@ -399,6 +403,9 @@ static bool if_conditions_match(const rule_t *rule)
 }
 
 esp_err_t minihub_im_notify_text(const char *text) __attribute__((weak));
+esp_err_t minihub_agent_rule_trigger(const char *rule_id, const char *prompt,
+                                     const char *session_id, const char *target_channel,
+                                     const char *target_chat_id) __attribute__((weak));
 
 static bool type_in_csv(const char *csv, const char *type)
 {
@@ -530,6 +537,33 @@ static void execute_one_then(const rule_t *rule, const then_action_t *act,
 
     if (strcmp(act->type, "command_by_type") == 0) {
         execute_command_by_type(rule, act);
+        return;
+    }
+
+    if (strcmp(act->type, "agent") == 0) {
+        if (!minihub_agent_rule_trigger) {
+            ESP_LOGW(TAG, "rule '%s' then=agent but minihub_agent is not linked", rule->id);
+            return;
+        }
+        char prompt[384];
+        const char *body = act->prompt[0] ? act->prompt : (act->message[0] ? act->message : "");
+        if (point_id && point_id[0]) {
+            snprintf(prompt, sizeof(prompt), "Automation rule '%s' triggered by %s -> %s. %s",
+                     rule->name, point_id, new_value ? new_value : "?", body);
+        } else {
+            snprintf(prompt, sizeof(prompt), "Automation rule '%s' triggered. %s",
+                     rule->name, body);
+        }
+        esp_err_t aerr = minihub_agent_rule_trigger(
+            rule->id, prompt, act->session_id[0] ? act->session_id : NULL,
+            act->target_channel[0] ? act->target_channel : NULL,
+            act->target_chat_id[0] ? act->target_chat_id : NULL);
+        if (aerr != ESP_OK) {
+            ESP_LOGW(TAG, "rule '%s' agent trigger failed/skipped: %s",
+                     rule->id, esp_err_to_name(aerr));
+        } else {
+            ESP_LOGI(TAG, "rule '%s' triggered agent", rule->name);
+        }
         return;
     }
 
@@ -996,6 +1030,22 @@ static void parse_then_action(const cJSON *el, then_action_t *act)
     const cJSON *types = cJSON_GetObjectItem(el, "types");
     if (cJSON_IsString(types) && types->valuestring) {
         strncpy(act->types, types->valuestring, sizeof(act->types) - 1);
+    }
+    const cJSON *prompt = cJSON_GetObjectItem(el, "prompt");
+    if (cJSON_IsString(prompt) && prompt->valuestring) {
+        strncpy(act->prompt, prompt->valuestring, sizeof(act->prompt) - 1);
+    }
+    const cJSON *sid = cJSON_GetObjectItem(el, "session_id");
+    if (cJSON_IsString(sid) && sid->valuestring) {
+        strncpy(act->session_id, sid->valuestring, sizeof(act->session_id) - 1);
+    }
+    const cJSON *tchan = cJSON_GetObjectItem(el, "target_channel");
+    if (cJSON_IsString(tchan) && tchan->valuestring) {
+        strncpy(act->target_channel, tchan->valuestring, sizeof(act->target_channel) - 1);
+    }
+    const cJSON *tchat = cJSON_GetObjectItem(el, "target_chat_id");
+    if (cJSON_IsString(tchat) && tchat->valuestring) {
+        strncpy(act->target_chat_id, tchat->valuestring, sizeof(act->target_chat_id) - 1);
     }
 }
 

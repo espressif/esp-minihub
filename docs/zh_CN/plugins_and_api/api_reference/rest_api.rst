@@ -1724,6 +1724,35 @@ Hub 每小时检查设备图标。若缺少 ``/data/images/devices/TYPE.svg``，
 其中 ``devices.csv`` 和 ``parameters.csv`` 会触发源表合并和目录重载。Web 文件写入
 ``/data/web``，LCD UI 文件写入 ``/data/ui``。更新 LCD UI 后需重启设备。
 
+.. _rest-agent-api:
+
+Agent 接口
+~~~~~~~~~~
+
+启用 ``CONFIG_MINIHUB_AGENT`` 后可用（依赖 ``CONFIG_MINIHUB_MCP_SERVER``）。
+所有接口均需会话认证。Agent 基于 esp-claw 轻量核心与进程内 MiniHub MCP 工具运行；
+``api_key``、``bot_token``、``app_secret`` 等密钥不会以明文返回。
+
+* ``GET /api/v1/agent/status`` —— 返回 ``phase``（``idle`` / ``thinking`` / ``calling_tool`` /
+  ``error``）、``llm_configured``、``active_request_id``、``last_tool``、``last_reply_preview``。
+* ``GET /api/v1/agent/config`` —— 读取 ``/data/config/agent.json``；密钥字段脱敏为
+  ``<prefix>***`` 并附带 ``configured`` 布尔值。
+* ``PUT /api/v1/agent/config`` —— 合并请求体并原子写入 ``agent.json``，随即热更新
+  LLM、IM 与工具可见性。空字符串或掩码占位符表示保留已存储的密钥。
+* ``POST /api/v1/agent/chat`` —— 请求体 ``{"session_id":"web_default","message":"..."}``，
+  立即返回 **202 Accepted** 与 ``{"request_id": N, "status": "queued"}``；
+  Agent 异步执行，避免阻塞 httpd 工作线程。
+* ``GET /api/v1/agent/runs`` 与 ``GET /api/v1/agent/runs/<id>`` —— 最近 16 条运行记录
+  （``request_id``、``session_id``、``status``、``phase``、``tool_calls``、``user_text``、``reply``、``error``、``ts_ms``）。
+* ``GET /api/v1/agent/skills`` —— 已注册 Skills 列表（``id``、``summary``、``cap_groups``、``manage_mode``）。
+* ``POST /api/v1/agent/skills`` —— 请求体 ``{"id":"...","content":"---...\\n---..."}``；
+  校验 id 后写入 ``/data/agent/skills/<id>/SKILL.md`` 并发布。
+* ``DELETE /api/v1/agent/skills/<id>`` —— 删除运行时 Skill。
+
+``agent.json`` 中的 ``lcd_shortcuts`` 驱动 LCD 系统页 Agent 卡片；规则支持
+``then.type = "agent"``（字段 ``prompt``、``session_id``、``target_channel``、``target_chat_id``，
+按规则 30 秒冷却）；``then.type = "notify"`` 将消息推送到已配置的 IM 渠道。
+
 .. _rest-http-errors:
 
 HTTP 错误

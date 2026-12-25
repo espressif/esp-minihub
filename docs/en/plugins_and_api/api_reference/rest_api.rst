@@ -1721,6 +1721,35 @@ On bulk update, Hub verifies manifest ``sha256`` before replacing files. Model f
 ``devices.csv`` and ``parameters.csv`` trigger source merge and catalog reload. Web to ``/data/web``; LCD UI to
 ``/data/ui``. LCD UI update requires device restart.
 
+.. _rest-agent-api:
+
+Agent API
+~~~~~~~~~
+
+Available when ``CONFIG_MINIHUB_AGENT`` is enabled (requires ``CONFIG_MINIHUB_MCP_SERVER``).
+All routes require session authentication. The Agent uses the esp-claw light core and the
+in-process MiniHub MCP tools; no LLM key or IM secret is ever returned in plaintext.
+
+* ``GET /api/v1/agent/status`` — returns ``phase`` (``idle`` / ``thinking`` / ``calling_tool`` /
+  ``error``), ``llm_configured``, ``active_request_id``, ``last_tool``, ``last_reply_preview``.
+* ``GET /api/v1/agent/config`` — reads ``/data/config/agent.json``. ``api_key``, ``bot_token``,
+  ``app_secret`` and ``token`` are masked as ``<prefix>***`` with a ``configured`` boolean.
+* ``PUT /api/v1/agent/config`` — merges the body into ``agent.json`` (atomic write) and hot-reloads
+  LLM, IM and tool visibility. Empty strings or masked placeholders keep the stored secret.
+* ``POST /api/v1/agent/chat`` — body ``{"session_id":"web_default","message":"..."}``.
+  Returns **202 Accepted** with ``{"request_id": N, "status": "queued"}`` immediately; the
+  Agent runs asynchronously so httpd workers never block on the LLM.
+* ``GET /api/v1/agent/runs`` and ``GET /api/v1/agent/runs/<id>`` — recent 16 run records
+  (``request_id``, ``session_id``, ``status``, ``phase``, ``tool_calls``, ``user_text``, ``reply``, ``error``, ``ts_ms``).
+* ``GET /api/v1/agent/skills`` — catalog entries (``id``, ``summary``, ``cap_groups``, ``manage_mode``).
+* ``POST /api/v1/agent/skills`` — body ``{"id":"...","content":"---...\\n---..."}``; validates
+  ``claw_skill_id_is_valid``, writes ``/data/agent/skills/<id>/SKILL.md`` and publishes it.
+* ``DELETE /api/v1/agent/skills/<id>`` — removes a runtime Skill.
+
+The ``agent.json`` ``lcd_shortcuts`` list drives the LCD System page Agent card; rules may use
+``then.type = "agent"`` with ``prompt``, ``session_id``, ``target_channel`` and ``target_chat_id``
+(30 s per-rule cooldown). ``then.type = "notify"`` forwards text to configured IM channels.
+
 .. _rest-http-errors:
 
 HTTP errors

@@ -246,7 +246,11 @@
     "STANDBY_ETH": "/standby/standby_net/standby_eth_cap/standby_eth",
     "STANDBY_WIFI_CAP": "/standby/standby_net/standby_wifi_cap",
     "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap",
-    "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl"
+    "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl",
+    "AGENT_STATUS": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_status",
+    "AGENT_REPLY": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_reply",
+    "AGENT_SHORTCUT_0_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc0_btn/sys_agent_sc0_lbl",
+    "AGENT_SHORTCUT_1_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc1_btn/sys_agent_sc1_lbl"
   },
   "view_patterns": {
     "FILTER_CHIP": {
@@ -897,7 +901,9 @@
     "ETH_NET_DNS_CHANGED": "eth_net_dns_changed",
     "ETH_NET_MODE_TOGGLE": "eth_net_mode_toggle",
     "ETH_NET_SAVE": "eth_net_save",
-    "STANDBY_WAKE": "standby_wake"
+    "STANDBY_WAKE": "standby_wake",
+    "AGENT_SHORTCUT_0": "agent_shortcut_0",
+    "AGENT_SHORTCUT_1": "agent_shortcut_1"
   },
   "action_patterns": {
     "CONFIRM_OK": {

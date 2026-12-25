@@ -1524,6 +1524,161 @@
           "children": [
             {
               "type": "container",
+              "id": "sys_agent_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#243041",
+                "borderWidth": "1dp",
+                "borderColor": "#3a4b60",
+                "radius": "16dp",
+                "paddingTop": "16dp",
+                "paddingBottom": "16dp",
+                "paddingLeft": "24dp",
+                "paddingRight": "24dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_agent_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_status",
+                      "labelProps": {
+                        "text": "Agent: idle"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#f4f6fa",
+                        "fontSize": "17sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_agent_reply",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#c9d4e4",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "sys_agent_sc0_btn",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "agent_shortcut_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_sc0_lbl",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#c9d4e4",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "sys_agent_sc1_btn",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "agent_shortcut_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_sc1_lbl",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#c9d4e4",
+                        "fontSize": "14sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
               "id": "sys_lang_row",
               "layout": {
                 "type": "flex",

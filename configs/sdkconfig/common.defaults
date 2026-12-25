@@ -2,6 +2,9 @@
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 # CONFIG_ESP_HTTP_CLIENT_SAVE_RESPONSE_HEADERS is not set
+# Keep esp-claw's http_reuse from injecting -Wl,--wrap=esp_http_client_*
+# (see esp-claw issue #101); OTA/Store/Weather use esp_http_client directly.
+# CONFIG_HTTP_REUSE_ENABLE is not set
 CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y

@@ -8,7 +8,117 @@
 <link rel="stylesheet" href="/web/css/device_widgets.css">
 </head>
 <body class="i18n-pending">
-<div class="app"><aside class="sidebar" id="sidebar">  <div class="sb-brand"><div class="logo">M</div><div><div class="sb-title">MiniHub</div>    <div class="sb-sub" id="hub-ver">v0.1.0</div></div></div>  <nav class="nav">    <button class="nav-item active" data-view="overview"><span class="nav-ico">&#8962;</span><span data-i18n="title.overview">概览</span></button>    <button class="nav-item" data-view="rules"><span class="nav-ico">&#8644;</span><span data-i18n="title.rules">规则</span></button>    <button class="nav-item" data-view="scenes"><span class="nav-ico">&#9733;</span><span data-i18n="title.scenes">场景</span></button>    <button class="nav-item" data-view="store"><span class="nav-ico">&#11015;</span><span data-i18n="title.store">MiniHub Store</span></button>    <button class="nav-item" data-view="config"><span class="nav-ico">&#128295;</span><span data-i18n="title.config">配置</span></button>    <button class="nav-item" data-view="system"><span class="nav-ico">&#9881;</span><span data-i18n="title.system">系统</span></button>  </nav>  <div class="sb-foot" id="user-row" data-i18n-title="ov.name_tip" title="点击设置本地名称">    <div class="user-row"><div class="user-ava" id="user-ava">用</div>    <div><div class="user-name" id="user-name" data-i18n="ov.user">用户</div>    <div class="user-sub" data-i18n="ov.user_local">本地账户</div></div></div></div></aside><div class="main">  <header class="topbar">    <button class="menu-btn" id="menu-btn">&#9776;</button>    <h2 id="page-title" data-i18n="title.overview">概览</h2>    <div class="topbar-right"><button class="lang-sel" id="lang-sel" type="button" onclick="switchLangSel()" aria-label="Language"></button><button class="btn-sm" type="button" id="hub-logout-btn" onclick="hubLogout()" data-i18n="ov.sign_out">退出</button><div style="font-size:.75rem;color:var(--dim)" id="foot">--</div></div>  </header>  <div id="update-hint" class="update-hint" hidden><span class="update-hint-text" id="update-hint-text"></span><button type="button" class="update-hint-x" id="update-hint-x" data-i18n="mdl.close">关闭</button></div>  <div class="page">    <div id="view-overview" class="view">      <div class="stats">        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_points">能力点</div><div class="stat-val" id="s-total">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_online">在线</div><div class="stat-val" id="s-online">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_adapters">适配器</div><div class="stat-val" id="s-adapters">-</div></div>      </div>      <div class="toolbar"><div id="chips"></div><select class="ov-select" id="filter-room" onchange="onRoomFilterChange(this.value)"><option value="" data-i18n="ov.all_rooms">全部房间</option></select><select class="ov-select" id="filter-type" onchange="onTypeFilterChange(this.value)"><option value="" data-i18n="ov.all_types">全部类型</option></select><input class="search" id="q" data-i18n-ph="ov.search_ph" placeholder="搜索设备..." /></div>      <div id="content"><div class="skel"></div></div>    </div>    <div id="view-system" class="view" hidden>
+<div class="app"><aside class="sidebar" id="sidebar">  <div class="sb-brand"><div class="logo">M</div><div><div class="sb-title">MiniHub</div>    <div class="sb-sub" id="hub-ver">v0.1.0</div></div></div>  <nav class="nav">    <button class="nav-item active" data-view="overview"><span class="nav-ico">&#8962;</span><span data-i18n="title.overview">概览</span></button>    <button class="nav-item" data-view="rules"><span class="nav-ico">&#8644;</span><span data-i18n="title.rules">规则</span></button>    <button class="nav-item" data-view="scenes"><span class="nav-ico">&#9733;</span><span data-i18n="title.scenes">场景</span></button>    <button class="nav-item" data-view="store"><span class="nav-ico">&#11015;</span><span data-i18n="title.store">MiniHub Store</span></button>    <button class="nav-item" data-view="config"><span class="nav-ico">&#128295;</span><span data-i18n="title.config">配置</span></button>    <button class="nav-item" data-view="agent"><span class="nav-ico">&#10022;</span><span data-i18n="title.agent">Agent</span></button>    <button class="nav-item" data-view="system"><span class="nav-ico">&#9881;</span><span data-i18n="title.system">系统</span></button>  </nav>  <div class="sb-foot" id="user-row" data-i18n-title="ov.name_tip" title="点击设置本地名称">    <div class="user-row"><div class="user-ava" id="user-ava">用</div>    <div><div class="user-name" id="user-name" data-i18n="ov.user">用户</div>    <div class="user-sub" data-i18n="ov.user_local">本地账户</div></div></div></div></aside><div class="main">  <header class="topbar">    <button class="menu-btn" id="menu-btn">&#9776;</button>    <h2 id="page-title" data-i18n="title.overview">概览</h2>    <div class="topbar-right"><button class="lang-sel" id="lang-sel" type="button" onclick="switchLangSel()" aria-label="Language"></button><button class="btn-sm" type="button" id="hub-logout-btn" onclick="hubLogout()" data-i18n="ov.sign_out">退出</button><div style="font-size:.75rem;color:var(--dim)" id="foot">--</div></div>  </header>  <div id="update-hint" class="update-hint" hidden><span class="update-hint-text" id="update-hint-text"></span><button type="button" class="update-hint-x" id="update-hint-x" data-i18n="mdl.close">关闭</button></div>  <div class="page">    <div id="view-overview" class="view">      <div class="stats">        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_points">能力点</div><div class="stat-val" id="s-total">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_online">在线</div><div class="stat-val" id="s-online">-</div></div>        <div class="stat"><div class="stat-lbl" data-i18n="ov.stat_adapters">适配器</div><div class="stat-val" id="s-adapters">-</div></div>      </div>      <div class="toolbar"><div id="chips"></div><select class="ov-select" id="filter-room" onchange="onRoomFilterChange(this.value)"><option value="" data-i18n="ov.all_rooms">全部房间</option></select><select class="ov-select" id="filter-type" onchange="onTypeFilterChange(this.value)"><option value="" data-i18n="ov.all_types">全部类型</option></select><input class="search" id="q" data-i18n-ph="ov.search_ph" placeholder="搜索设备..." /></div>      <div id="content"><div class="skel"></div></div>    </div>    <div id="view-agent" class="view" hidden>
+      <div class="toolbar"><div id="ag-tabs" class="chips">
+        <button class="chip on" type="button" data-ag-tab="chat" onclick="agentTab('chat')" data-i18n="ag.tab_chat">对话</button>
+        <button class="chip" type="button" data-ag-tab="llm" onclick="agentTab('llm')" data-i18n="ag.tab_llm">LLM</button>
+        <button class="chip" type="button" data-ag-tab="im" onclick="agentTab('im')" data-i18n="ag.tab_im">IM</button>
+        <button class="chip" type="button" data-ag-tab="memory" onclick="agentTab('memory')" data-i18n="ag.tab_memory">Memory</button>
+        <button class="chip" type="button" data-ag-tab="skills" onclick="agentTab('skills')" data-i18n="ag.tab_skills">Skills</button>
+        <button class="chip" type="button" data-ag-tab="shortcuts" onclick="agentTab('shortcuts')" data-i18n="ag.tab_shortcuts">快捷指令</button>
+      </div><span id="ag-status" style="margin-left:auto;font-size:.8rem;color:var(--dim)">idle</span></div>
+      <div id="ag-pane-chat">
+        <div class="card" style="padding:12px">
+          <div id="ag-chat-log" style="min-height:260px;max-height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <input class="store-search" id="ag-chat-input" style="flex:1" data-i18n-ph="ag.input_ph" placeholder="给 Agent 发消息，例如：列出所有在线设备" />
+            <button class="btn-sm on" type="button" id="ag-send-btn" onclick="agentChatSend()" data-i18n="ag.send">发送</button>
+            <button class="btn-sm" type="button" onclick="agentChatClear()" data-i18n="ag.clear">清空</button>
+          </div>
+        </div>
+      </div>
+      <div id="ag-pane-llm" hidden>
+        <div class="card ag-panel">
+          <div class="ag-section-head">
+            <div>
+              <div class="sys-card-title" data-i18n="ag.llm_title">LLM 配置</div>
+              <div class="ag-desc" data-i18n="ag.llm_desc">选择服务商预设后填入 API Key 即可使用，支持热更新。</div>
+            </div>
+            <button class="btn-sm on" type="button" onclick="agentSaveLlm()" data-i18n="ag.save">保存并热更新</button>
+          </div>
+          <div id="ag-llm-current" class="ag-llm-current"></div>
+          <div class="ag-sub-lbl" data-i18n="ag.llm_presets">服务商预设</div>
+          <div id="ag-llm-presets" class="ag-presets"></div>
+          <div class="ag-grid2">
+            <div class="ag-field">
+              <label data-i18n="ag.llm_apikey">API Key</label>
+              <input class="store-search" id="ag-cfg-apikey" type="password" autocomplete="off" placeholder="sk-..." oninput="agentMarkLlmEdited()" />
+            </div>
+            <div class="ag-field">
+              <label data-i18n="ag.llm_model">Model</label>
+              <input class="store-search" id="ag-cfg-model" placeholder="gpt-4o-mini" oninput="agentMarkLlmEdited()" />
+            </div>
+          </div>
+          <details id="ag-llm-adv" class="ag-adv">
+            <summary data-i18n="ag.advanced">高级设置</summary>
+            <div class="ag-grid2" style="margin-top:10px">
+              <div class="ag-field">
+                <label data-i18n="ag.llm_backend">Backend Type</label>
+                <select class="ov-select" id="ag-cfg-backend" onchange="agentMarkLlmEdited()">
+                  <option value="openai_compatible">openai_compatible</option>
+                  <option value="openai_responses">openai_responses</option>
+                  <option value="anthropic_compatible">anthropic_compatible</option>
+                </select>
+              </div>
+              <div class="ag-field">
+                <label data-i18n="ag.llm_baseurl">Base URL</label>
+                <input class="store-search" id="ag-cfg-baseurl" placeholder="https://api.openai.com/v1" oninput="agentMarkLlmEdited()" />
+              </div>
+              <div class="ag-field">
+                <label data-i18n="ag.llm_timeout">Timeout (ms)</label>
+                <input class="store-search" id="ag-cfg-timeout" type="number" min="1000" step="1000" oninput="agentMarkLlmEdited()" />
+              </div>
+              <div class="ag-field">
+                <label data-i18n="ag.llm_maxtokens">Max Tokens</label>
+                <input class="store-search" id="ag-cfg-maxtokens" type="number" min="64" step="64" oninput="agentMarkLlmEdited()" />
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="ag-pane-im" hidden>
+        <div class="card ag-panel">
+          <div class="ag-section-head">
+            <div>
+              <div class="sys-card-title" data-i18n="ag.im_title">IM 渠道</div>
+              <div class="ag-desc" data-i18n="ag.im_desc">点击平台行展开配置，已配置的平台可直接一键清除。</div>
+            </div>
+            <button class="btn-sm on" type="button" onclick="agentSaveIm()" data-i18n="ag.save">保存并热更新</button>
+          </div>
+          <div id="ag-im-list" class="ag-im-list"></div>
+        </div>
+      </div>
+      <div id="ag-pane-memory" hidden>
+        <div class="toolbar">
+          <span style="font-size:.8rem;color:var(--dim)" data-i18n="ag.memory_hint">记忆文件保存于 /data/agent/memory；memory.md 为自动维护的长期记忆（只读）。</span>
+          <button class="btn-sm" type="button" style="margin-left:auto" onclick="agentLoadMemory()" data-i18n="ag.memory_refresh_all">刷新全部</button>
+        </div>
+        <div id="ag-memory-list" class="ag-mem-list"></div>
+      </div>
+      <div id="ag-pane-skills" hidden>
+        <div class="toolbar"><span style="font-size:.8rem;color:var(--dim)" data-i18n="ag.skills_hint">Skills 以 SKILL.md 形式保存于 /data/agent/skills</span>
+          <button class="btn-sm on" type="button" style="margin-left:auto" onclick="agentSkillEdit('')" data-i18n="ag.skill_new">新建 Skill</button>
+          <button class="btn-sm" type="button" onclick="agentLoadSkills()" data-i18n="mdl.refresh">刷新</button>
+        </div>
+        <div id="ag-skill-list" class="card" style="padding:12px"></div>
+      </div>
+      <div id="ag-pane-shortcuts" hidden>
+        <div class="card ag-panel">
+          <div class="ag-section-head">
+            <div>
+              <div class="sys-card-title" data-i18n="ag.shortcuts_title">LCD 快捷指令</div>
+              <div class="ag-desc" data-i18n="ag.shortcuts_desc">最多配置 4 条快捷指令，显示在设备屏幕的 Agent 快捷入口。</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn-sm" type="button" id="ag-sc-add-btn" onclick="agentShortcutAdd()" data-i18n="ag.sc_add">添加指令</button>
+              <button class="btn-sm on" type="button" onclick="agentSaveShortcuts()" data-i18n="ag.save">保存并热更新</button>
+            </div>
+          </div>
+          <div id="ag-sc-list" class="ag-sc-list"></div>
+        </div>
+      </div>
+    </div>
+    <div id="view-system" class="view" hidden>
       <div class="sys-card sys-spec-frame" id="sys-spec-frame">
         <div class="sys-grid" id="sys-info-grid"></div>
       </div>
@@ -332,6 +442,7 @@
 <script defer src="/web/js/store.js"></script>
 <script defer src="/web/js/overview.js"></script>
 <script defer src="/web/js/device_widgets.js"></script>
+<script defer src="/web/js/agent.js"></script>
 <script defer src="/web/js/boot.js"></script>
 <div class="modal-overlay" id="ota-format-modal" hidden onclick="if(event.target===this)otaFormatCancel()">
   <div class="modal" role="dialog" aria-labelledby="ota-format-title">

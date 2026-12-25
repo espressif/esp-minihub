@@ -74,6 +74,13 @@ static cJSON *point_to_mcp_json(const minihub_point_t *point)
     if (!obj) {
         return NULL;
     }
+    /* Display name first: props.name is set by minihub_device_name_overlay()
+     * (user renames) or by the adapter. Fall back to point_id when absent. */
+    const cJSON *name = point->props
+                            ? cJSON_GetObjectItemCaseSensitive(point->props, "name") : NULL;
+    const char *display = (cJSON_IsString(name) && name->valuestring && name->valuestring[0])
+                              ? name->valuestring : point->point_id;
+    cJSON_AddStringToObject(obj, "name", display);
     cJSON_AddStringToObject(obj, "point_id", point->point_id);
     cJSON_AddStringToObject(obj, "type", point->type);
     cJSON_AddStringToObject(obj, "value", point->value);
@@ -748,7 +755,8 @@ static const cap_mcp_server_tool_def_t s_tools[] = {
     {
         .name = "points.list",
         .description =
-            "List MiniHub points. Always pass type and adapter (use \"\" to skip a filter).",
+            "List MiniHub points with display name (`name`, falling back to `point_id`) and "
+            "exact `point_id`. Always pass type and adapter (use \"\" to skip a filter).",
         .callback = tool_points_list,
         .property_names = {"type", "adapter"},
         .property_count = 2,

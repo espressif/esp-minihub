@@ -13,6 +13,9 @@
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
 #include "minihub_lcd_ui_contract.h"
+#if CONFIG_MINIHUB_AGENT
+#include "minihub_agent.h"
+#endif
 #include "lcd_font_stream.h"
 #include "lcd_refresh_policy.hpp"
 #include "lcd_storage_cache.hpp"
@@ -13695,6 +13698,56 @@ void handle_system_lang_pick(int64_t index)
  * caret / QR passes (pin_screen_shell_layout already did those on remount). */
 enum class LcdRefreshScope { Full, AfterNav };
 
+#if CONFIG_MINIHUB_AGENT
+static std::atomic<bool> s_agent_status_dirty{false};
+static minihub_agent_status_t s_agent_last_status{};
+
+static void on_agent_status_callback(const minihub_agent_status_t *st, void *ctx)
+{
+    (void)ctx;
+    if (!st) {
+        return;
+    }
+    s_agent_last_status = *st;
+    s_agent_status_dirty.store(true, std::memory_order_release);
+    minihub_lcd_request_refresh();
+}
+
+static void refresh_agent_card()
+{
+    if (!s_agent_status_dirty.exchange(false, std::memory_order_acq_rel)) {
+        return;
+    }
+    const bool en = strcmp(lcd_language(), "en") == 0;
+    const char *phase = en ? "Agent · Scan QR for Web" : "Agent · 扫描二维码查看";
+    switch (s_agent_last_status.phase) {
+    case MINIHUB_AGENT_PHASE_THINKING:
+        phase = en ? "Agent: thinking..." : "Agent: 思考中...";
+        break;
+    case MINIHUB_AGENT_PHASE_CALLING_TOOL:
+        phase = en ? "Agent: calling tool..." : "Agent: 调用工具中...";
+        break;
+    case MINIHUB_AGENT_PHASE_ERROR:
+        phase = en ? "Agent: error" : "Agent: 执行出错";
+        break;
+    default:
+        break;
+    }
+    set_label_text(LCD_VIEW_AGENT_STATUS, phase);
+    set_label_text(LCD_VIEW_AGENT_REPLY,
+                   s_agent_last_status.last_reply_preview[0]
+                       ? s_agent_last_status.last_reply_preview
+                       : (en ? "Configure or chat in Web console" : "请在 Web 控制台配置或对话"));
+    for (int i = 0; i < 2; i++) {
+        char lbl[64];
+        if (minihub_agent_get_shortcut(i, lbl, sizeof(lbl), nullptr, 0) == ESP_OK) {
+            set_label_text(i == 0 ? LCD_VIEW_AGENT_SHORTCUT_0_LBL
+                                  : LCD_VIEW_AGENT_SHORTCUT_1_LBL, lbl);
+        }
+    }
+}
+#endif
+
 void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
 {
     if (!s_lcd.runtime || !s_lcd.started) {
@@ -13746,6 +13799,9 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
         screen = LCD_SCREEN_SYSTEM;
         const int64_t s0 = esp_timer_get_time();
         refresh_system(scope == LcdRefreshScope::AfterNav);
+#if CONFIG_MINIHUB_AGENT
+        refresh_agent_card();
+#endif
         screen_ms = elapsed_ms_since(s0);
     } else if (is_lcd_screen(LCD_SCREEN_CONFIG)) {
         screen = LCD_SCREEN_CONFIG;
@@ -16632,6 +16688,11 @@ bool setup_lcd_ui_mount()
     wire_system_tz();
     wire_system_lang();
     wire_system_adapters();
+#if CONFIG_MINIHUB_AGENT
+    wire_action(LCD_ACTION_AGENT_SHORTCUT_0, []() { minihub_agent_run_shortcut(0); });
+    wire_action(LCD_ACTION_AGENT_SHORTCUT_1, []() { minihub_agent_run_shortcut(1); });
+    minihub_agent_register_status_cb(on_agent_status_callback, nullptr);
+#endif
     wire_overview_filters();
     module_auth_lcd::login_overlay_init();
     module_auth_lcd::wire_overview_auth_actions(

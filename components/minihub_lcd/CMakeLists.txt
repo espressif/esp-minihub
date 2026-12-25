@@ -167,6 +167,8 @@ if(CONFIG_MINIHUB_LCD_UI)
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_config/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_rules/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_scenes/include"
+        # Agent status / shortcuts (symbols come from the final link closure).
+        "${CMAKE_CURRENT_LIST_DIR}/../minihub_agent/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_net/include"
         # minihub_store REQUIRES minihub_lcd, so a REQUIRES edge back from
         # minihub_lcd would be a cycle and gets dropped by IDF. Only the include

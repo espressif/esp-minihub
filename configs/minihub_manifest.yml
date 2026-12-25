@@ -37,6 +37,7 @@ profiles:
       - minihub_tailscale
       - minihub_net
       - minihub_mqtt_broker
+      - minihub_agent
       - gen_bmgr_codes
       - adapter_zigbee
       - adapter_ble_mesh
@@ -79,3 +80,4 @@ profiles:
       espressif/mqtt: ^1.0.0
       espressif/esp_flash_dispatcher: ^1.0.2
       espressif/esp_board_manager: ~0.5.15
+      espressif/esp_websocket_client: ^1.4.0

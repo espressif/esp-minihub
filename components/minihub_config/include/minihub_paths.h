@@ -22,6 +22,17 @@
 #define MINIHUB_MODULE_TMP_DIR    MINIHUB_VFS_MOUNT "/tmp"
 
 /**
+ * @brief minihub_agent (esp-claw light core) config and runtime state.
+ */
+#define MINIHUB_AGENT_JSON          MINIHUB_CONFIG_DIR "/agent.json"
+#define MINIHUB_AGENT_DIR           MINIHUB_VFS_MOUNT "/agent"
+#define MINIHUB_AGENT_SYSTEM_DIR    MINIHUB_AGENT_DIR "/system"
+#define MINIHUB_AGENT_SKILLS_DIR    MINIHUB_AGENT_DIR "/skills"
+#define MINIHUB_AGENT_SESSIONS_DIR  MINIHUB_AGENT_DIR "/sessions"
+#define MINIHUB_AGENT_MEMORY_DIR    MINIHUB_AGENT_DIR "/memory"
+#define MINIHUB_AGENT_ROUTER_JSON   MINIHUB_AGENT_DIR "/router_rules.json"
+
+/**
  * @brief Device-class icons (SVG) live in storage, not in the firmware: the build
  * stages components/minihub_device_widget/images/devices into the `storage`
  * partition (littlefs) at /data/images/devices, so avatars can be added or

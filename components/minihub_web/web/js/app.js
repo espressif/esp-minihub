@@ -575,6 +575,9 @@ function switchView(v) {
             else adaptersCfgLoad();
         }
     }
+    if (v === 'agent' && typeof agentInit === 'function') {
+        agentInit();
+    }
     /* The device list paints from what is already cached — a synchronous render —
      * and only then catches up over the network. Awaiting points here would hold
      * the empty grid on screen for a whole round trip.

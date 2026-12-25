@@ -1,0 +1,14 @@
+## MiniHub-owned claw compatibility component. Latest esp-claw no longer
+## ships the C modules MiniHub Agent / MCP still compile against.
+## REQUIRES is resolved before Kconfig, so these registry deps stay
+## unconditional (same set as CMakeLists.txt).
+dependencies:
+  espressif/cjson:
+    version: "^1.7"
+    public: true
+  espressif/mdns:
+    version: "^1.10.1"
+  espressif/mcp-c-sdk:
+    version: "^2.0.0"
+  espressif/esp_websocket_client:
+    version: "^1.4.0"
