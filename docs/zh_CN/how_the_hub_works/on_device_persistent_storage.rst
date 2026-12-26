@@ -48,7 +48,8 @@
 --------------
 
 * ``/data/web/``：Web 控制台。设备 SVG 图标位于 ``/data/images/devices/``。
-* ``/data/ui/``：带屏产品的 LCD 界面及资源，设备 PNG 图标位于 ``/data/ui/images/devices/``。
+* ``/data/ui/``：带屏产品的 LCD 界面及资源。共享字体和图标位于 ``/data/ui/shared/``，
+  打包风格位于 ``/data/ui/styles/``。设备 PNG 图标位于 ``/data/ui/shared/images/devices/``。
 * ``/data/tmp/``：临时文件，不适合保存需要持久化的状态。
 * ``/store/modules/ID/``：安装后解包的模块。JS 模块包含 ``module.json``、``main.js``
   和可选的 ``web/``。通过 ``store_preinstall`` 预装的模块也在此目录。

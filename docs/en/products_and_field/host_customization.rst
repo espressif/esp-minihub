@@ -125,14 +125,6 @@ recipe, replace ``app2`` with ``--restore`` in the command above. To restore onl
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
-- ``tools/test_lcd_ui_contract.py`` checks ``ui/**/*.json`` against
-  ``components/minihub_lcd/ui_styles/<style>/ui_contract.json``. Every view path and action name the
-  firmware reads must exist in the JSON. ``root.json`` must carry the version the
-  contract expects. The device-slot count must match the template. A rename that
-  the firmware does not know about fails ``idf.py`` configure, not the panel.
-- ``CONFIG_MINIHUB_STORAGE_MIN_FREE_BYTES`` (checked in the Store install path)
-  refuses a package that would eat the headroom the UI and device state need.
-
 ``--restore`` copies ``variants/default.yml`` to ``app.yml``. It does not reset
 ``sdkconfig`` or remember the last variant in use.
 
@@ -160,21 +152,90 @@ Custom Web and LCD UI
 ``application/myhub/web``. It replaces the default asset tree; files are not merged with
 defaults. Details are in :doc:`/quick_start/web_console`.
 
-**LCD UI:** With ``CONFIG_MINIHUB_LCD_UI``, the build script writes resources from
-``components/minihub_lcd/ui/`` into the ``storage`` image. At boot the device loads from
-``/data/ui/root.json``:
+**LCD UI:** With ``CONFIG_MINIHUB_LCD_UI``, the build writes styles from
+``components/minihub_lcd/ui_styles/`` into the ``storage`` image according to
+``MINIHUB_LCD_UI_PACK_*``. Packed styles land under ``/data/ui/styles/`` beside
+``/data/ui/shared/``.
+``/data/ui/active.json`` names the style from ``MINIHUB_LCD_UI_DEFAULT_*``. At boot the
+device reads ``active.json``, then loads ``root.json`` from the selected style directory:
 
 * ``assets`` lists theme, icons, templates, screens, and ``flows/main.json`` in load order.
   When you add a screen, add its file to ``assets`` and wire navigation in the flow.
 * ``variants`` select copy per UI language. Chinese also needs
-  ``/data/ui/fonts/minihub_sc.otf``.
+  ``/data/ui/shared/fonts/minihub_sc.otf``.
 
-When changing layout, keep view paths and action names required by
-``components/minihub_lcd/ui_contract.json``. From the repo root, run
-``python3 tools/test_lcd_ui_contract.py``. If you add actions the firmware does not
-implement yet, update the firmware too.
+When changing layout, keep view paths and action names required by the style
+``ui_contract.json``. From the repo root, run ``python3 tools/test_lcd_ui_contract.py``.
+The suite checks the style named by ``MINIHUB_LCD_UI_STYLE``, or ``halo`` when that
+variable is unset. Every view path and action name the firmware reads must exist in
+the JSON. ``root.json`` must carry the version the contract expects. The device-slot
+count must match the template. If you add actions the firmware does not implement yet,
+update the firmware too.
 
 You can refresh the full UI on the LCD without rebuilding the app (:doc:`/products_and_field/versions`).
 During development, enable ``CONFIG_MINIHUB_DEV_FS_UPLOAD`` and upload single files with
 ``PUT /api/dev/fs/ui/`` plus a relative path (2 MiB cap per file). Reboot the Hub after
 updates.
+
+LCD style packs and capability checks
+-------------------------------------
+
+Style sources live under ``components/minihub_lcd/ui_styles/``: ``_shared/`` holds fonts,
+icons, and localized strings, while each style directory holds ``screens/``,
+``templates/``, ``flows/``, ``manifest.json``, ``root.json``, ``ui_contract.json``, and
+``constants/theme.json``. ``index.json`` lists the style ids in the repository.
+``MINIHUB_LCD_UI_PACK_*`` selects which of those styles the ``storage`` image packs.
+
+The firmware draws the screen layout from ``shell.layout`` in ``manifest.json``.
+Valid values are ``sidebar``, ``bottom``, and ``grid``.
+
+When changing a style or extending the screen layout:
+
+* Same ``shell.layout``: edit that style's JSON and ``constants/theme.json``.
+* Wi-Fi and Ethernet icons: pixel data lives in firmware
+  ``components/minihub_lcd/icons/wifi_icons.inc`` and ``eth_icon.inc``. Replace those
+  two files to change the artwork.
+* A new layout or a new firmware-drawn screen component: edit the firmware,
+  ``capabilities.json``, and ``ui_contract.json`` together.
+
+``components/minihub_lcd/ui_styles/capabilities.json`` (schema
+``minihub.lcd.capabilities/1``) is the capability contract between the C firmware and the
+style packs. ``tools/check_lcd_ui_capabilities.py`` reads that file together with each
+style's ``manifest.json``, ``constants/theme.json``, and ``ui_contract.json``, and with
+the macros that ``minihub_lcd_app.cpp`` reads:
+
+* ``layouts``: for each ``shell.layout``, lists the firmware-drawn components
+  (``c_chrome``, optionally with a ``when`` condition), required and recommended
+  ``manifest.json`` fields, and example styles.
+* ``theme_required``: color roles that ``constants/theme.json`` must provide as ``#RRGGBB``.
+* ``theme_optional``: optional color roles and their ``fallback``. When a role is omitted,
+  the named fallback role is used. ``on_accent`` falls back to ``#ffffff``.
+* ``pack_required_files``: files every style pack must ship, including ``manifest.json``,
+  ``root.json``, ``ui_contract.json``, ``constants/theme.json``, and
+  ``screens/standby.json``.
+* ``notes``: boundaries between firmware-drawn elements and JSON configuration, for example
+  that the standby clock ``screens/standby.json`` is mounted by C as a temporary screen with
+  ``GuiLayer::Top``, and its geometry comes from ``standby.panel`` in ``manifest.json``
+  and ``placement`` in ``screens/standby.json``.
+
+Check style packs for gaps with:
+
+.. code-block:: bash
+
+   python3 tools/check_lcd_ui_capabilities.py
+   python3 tools/check_lcd_ui_capabilities.py --style aurora
+   python3 tools/check_lcd_ui_capabilities.py --styles aurora,cobalt
+   python3 tools/check_lcd_ui_capabilities.py --all
+   python3 tools/check_lcd_ui_capabilities.py --all --json
+
+With no ``--style``, ``--styles``, or ``--all``, the checker uses ``MINIHUB_LCD_UI_STYLE``,
+or ``halo`` when that variable is unset. ``--all`` checks every style in ``index.json``.
+
+Exit code ``0`` means no required gaps (missing optional theme keys only print warnings),
+``1`` means required gaps exist (missing pack files, required theme colors, an unknown
+``shell.layout``, or ``ui_contract.json`` not declaring firmware-read
+``LCD_VIEW_*`` / ``LCD_ACTION_*`` / ``LCD_ENUM_*`` / ``LCD_COUNT_*`` / ``LCD_TEMPLATE_*``
+macros), and ``2`` means a usage error, an unknown style, or a missing or unreadable
+``capabilities.json``. Pass ``--strict-optional`` to treat missing optional theme keys as
+required gaps as well. When packing LCD UI assets, CMake runs
+``check_lcd_ui_capabilities.py --styles`` on the packed style list before minify.

@@ -29,6 +29,18 @@ list(APPEND EXTRA_COMPONENT_DIRS
     "${MINIHUB_IMPORT_ROOT}/components/minihub_protocol_adapters"
     "${MINIHUB_BUNDLE_DIR}"
 )
+# espressif__brookesia_gui_lvgl is a local override of the registry component
+# (relaxes lvgl to >=9.5,<10 so the LCD product can use LVGL 9.6). It lives in
+# the shared components/ tree discovered by EXTRA_COMPONENT_DIRS above, so
+# exclude it from products that do not declare espressif/brookesia_gui_lvgl;
+# otherwise an ordinary Host would resolve Brookesia/LVGL into its graph.
+set(_mh_main_yml "${CMAKE_SOURCE_DIR}/main/idf_component.yml")
+if(EXISTS "${_mh_main_yml}")
+    file(READ "${_mh_main_yml}" _mh_main_yml_content)
+    if(NOT _mh_main_yml_content MATCHES "espressif/brookesia_gui_lvgl")
+        list(APPEND EXCLUDE_COMPONENTS espressif__brookesia_gui_lvgl)
+    endif()
+endif()
 if(NOT MINIHUB_IMPORT_STORE_MODULES_DISABLED)
     # L3 sources come from MINIHUB_PLUGIN_DIRS (plugin dir or parent). Demos:
     # examples/plugins via that env — not a Host builtin component tree.

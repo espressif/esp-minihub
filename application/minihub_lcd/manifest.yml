@@ -36,10 +36,10 @@ idf_dependencies:
   # (gui_interface) and 0.8.5 (hal_adaptor) in the measured lock file;
   # requiring >=0.8.6 for them makes dependency solving fail outright.
   espressif/brookesia_lib_utils: '0.8.*'
-  # brookesia_gui_lvgl 0.8.6 pins lvgl==9.5.0 on purpose: newer LVGL/adapter emit
-  # #warning stubs that ESP-IDF turns into -Werror=cpp, and lv_ftsystem.c fails.
-  # Do not "upgrade" this to lvgl 9.6 / esp_lvgl_adapter 0.7 — that is the
-  # dependency deadlock an earlier attempt died in.
+  # Upstream brookesia_gui_lvgl pins lvgl==9.5.0; the checked-in local override
+  # at components/espressif__brookesia_gui_lvgl relaxes it to >=9.5,<10 so this
+  # product can use lvgl 9.6.1 (its LVGL #warning stubs are made non-fatal by
+  # CONFIG_COMPILER_DISABLE_DEFAULT_ERRORS=y in the LCD defaults).
   # Pinned exactly to 0.8.10 (the locally measured version): 0.8.11 uses
   # CommonProps::click_area / PropsApplyMask::CommonClickArea, which the
   # latest published brookesia_gui_interface (0.8.8) does not declare, so a

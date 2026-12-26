@@ -56,8 +56,9 @@ UI assets and modules
 ---------------------
 
 * ``/data/web/``: Web console. Device SVG icons are under ``/data/images/devices/``.
-* ``/data/ui/``: LCD UI and assets on products with a display; device PNG icons are
-  under ``/data/ui/images/devices/``.
+* ``/data/ui/``: LCD UI and assets on products with a display. Shared fonts and icons
+  live under ``/data/ui/shared/``; packed styles live under ``/data/ui/styles/``.
+  Device PNG icons are under ``/data/ui/shared/images/devices/``.
 * ``/data/tmp/``: temporary files; not suitable for durable state.
 * ``/store/modules/ID/``: unpacked modules after install. JS modules contain
   ``module.json``, ``main.js``, and optional ``web/``. Modules preinstalled through

@@ -48,8 +48,9 @@ LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.mini
   中设置。部署目录为 ``Firmwares/esp32s31/0.1.0/``。
 * ``CONFIG_MINIHUB_WEB_VERSION``：网页版本，默认跟随固件版本。部署目录为
   ``Webs/v0.1.0/``。构建时写入 ``/data/web/version.txt`` 和 ``window.mhWebVersion``。
-* ``CONFIG_MINIHUB_LCD_UI_VERSION``：LCD 界面版本，启用 LCD 时默认跟随固件版本。
-  部署目录为 ``LCD_UI/v0.1.0/``。构建时写入 ``/data/ui/version.txt``。
+* ``CONFIG_MINIHUB_LCD_UI_VERSION``：LCD 界面版本覆盖项；未设置时，各风格使用自身
+  ``manifest.json`` 中的版本。部署目录为 ``LCD_UI/STYLE/v0.1.0/`` 与
+  ``LCD_UI/_shared/v0.1.0/``。构建时写入 ``/data/ui/styles/STYLE/version.txt``。
 
 发布自定义控制台时，另行指定 Web 源目录，见 :doc:`/quick_start/web_console`。
 部署脚本的 ``--fw-version`` 只指定发布目录，不会修改已编译的固件版本。
