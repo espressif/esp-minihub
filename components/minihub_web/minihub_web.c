@@ -1482,6 +1482,16 @@ static esp_err_t handle_api_system(httpd_req_t *req)
                 cJSON_AddBoolToObject(wifi, "has_password", password[0] != '\0');
             }
         }
+        if (wifi) {
+            char country[3] = {0};
+            uint8_t schan = 0;
+            uint8_t nchan = 0;
+            if (minihub_net_get_wifi_country(country, sizeof(country), &schan, &nchan) == ESP_OK) {
+                cJSON_AddStringToObject(wifi, "country", country);
+                cJSON_AddNumberToObject(wifi, "schan", schan);
+                cJSON_AddNumberToObject(wifi, "nchan", nchan);
+            }
+        }
         cJSON_AddItemToObject(net, "wifi", wifi);
         cJSON_AddItemToObject(root, "net", net);
     }
@@ -1923,6 +1933,51 @@ static esp_err_t handle_api_net_wifi(httpd_req_t *req)
     err = minihub_net_set_wifi_sta(ssid, pass_buf, open_network);
     memset(pass_buf, 0, sizeof(pass_buf));
 
+    cJSON *resp = cJSON_CreateObject();
+    if (!resp) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
+    }
+    cJSON_AddStringToObject(resp, "result", err == ESP_OK ? "ok" : "fail");
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "error", esp_err_to_name(err));
+    }
+    esp_err_t send_err = send_json(req, resp);
+    cJSON_Delete(resp);
+    return send_err;
+}
+
+static esp_err_t handle_api_net_country(httpd_req_t *req)
+{
+    esp_err_t err = api_auth(req);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    char *buf = NULL;
+    size_t buflen = 0;
+    esp_err_t body_err = read_http_body(req, &buf, &buflen, 512);
+    if (body_err == ESP_ERR_INVALID_SIZE) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body too large");
+    }
+    if (body_err != ESP_OK || !buf) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "empty body");
+    }
+
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+    if (!root) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid json");
+    }
+    const cJSON *country_j = cJSON_GetObjectItem(root, "country");
+    if (!cJSON_IsString(country_j) || !country_j->valuestring) {
+        cJSON_Delete(root);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "country must be a string");
+    }
+    char country[3] = {0};
+    strncpy(country, country_j->valuestring, sizeof(country) - 1);
+    cJSON_Delete(root);
+
+    err = minihub_net_set_wifi_country(country);
     cJSON *resp = cJSON_CreateObject();
     if (!resp) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "oom");
@@ -6735,6 +6790,8 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                                                  .handler = handle_api_system_display_name_post };
     httpd_uri_t api_net_cfg = { .uri = "/api/net/config", .method = HTTP_POST, .handler = handle_api_net_config };
     httpd_uri_t api_net_wifi = { .uri = "/api/net/wifi", .method = HTTP_POST, .handler = handle_api_net_wifi };
+    httpd_uri_t api_net_country = { .uri = "/api/net/country", .method = HTTP_POST,
+                                    .handler = handle_api_net_country };
 #if CONFIG_MINIHUB_TAILSCALE
     httpd_uri_t api_ts_status = { .uri = "/api/tailscale/status", .method = HTTP_GET,
                                   .handler = handle_api_tailscale_status };
@@ -6874,6 +6931,7 @@ esp_err_t minihub_web_attach(void *httpd, const minihub_web_attach_config_t *cfg
                         "/api/system/display_name POST");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_net_cfg), TAG, "/api/net/config");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_net_wifi), TAG, "/api/net/wifi");
+    ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_net_country), TAG, "/api/net/country");
 #if CONFIG_MINIHUB_TAILSCALE
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_status), TAG, "/api/tailscale/status");
     ESP_RETURN_ON_ERROR(minihub_web_add_uri(server, &api_ts_config), TAG, "/api/tailscale/config");

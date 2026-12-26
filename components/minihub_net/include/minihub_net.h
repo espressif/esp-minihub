@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "esp_err.h"
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
@@ -149,6 +150,54 @@ esp_err_t minihub_net_get_wifi_credentials(char *ssid, size_t ssid_len,
  * The password is not logged.
  */
 esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool open_network);
+
+/**
+ * @brief Get the Wi-Fi country code and its 2.4 GHz channel range.
+ *
+ * Returns the NVS-saved code, or CONFIG_MINIHUB_WIFI_COUNTRY_CODE when none is
+ * saved. When the Wi-Fi driver has the country applied, the active channel range
+ * is reported; otherwise schan/nchan reflect the default (CN: 1-13) or 0 when
+ * unknown.
+ *
+ * @param country      Output two-letter code buffer (at least 3 bytes).
+ * @param country_len  Buffer size.
+ * @param schan        Optional start channel output.
+ * @param nchan        Optional channel count output.
+ *
+ * @return ESP_OK on success, ESP_ERR_INVALID_ARG when country is NULL or too small.
+ */
+esp_err_t minihub_net_get_wifi_country(char *country, size_t country_len,
+                                       uint8_t *schan, uint8_t *nchan);
+
+/**
+ * @brief Set the Wi-Fi country code, persist it in NVS, and apply it.
+ *
+ * Accepts two-letter ISO codes supported by ESP-IDF (or "01" for world safe
+ * mode). 802.11d is disabled so the configured country is always enforced.
+ * When Wi-Fi is already running, STA reconnects so the new channel list takes
+ * effect immediately; otherwise the code is applied on the next Wi-Fi start.
+ *
+ * @param country Two-letter country code, case-insensitive.
+ *
+ * @return
+ *     - ESP_OK: Saved and applied (or scheduled for next start).
+ *     - ESP_ERR_INVALID_ARG: Unsupported country code.
+ *     - Other ESP-IDF errors from NVS or the Wi-Fi driver.
+ */
+esp_err_t minihub_net_set_wifi_country(const char *country);
+
+/**
+ * @brief List the two-letter Wi-Fi country codes accepted by the driver.
+ *
+ * Static storage owned by the network component; do not free. The list is
+ * sorted and includes "01" (world safe mode). Picker UIs use it so the options
+ * stay in sync with minihub_net_set_wifi_country().
+ *
+ * @param count Optional output for the number of codes.
+ *
+ * @return NULL-terminated array of codes, or NULL when Wi-Fi STA is disabled.
+ */
+const char *const *minihub_net_wifi_country_codes(size_t *count);
 
 /**
  * @brief STA MAC, or base MAC when STA is unavailable.

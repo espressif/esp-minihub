@@ -17,6 +17,7 @@ Kconfig
 * ``CONFIG_MINIHUB_NET_WIFI_STA`` — 编入 Wi-Fi STA 支持。运行时还需启用 ``adapters.wifi.enabled``。
 * ``CONFIG_MINIHUB_WIFI_PROVISIONING`` — Wi-Fi 启动时若找不到凭据，开启配网热点。
 * ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — 声明产品在 ``minihub_net`` 之外使用 SoftAP，不控制上述配网热点。
+* ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` — Wi-Fi 国家码，默认 ``CN`` （2.4 GHz 信道 1~13）。
 
 凭据与配网
 ----------
@@ -31,6 +32,16 @@ Wi-Fi 适配器优先使用 NVS 的 ``minihub_wifi`` 命名空间中保存的凭
    Hub 将凭据写入 NVS。通过配网热点保存时，Hub 会保留热点并尝试连接目标网络。
 3. 确认 STA 获得 IPv4 地址后，将电脑或手机接入目标网络，用新地址打开控制台。
    重启后，Hub 使用已保存的凭据，不再开启配网热点。
+
+国家码与信道
+------------
+
+Wi-Fi 监管域默认使用国家码 ``CN``，对应 2.4 GHz 信道 1~13。802.11d 关闭，
+因此该设置不会被所连接 AP 的国家码覆盖；ESP-IDF 按国家码选择对应的信道范围和发射功率。
+
+在 **配置** → **网络** → **Wi-Fi** 中选择国家码并点击 **应用国家码**，或调用
+``POST /api/net/country``。设置会保存到 NVS，若 Wi-Fi 已启动则 STA 会重连以应用新的信道列表。
+``GET /api/system`` 的 ``net.wifi`` 返回当前 ``country``、起始信道 ``schan`` 和信道数 ``nchan``。
 
 默认路由
 --------

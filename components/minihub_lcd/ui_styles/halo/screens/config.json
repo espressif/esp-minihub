@@ -690,6 +690,55 @@
                       ]
                     },
                     {
+                      "type": "label",
+                      "id": "wifi_country_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.wifi_country_label}"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#e4ebf5",
+                        "fontSize": "12sp"
+                      }
+                    },
+                    {
+                      "type": "dropdown",
+                      "id": "wifi_country_val",
+                      "bindings": {
+                        "dropdownProps.options": "wifi_country.options",
+                        "dropdownProps.selectedIndex": "wifi_country.selected"
+                      },
+                      "events": [
+                        {
+                          "type": "valueChanged",
+                          "action": "wifi_country_pick"
+                        }
+                      ],
+                      "dropdownProps": {
+                        "options": [
+                          "CN"
+                        ],
+                        "selectedIndex": 0
+                      },
+                      "placement": {
+                        "mode": "flow",
+                        "width": "100%",
+                        "height": "36dp",
+                        "alignSelf": "stretch"
+                      },
+                      "style": {
+                        "bgColor": "#101821",
+                        "borderWidth": "1dp",
+                        "borderColor": "#3a4b60",
+                        "radius": "14dp",
+                        "padding": "4dp",
+                        "textColor": "#f4f6fa",
+                        "fontSize": "14sp"
+                      }
+                    },
+                    {
                       "type": "button",
                       "id": "wifi_open_btn",
                       "events": [

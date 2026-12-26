@@ -124,6 +124,19 @@ function sysFillNet() {
     document.getElementById('sys-dns2').value = dns[1] || '';
     const cred = document.getElementById('sys-wifi-cred');
     if (cred) cred.hidden = sysIface !== 'wifi';
+    const countryEl = document.getElementById('sys-wifi-country');
+    const countryHint = document.getElementById('sys-wifi-country-channels');
+    if (countryEl) countryEl.value = st.country || 'CN';
+    if (countryHint) {
+        countryHint.textContent = (st.country && st.nchan > 0)
+            ? t('sys.wifi_country_channels', {
+                cc: st.country,
+                schan: st.schan || 1,
+                end: (st.schan || 1) + st.nchan - 1
+            })
+            : '';
+        countryHint.hidden = !countryHint.textContent;
+    }
     const ssidEl = document.getElementById('sys-wifi-ssid');
     const passEl = document.getElementById('sys-wifi-pass');
     if (sysIface === 'wifi' && ssidEl) ssidEl.value = st.ssid || '';
@@ -668,6 +681,29 @@ async function sysChangePassword() {
         hint.textContent = t('mdl.pw_err_other');
     } catch (e) {
         hint.textContent = t('mdl.pw_err_net');
+    }
+}
+
+async function sysApplyCountry() {
+    const el = document.getElementById('sys-wifi-country');
+    const country = el ? el.value.trim().toUpperCase() : '';
+    if (!country) return;
+    toast(t('sys.applying'));
+    try {
+        const r = await fetch('/api/net/country', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ country: country })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.result === 'ok') {
+            toast(t('sys.applied'));
+            setTimeout(loadSystem, 800);
+        } else {
+            toast(t('sys.failed') + (j.error ? ': ' + j.error : ''));
+        }
+    } catch (e) {
+        toast(t('sys.network_error'));
     }
 }
 

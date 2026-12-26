@@ -238,6 +238,38 @@
             <label for="sys-dns2" data-i18n="mdl.net_dns2">DNS 备</label><input id="sys-dns2" />
           </div>
           <div id="sys-wifi-cred" hidden>
+            <label for="sys-wifi-country" data-i18n="mdl.net_country">国家码</label>
+            <div class="row2">
+              <select id="sys-wifi-country">
+                <option value="CN">CN</option>
+                <option value="01">01 (World safe)</option>
+                <option value="AT">AT</option><option value="AU">AU</option>
+                <option value="BE">BE</option><option value="BG">BG</option>
+                <option value="BR">BR</option><option value="CA">CA</option>
+                <option value="CH">CH</option><option value="CY">CY</option>
+                <option value="CZ">CZ</option><option value="DE">DE</option>
+                <option value="DK">DK</option><option value="EE">EE</option>
+                <option value="ES">ES</option><option value="FI">FI</option>
+                <option value="FR">FR</option><option value="GB">GB</option>
+                <option value="GR">GR</option><option value="HK">HK</option>
+                <option value="HR">HR</option><option value="HU">HU</option>
+                <option value="IE">IE</option><option value="IN">IN</option>
+                <option value="IS">IS</option><option value="IT">IT</option>
+                <option value="JP">JP</option><option value="KR">KR</option>
+                <option value="LI">LI</option><option value="LT">LT</option>
+                <option value="LU">LU</option><option value="LV">LV</option>
+                <option value="MT">MT</option><option value="MX">MX</option>
+                <option value="NL">NL</option><option value="NO">NO</option>
+                <option value="NZ">NZ</option><option value="PL">PL</option>
+                <option value="PT">PT</option><option value="RO">RO</option>
+                <option value="SE">SE</option><option value="SI">SI</option>
+                <option value="SK">SK</option><option value="TW">TW</option>
+                <option value="US">US</option>
+              </select>
+              <button class="btn-sm on" type="button" onclick="sysApplyCountry()" data-i18n="mdl.net_save_country">应用国家码</button>
+            </div>
+            <div class="sys-hint" id="sys-wifi-country-channels"></div>
+            <div class="sys-hint" data-i18n="mdl.net_country_hint">默认为 CN（1~13 信道）。更改后写入 NVS 并重连 Wi-Fi；不同国家码的可用信道和发射功率不同。</div>
             <label>SSID</label>
             <input id="sys-wifi-ssid" maxlength="32" autocomplete="off" placeholder="热点名称" data-i18n-ph="mdl.net_ssid_ph" />
             <label for="sys-wifi-pass" data-i18n="mdl.net_password">密码</label>

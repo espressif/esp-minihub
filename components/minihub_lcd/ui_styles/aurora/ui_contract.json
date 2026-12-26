@@ -155,6 +155,7 @@
     "RENAME_HINT": "/overview/name_modal/name_card/name_hint",
     "RENAME_TITLE": "/overview/name_modal/name_card/name_title",
     "SYSTEM_WIFI_SSID": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_ssid_input",
+    "SYSTEM_WIFI_COUNTRY": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_country_val",
     "SYSTEM_WIFI_PASS": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_pass_row/wifi_pass_input",
     "SYSTEM_WIFI_PASS_SHOW": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_pass_row/wifi_pass_show_btn/wifi_pass_show_btn_lbl",
     "SYSTEM_WIFI_OPEN": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_open_btn/wifi_open_btn_lbl",
@@ -859,6 +860,7 @@
     "WIFI_PASS_CHANGED": "wifi_pass_changed",
     "WIFI_PASS_SHOW_TOGGLE": "wifi_pass_show_toggle",
     "WIFI_OPEN_TOGGLE": "wifi_open_toggle",
+    "WIFI_COUNTRY_PICK": "wifi_country_pick",
     "WIFI_SAVE": "wifi_save",
     "NET_IP_CHANGED": "net_ip_changed",
     "NET_MASK_CHANGED": "net_mask_changed",
@@ -1181,7 +1183,9 @@
     "tz.selected",
     "wifi.pass_masked",
     "wifi.password",
-    "wifi.ssid"
+    "wifi.ssid",
+    "wifi_country.options",
+    "wifi_country.selected"
   ],
   "templates": {
     "FILTER_ADAPTER_CHIP": {

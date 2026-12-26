@@ -10,6 +10,17 @@ menu "Networking"
             ENABLE_WIFI_STATION. Thread BR products keep CHIP station off — Host
             uplink is Ethernet; CHIP must not call esp_wifi_connect().
 
+    config MINIHUB_WIFI_COUNTRY_CODE
+        string "Wi-Fi country code"
+        default "CN"
+        help
+            Two-letter ISO country code applied to the Wi-Fi regulatory domain on
+            boot via esp_wifi_set_country_code with 802.11d disabled, so the chosen
+            country is enforced instead of being overridden by the AP's country IE.
+            "CN" enables 2.4 GHz channels 1-13. Runtime changes through the Web
+            console or POST /api/net/country are persisted in NVS and take
+            precedence over this default.
+
     config MINIHUB_NET_WIFI_SOFTAP
         bool "Wi-Fi SoftAP in use (external stack)"
         default n

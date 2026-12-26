@@ -504,6 +504,7 @@ GET /api/system
      ``psram_total``）、``storage`` 和 ``modstore``。
    * 网络：``web_base``、``net.eth``、``net.wifi`` 和可选的 ``local_ip``。
      读取到 Wi-Fi 凭据时，``net.wifi`` 还含 ``ssid``、``password`` 和 ``has_password``。
+     ``net.wifi`` 另含 ``country``、``schan`` 和 ``nchan`` （Wi-Fi 国家码及 2.4 GHz 起始信道与信道数）。
      **请勿将未脱敏的响应写入日志或公开分享。**
    * 界面：``timezone`` （``id``、``offset_min``、``zones``）和 ``display_name``
      （Web 与 LCD 共用的显示名，空字符串表示使用默认文案）。
@@ -771,6 +772,32 @@ POST /api/net/wifi
 
    当前 STA 连接代码按以空字符结尾的字符串复制凭据，建议 SSID 不超过 31 字节，
    密码不超过 63 字节，以免截断。
+
+POST /api/net/country
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/net/country``
+
+设置 Wi-Fi 国家码，持久化到 NVS 并应用到 Wi-Fi 监管域。默认国家码为 ``CN``
+（2.4 GHz 信道 1~13），可通过 ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` 修改。
+802.11d 关闭，因此配置的监管域不会被连接 AP 的国家码覆盖。Wi-Fi 已启动时，
+STA 会重连以立即使用新信道范围。
+
+.. container:: mh-api-block mh-api-parameters
+
+   **参数（JSON 请求体，最大 512 字节）**
+
+   ``country`` （必填，字符串）
+       ISO 国家码，大小写不敏感，须为 ESP-IDF 支持的两位代码（如 ``CN``、``US``、``JP``、
+       ``DE``）或 ``01`` （全球安全模式）。
+
+.. container:: mh-api-block mh-api-returns
+
+   * **HTTP 200** — ``{"result":"ok"}`` 表示已保存并应用；失败时返回
+     ``{"result":"fail","error":"…"}``
+   * **HTTP 400** — 请求体无效、``country`` 缺失、不是字符串或不受支持
 
 .. _rest-rules:
 

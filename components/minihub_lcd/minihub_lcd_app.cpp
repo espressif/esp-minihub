@@ -76,6 +76,10 @@ esp_err_t minihub_net_get_wifi_sta(char *ssid, size_t ssid_len, bool *has_passwo
 esp_err_t minihub_net_get_wifi_credentials(char *ssid, size_t ssid_len,
                                            char *password, size_t password_len);
 esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool open_network);
+esp_err_t minihub_net_get_wifi_country(char *country, size_t country_len,
+                                       uint8_t *schan, uint8_t *nchan);
+esp_err_t minihub_net_set_wifi_country(const char *country);
+const char *const *minihub_net_wifi_country_codes(size_t *count);
 }
 #include "minihub_config.h"
 #include "minihub_paths.h"
@@ -11926,6 +11930,8 @@ static void paint_storage_usage()
 
 static bool s_tz_options_bound = false;
 static bool s_lang_options_bound = false;
+static bool s_wifi_country_options_bound = false;
+static std::vector<std::string> s_wifi_country_codes;
 static bool s_wifi_fields_seeded = false;
 static bool s_wifi_iface_painted = false;
 static minihub_net_iface_status_t s_wifi_iface{};
@@ -12090,6 +12096,38 @@ static void refresh_system_wifi(bool light, const WifiCredentials &credentials)
             }
             apply_wifi_pass_mask();
             s_wifi_fields_seeded = true;
+        }
+    }
+    if (!(light && s_wifi_country_options_bound)) {
+        size_t count = 0;
+        const char *const *codes = minihub_net_wifi_country_codes(&count);
+        if (codes && count > 0) {
+            char current[8] = {};
+            (void)minihub_net_get_wifi_country(current, sizeof(current), nullptr, nullptr);
+            cJSON *options = cJSON_CreateArray();
+            if (options) {
+                int selected = 0;
+                s_wifi_country_codes.clear();
+                for (size_t i = 0; i < count; i++) {
+                    if (current[0] != '\0' && strcmp(current, codes[i]) == 0) {
+                        selected = (int)i;
+                    }
+                    cJSON_AddItemToArray(options, cJSON_CreateString(codes[i]));
+                    s_wifi_country_codes.emplace_back(codes[i]);
+                }
+                char *json = cJSON_PrintUnformatted(options);
+                cJSON_Delete(options);
+                if (json) {
+                    /* Same contract as tz.options/tz.selected: the node declares
+                     * the binding keys, so the values only land through them. */
+                    lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_COUNTRY,
+                                    "wifi_country.options", json);
+                    free(json);
+                    lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_COUNTRY,
+                                    "wifi_country.selected", std::to_string(selected));
+                    s_wifi_country_options_bound = true;
+                }
+            }
         }
     }
     minihub_net_iface_status_t st{};
@@ -13664,6 +13702,20 @@ void refresh_system_tz(bool light)
                                lcd_tr(LCD_STR_SYS_TZ_CUR_FMT), zone, stamp);
         }
     }
+}
+
+void handle_system_wifi_country_pick(int64_t index)
+{
+    if (index < 0 || (size_t)index >= s_wifi_country_codes.size()) {
+        ESP_LOGD(TAG, "Wi-Fi country pick outside the offered list");
+        return;
+    }
+    const std::string cc = s_wifi_country_codes[(size_t)index];
+    /* Apply + reconnect outside the LVGL lock: set_wifi_country may wait for
+     * the STA idle bit before reconnecting. */
+    const esp_err_t err = minihub_net_set_wifi_country(cc.c_str());
+    ESP_LOGI(TAG, "Wi-Fi country -> %s: %s", cc.c_str(), esp_err_to_name(err));
+    request_display_refresh();
 }
 
 void handle_system_tz_pick(int64_t index)
@@ -15403,6 +15455,23 @@ void wire_system_tz()
         }));
 }
 
+void wire_system_wifi_country()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
+        return;
+    }
+    s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+        s_lcd.document_id, LCD_ACTION_WIFI_COUNTRY_PICK,
+        [](const gui::Event &ev) {
+            const auto index = ev.get_int64("selectedIndex");
+            if (!index || !s_lcd.scheduler) {
+                return;
+            }
+            const int64_t picked = *index;
+            s_lcd.scheduler->post([picked]() { handle_system_wifi_country_pick(picked); });
+        }));
+}
+
 void wire_device_tap()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
@@ -16686,6 +16755,7 @@ bool setup_lcd_ui_mount()
     wire_store_tabs();
     wire_store_rows();
     wire_system_tz();
+    wire_system_wifi_country();
     wire_system_lang();
     wire_system_adapters();
 #if CONFIG_MINIHUB_AGENT

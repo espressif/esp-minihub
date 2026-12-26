@@ -332,6 +332,7 @@
       "floating_kb_close": "收起",
       "wifi_ssid_label": "Wi-Fi 名称（SSID）",
       "wifi_pass_label": "Wi-Fi 密码",
+      "wifi_country_label": "国家码（2.4 GHz 信道）",
       "net_cfg_label": "静态 IP（关闭 DHCP 后生效）",
       "sys_tz_cur_fmt": "当前 %s · %s",
       "sys_tz_cur_no_clock_fmt": "当前 %s · 时间未同步",

@@ -1326,6 +1326,10 @@
       "zh": "Wi-Fi 密码",
       "en": "Wi-Fi password"
     },
+    "wifi_country_label": {
+      "zh": "国家码（2.4 GHz 信道）",
+      "en": "Country code (2.4 GHz channels)"
+    },
     "net_cfg_label": {
       "zh": "静态 IP（关闭 DHCP 后生效）",
       "en": "Static IP (when DHCP is off)"

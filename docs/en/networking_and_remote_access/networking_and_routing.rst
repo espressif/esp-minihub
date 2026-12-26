@@ -21,6 +21,8 @@ Kconfig
   provisioning SoftAP.
 * ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — declares SoftAP use outside ``minihub_net``; does
   not control the provisioning SoftAP above.
+* ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` — Wi-Fi country code, default ``CN`` (2.4 GHz
+  channels 1-13).
 
 Credentials and provisioning
 ----------------------------
@@ -39,6 +41,19 @@ means unset. An existing Ethernet connection does not block Wi-Fi startup.
 3. After STA has an IPv4 address, join the target network on your PC or phone and open
    the console at the new address. After reboot, the Hub uses saved credentials and
    does not reopen the provisioning hotspot.
+
+Country code and channels
+-------------------------
+
+The Wi-Fi regulatory domain defaults to country code ``CN``, which enables 2.4 GHz
+channels 1-13. 802.11d is disabled so the configured country is not overridden by the
+AP's country IE; ESP-IDF selects the allowed channels and transmit power from the code.
+
+Under **Config** → **Network** → **Wi-Fi**, select a country code and choose **Apply
+country**, or call ``POST /api/net/country``. The setting is saved to NVS; if Wi-Fi is
+already running, STA reconnects to use the new channel list. ``GET /api/system`` returns
+the active ``country``, starting channel ``schan``, and channel count ``nchan`` under
+``net.wifi``.
 
 Default route
 -------------

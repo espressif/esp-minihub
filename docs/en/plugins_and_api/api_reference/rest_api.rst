@@ -510,7 +510,8 @@ Hub runtime summary for Web UI and ops scripts.
      ``psram_total``), ``storage``, ``modstore``.
    * Network: ``web_base``, ``net.eth``, ``net.wifi``, optional ``local_ip``. When Wi-Fi credentials
      are readable, ``net.wifi`` also has ``ssid``, ``password``, and ``has_password``.
-     **Do not log or share unsanitized responses.**
+     ``net.wifi`` also carries ``country``, ``schan``, and ``nchan`` (Wi-Fi country code and the
+     starting 2.4 GHz channel plus channel count). **Do not log or share unsanitized responses.**
    * UI: ``timezone`` (``id``, ``offset_min``, ``zones``) and ``display_name`` (shared Web/LCD label;
      empty string uses default text).
 
@@ -782,6 +783,32 @@ provisioning is busy, credentials apply on next boot.
 
    Current STA code copies null-terminated strings; keep SSID within 31 bytes and password within
    63 bytes to avoid truncation.
+
+POST /api/net/country
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/net/country``
+
+Sets the Wi-Fi country code, persists it in NVS, and applies it to the Wi-Fi regulatory domain.
+The default is ``CN`` (2.4 GHz channels 1-13); ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` changes the
+default. 802.11d is disabled, so the configured regulatory domain is not overridden by the AP's
+country IE. When Wi-Fi is already running, STA reconnects to use the new channel range immediately.
+
+.. container:: mh-api-block mh-api-parameters
+
+   **Parameters (JSON body, max 512 bytes)**
+
+   ``country`` (required, string)
+       Case-insensitive ISO country code supported by ESP-IDF (for example ``CN``, ``US``, ``JP``,
+       ``DE``), or ``01`` for world safe mode.
+
+.. container:: mh-api-block mh-api-returns
+
+   * **HTTP 200** — ``{"result":"ok"}`` when saved and applied; on failure
+     ``{"result":"fail","error":"…"}``
+   * **HTTP 400** — Invalid body, missing/non-string ``country``, or unsupported code
 
 .. _rest-rules:
 
