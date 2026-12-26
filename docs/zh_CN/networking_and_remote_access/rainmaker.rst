@@ -10,19 +10,22 @@ RainMaker 使用独立的云端 MQTT 连接，不依赖 Hub 的 :doc:`/device_co
 构建与启动
 ----------
 
-``CONFIG_MINIHUB_RAINMAKER`` 默认为 ``y``。构建脚本加载的 ``rainmaker.defaults``
-启用节点自注册（self-claim）和 On-Network 账号映射。使用默认配置构建：
+``CONFIG_MINIHUB_RAINMAKER`` 默认为 ``n``，RainMaker 桥默认关闭；未启用时组件仅编译桩实现。
+产品 profile 中的 ``rainmaker`` feature 只声明 ``rainmaker.defaults`` （节点自注册与
+On-Network 账号映射等 claim 设置），不会启用桥。要启用 RainMaker，任选以下一种方式：
+
+1. 在产品保存的 ``sdkconfig`` 中开启 ``CONFIG_MINIHUB_RAINMAKER=y``（例如通过 ``menuconfig``）。
+2. 构建时设置 ``MINIHUB_BUILD_RAINMAKER=1``，构建脚本会在保存的 ``sdkconfig`` 中写入
+   ``CONFIG_MINIHUB_RAINMAKER=y``，并自动追加 ``rainmaker`` 加载 ``rainmaker.defaults``。
+
+启用后可构建并烧录：
 
 .. code-block:: bash
 
-   ./tools/build_firmware.py -app minihub build
+   MINIHUB_BUILD_RAINMAKER=1 ./tools/build_firmware.py -app minihub build
 
-构建脚本可能按公共默认值自动追加 ``rainmaker``。要禁用 RainMaker：
-
-1. 若产品在 ``configs/sdkconfig/app.yml`` 的 ``features`` 中列出了 ``rainmaker``，先将其移除。
-2. 在产品保存的 ``sdkconfig`` 或更高优先级的 defaults 片段中关闭 ``CONFIG_MINIHUB_RAINMAKER``。
-3. 构建时设置 ``MINIHUB_BUILD_RAINMAKER=0``，防止自动追加 ``rainmaker.defaults``。
-   若未设置此变量，脚本也会保留已保存的 ``sdkconfig`` 中显式关闭的选项。
+要关闭 RainMaker，在产品保存的 ``sdkconfig`` 中关闭 ``CONFIG_MINIHUB_RAINMAKER``；也可以在构建时设置
+``MINIHUB_BUILD_RAINMAKER=0``，防止自动追加 ``rainmaker`` 和 ``rainmaker.defaults``。
 
 RainMaker 在本地 Web、适配器和点位注册完成后异步启动。``MiniHub ready`` 只表示
 本地服务就绪；日志出现 ``MQTT connected`` 后，桥才会接收点位事件并向云端上报。
@@ -35,7 +38,7 @@ RainMaker 在本地 Web、适配器和点位注册完成后异步启动。``Mini
    sales@espressif.com 安排节点烧录、证书与量产流程。请勿在量产中依赖 self-claim
    或未验证设备持有证明（PoP）的 On-Network 映射。
 
-以下步骤要求启用 ``CONFIG_ESP_RMAKER_ON_NETWORK_CHAL_RESP_ENABLE`` （默认已启用）：
+以下步骤要求启用 ``CONFIG_ESP_RMAKER_ON_NETWORK_CHAL_RESP_ENABLE`` （启用 RainMaker 时默认已启用）：
 
 .. container:: rainmaker-flow-row
 

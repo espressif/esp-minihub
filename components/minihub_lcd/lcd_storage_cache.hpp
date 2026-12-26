@@ -77,7 +77,7 @@ public:
     bool pending() const { return pending_; }
 
 private:
-    static constexpr std::uint32_t dwell_ms = 3000;
+    static constexpr std::uint32_t dwell_ms = 400;
     std::int64_t due_us_ = 0;
     bool pending_ = false;
     std::int64_t retry_at_us_ = 0;

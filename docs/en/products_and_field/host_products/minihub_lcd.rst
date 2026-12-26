@@ -19,8 +19,7 @@ Enabled by default
   preinstalled at the factory.
 * **Messaging and external access:** Same as :ref:`minihub <minihub-default-features>`:
   :doc:`MQTT Broker </device_connectivity/mqtt>` (TCP 1883, anonymous allowed), :doc:`REST API </plugins_and_api/api_reference/rest_api>`,
-  WebSocket events, and the :doc:`on-device MCP server </plugins_and_api/api_reference/mcp_api>`. Bind a
-  :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` account for remote control.
+  WebSocket events, and the :doc:`on-device MCP server </plugins_and_api/api_reference/mcp_api>`.
 * **Firmware and UI upgrades:** :doc:`Firmware images </products_and_field/hub_firmware_upgrade>` stage on external media by
   default. Under **System** → **LCD UI update**, update resources under ``/data/ui/``
   separately (:doc:`UI bundle </products_and_field/versions>`); changes apply after reboot.
@@ -47,7 +46,9 @@ Enable the options in ``menuconfig``, rebuild, and flash. Entry points are in
   :ref:`Modbus <modbus-config>`. Enable the matching adapter after flashing.
 * **Recording:** RTSP recording (``CONFIG_MINIHUB_RTSP_CAM``) requires
   ``CONFIG_MINIHUB_USB_MSC``. Confirm the board supports USB host mode and attach a USB drive.
-* **Remote access:** Join a :doc:`Tailscale </networking_and_remote_access/tailscale>` tailnet.
+* **Remote access:** Join a :doc:`Tailscale </networking_and_remote_access/tailscale>` tailnet, or enable the
+  default-off :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` bridge
+  (``CONFIG_MINIHUB_RAINMAKER=y``) to control devices remotely after account binding.
 
 The LCD product's ``lcd.defaults`` turns off Ethernet and Thread.
 ``CONFIG_MINIHUB_LCD_UI`` requires ``CONFIG_MINIHUB_NET_ETH`` off. For a Thread border

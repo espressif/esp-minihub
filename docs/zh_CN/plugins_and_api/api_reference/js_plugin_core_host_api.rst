@@ -207,7 +207,7 @@ host.time
 ----------------
 
 系统页选择的时区是固定偏移（``UTC``、``UTC+8``、``UTC+5:30``），保存在 NVS，
-默认 UTC。``offsetMin`` 是相对 UTC 向东的分钟数，不含夏令时。
+默认 UTC+8。``offsetMin`` 是相对 UTC 向东的分钟数，不含夏令时。
 
 host.time.offsetMin() / host.time.id()
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

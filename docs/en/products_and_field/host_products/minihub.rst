@@ -25,8 +25,6 @@ Enabled by default
   :doc:`Store </plugins_and_api/store_plugins/plugin_overview>`. No plugins are preinstalled at the factory.
 * **Open interfaces:** :doc:`REST API </plugins_and_api/api_reference/rest_api>`, WebSocket events, and the
   :doc:`on-device MCP server </plugins_and_api/api_reference/mcp_api>`.
-* **Remote control:** Link :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` and control devices
-  remotely after account binding.
 * **Storage and upgrade:** USB mass storage can be mounted. For :doc:`firmware upgrades </products_and_field/hub_firmware_upgrade>`,
   the Hub stages the image on external media by default; after reboot, Vibe Mode writes
   the application slot. For internal dual-slot OTA, switch the partition table and OTA
@@ -55,7 +53,9 @@ Enable the options in ``menuconfig``, rebuild, and flash. Entry points are in
   :doc:`Matter controller or bridge </device_connectivity/matter>`, :ref:`Modbus <modbus-config>`.
   Enable the matching adapter after flashing.
 * **Recording:** With ``CONFIG_MINIHUB_RTSP_CAM``, RTSP streams can be recorded to a USB drive.
-* **Remote access:** Join a :doc:`Tailscale </networking_and_remote_access/tailscale>` tailnet.
+* **Remote access:** Join a :doc:`Tailscale </networking_and_remote_access/tailscale>` tailnet, or enable the
+  default-off :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` bridge
+  (``CONFIG_MINIHUB_RAINMAKER=y``) to control devices remotely after account binding.
 
 Build
 -----

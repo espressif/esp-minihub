@@ -33,7 +33,7 @@ whether to sync. Confirming writes them with ``POST /api/system/time`` and
 Setting the time zone
 ---------------------
 
-The default time zone is UTC. Choose a fixed offset in the Web console, or write
+The default time zone is UTC+8 (East 8). Choose a fixed offset in the Web console, or write
 ``{"id":"UTC+8"}`` with ``POST /api/system/timezone``. Offsets run from UTC−12 to
 UTC+14; daylight saving is not applied automatically. Zero offset is written as
 ``UTC``; non-zero offsets use hour values from 1 upward without a leading zero;

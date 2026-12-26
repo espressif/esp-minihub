@@ -254,6 +254,23 @@ endfunction()
 
 # CONFIG_* and BUILD_COMPONENTS exist only after project().
 function(minihub_after_project)
+    # ESP32-S31 in IDF 6.2 enables Zcmp (cm.push/cm.pop) by default, unlike
+    # chips defining SOC_CPU_ZCMP_WORKAROUND. With PSRAM XIP on, this caused
+    # intermittent "Load address misaligned" (MCAUSE=4, MTVAL=0x1d, MEPC=RA in
+    # QuickJS js_parse_logical_and_or) while parsing large L2 scripts.
+    # GCC 16.1.0 has no -mno-zcmp; drop _zcmp from -march in the toolchain
+    # response files (C/C++/ASM) instead.
+    if(EXISTS "${CMAKE_BINARY_DIR}/toolchain/cflags")
+        file(STRINGS "${CMAKE_BINARY_DIR}/toolchain/cflags" _minihub_toolchain_flags)
+        foreach(_flag IN LISTS _minihub_toolchain_flags)
+            if(_flag MATCHES "^-march=.*_zcmp")
+                string(REPLACE "_zcmp" "" _flag_no_zcmp "${_flag}")
+                idf_toolchain_remove_flags(COMPILE_OPTIONS "${_flag}")
+                idf_toolchain_add_flags(COMPILE_OPTIONS "${_flag_no_zcmp}")
+            endif()
+        endforeach()
+    endif()
+
     if(NOT MINIHUB_IMPORT_STORE_MODULES_DISABLED AND CONFIG_MINIHUB_DYNAMIC_MODULES)
         include("${MINIHUB_IMPORT_ROOT}/cmake/minihub_module_so.cmake")
         minihub_register_module_sos()

@@ -21,7 +21,6 @@ minihub
   出厂不预装插件。
 * **开放接口**：提供 :doc:`REST API </plugins_and_api/api_reference/rest_api>`、WebSocket 事件流和
   :doc:`设备端 MCP 服务 </plugins_and_api/api_reference/mcp_api>`。
-* **远程控制**：通过 :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` 接入云端，绑定账号后可远程控制设备。
 * **存储与升级**：支持挂载 U 盘。:doc:`升级固件 </products_and_field/hub_firmware_upgrade>` 时，Hub 默认将镜像暂存到外部介质，
   重启后由 Vibe Mode 写入应用槽。改用内置双槽时，须同时切换分区表和 OTA 配置。
 * **恢复出厂**：在 Web 控制台的 **系统** 页操作，或长按 BOOT 键（GPIO61）5 秒。
@@ -45,7 +44,8 @@ minihub
 * **设备接入**：:doc:`Thread 边界路由器 </device_connectivity/thread>`、:doc:`Matter 控制器或网桥 </device_connectivity/matter>`、
   :ref:`Modbus <zh-modbus-config>`。烧录后还需启用对应适配器。
 * **录像**：启用 ``CONFIG_MINIHUB_RTSP_CAM`` 后，可将 RTSP 视频流录制到 U 盘。
-* **远程访问**：将 Hub 加入 :doc:`Tailscale 私有网络 </networking_and_remote_access/tailscale>`。
+* **远程访问**：将 Hub 加入 :doc:`Tailscale 私有网络 </networking_and_remote_access/tailscale>`，或启用默认关闭的
+  :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` 桥（``CONFIG_MINIHUB_RAINMAKER=y``），绑定账号后远程控制设备。
 
 构建
 ----
