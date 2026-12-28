@@ -231,12 +231,20 @@
               <div><label for="sys-ip">IP</label><input id="sys-ip" /></div>
               <div><label for="sys-mask" data-i18n="mdl.net_mask">掩码</label><input id="sys-mask" /></div>
             </div>
-            <div class="row2">
-              <div><label for="sys-gw" data-i18n="mdl.net_gw">网关</label><input id="sys-gw" /></div>
-              <div><label for="sys-dns1" data-i18n="mdl.net_dns1">DNS 主</label><input id="sys-dns1" /></div>
-            </div>
-            <label for="sys-dns2" data-i18n="mdl.net_dns2">DNS 备</label><input id="sys-dns2" />
+            <label for="sys-gw" data-i18n="mdl.net_gw">网关</label><input id="sys-gw" />
           </div>
+          <div id="sys-dns-fields">
+            <div class="row2">
+              <div><label for="sys-dns1" data-i18n="mdl.net_dns1">DNS 主</label><input id="sys-dns1" /></div>
+              <div><label for="sys-dns2" data-i18n="mdl.net_dns2">DNS 备</label><input id="sys-dns2" /></div>
+            </div>
+            <div class="sys-hint" data-i18n="mdl.net_dns_hint">DNS 可独立设置：留空时优先使用 DHCP 下发的 DNS，DHCP 未下发时使用网关 IP。</div>
+          </div>
+          <div class="modal-actions" style="margin-top:14px;justify-content:flex-start">
+            <button class="btn-sm on" type="button" onclick="sysApplyNet()" data-i18n="mdl.net_apply">保存网络配置</button>
+            <button class="btn-sm" type="button" onclick="loadSystem()" data-i18n="mdl.refresh">刷新</button>
+          </div>
+          <div class="sys-hint" data-i18n="mdl.net_ip_hint">修改 IP 后请用新地址打开页面；配置已写入 NVS，重启仍生效。</div>
           <div id="sys-wifi-cred" hidden>
             <label for="sys-wifi-country" data-i18n="mdl.net_country">国家码</label>
             <div class="row2">
@@ -286,11 +294,6 @@
             </div>
             <div class="sys-hint" data-i18n="mdl.net_wifi_hint">写入本机 NVS 并重连。密码框显示已保存的口令。改到别的网络后，请用新地址打开控制台。留空 SSID 会断开 Wi-Fi 并保持关闭。</div>
           </div>
-          <div class="modal-actions" style="margin-top:14px;justify-content:flex-start">
-            <button class="btn-sm on" type="button" onclick="sysApplyNet()" data-i18n="mdl.apply">应用</button>
-            <button class="btn-sm" type="button" onclick="loadSystem()" data-i18n="mdl.refresh">刷新</button>
-          </div>
-          <div class="sys-hint" data-i18n="mdl.net_ip_hint">修改 IP 后请用新地址打开页面；配置已写入 NVS，重启仍生效。</div>
         </div>
         <div class="sys-net" id="sys-tailscale-card" hidden style="margin-top:16px">
           <h3 style="margin-bottom:10px;font-size:1rem" data-i18n="sys.ts_title">Tailscale</h3>
@@ -448,7 +451,7 @@
       <button class="btn-sm on" type="button" id="auth-submit" onclick="submitAuthLogin()">登录</button>
     </div>
   </div>
-</div><div class="modal-overlay" id="home-picker-modal" hidden onclick="if(event.target===this)closeHomePicker()">  <div class="modal" role="dialog" aria-labelledby="home-picker-title">    <h3 id="home-picker-title">选择家庭</h3>    <p class="modal-hint" id="home-picker-hint">同步将导入该家庭下的设备名称与房间</p>    <div class="home-list" id="home-picker-list"></div>    <div class="modal-actions">      <button class="btn-sm" type="button" onclick="closeHomePicker()" data-i18n="mdl.cancel">取消</button>      <button class="btn-sm on" type="button" id="home-picker-confirm" onclick="confirmHomePicker()">同步此家庭</button>    </div>  </div></div><div class="modal-overlay" id="matter-qr-modal" hidden onclick="if(event.target===this)closeMatterPairingQr()">
+</div><div class="modal-overlay" id="home-picker-modal" hidden onclick="if(event.target===this)closeHomePicker()">  <div class="modal" role="dialog" aria-labelledby="home-picker-title">    <h3 id="home-picker-title">选择家庭</h3>    <p class="modal-hint" id="home-picker-hint">点击家庭即自动同步设备名称与房间</p>    <div class="home-list" id="home-picker-list"></div>    <div class="modal-actions">      <button class="btn-sm" type="button" onclick="closeHomePicker()" data-i18n="mdl.cancel">取消</button>    </div>  </div></div><div class="modal-overlay" id="matter-qr-modal" hidden onclick="if(event.target===this)closeMatterPairingQr()">
   <div class="modal matter-qr" role="dialog" aria-labelledby="matter-qr-title">
     <h3 id="matter-qr-title" data-i18n="ov.matter_qr_title">Matter 配网二维码</h3>
     <p class="modal-hint" id="matter-qr-hint" data-i18n="ov.matter_qr_hint">用 Google Home / Apple「家庭」扫描下方二维码，或手动输入配对码。</p>

@@ -1,6 +1,22 @@
 let sysIface = 'eth',
     sysSnap = null;
 let sysHintProbed = false;
+/* Never clobber an input while the user is typing in it or has an unsaved
+ * draft. loadSystem() is called after saving IP/DNS, country, Wi-Fi, OTA, etc.
+ * and would otherwise reset every field to the device's stored values. */
+const SYS_NET_FIELDS = [
+    'sys-dhcp', 'sys-ip', 'sys-mask', 'sys-gw', 'sys-dns1', 'sys-dns2',
+    'sys-wifi-country', 'sys-wifi-ssid', 'sys-wifi-pass'
+];
+function sysClearDraft(ids) {
+    window.mhClearDraft((ids || []).map(function (id) {
+        return document.getElementById(id);
+    }).filter(Boolean));
+}
+
+function sysSetFieldValue(id, value) {
+    window.mhSetValue(document.getElementById(id), value);
+}
 
 function fmtBytes(n) {
     n = Number(n) || 0;
@@ -89,14 +105,21 @@ function sysSyncWifiTab() {
 function sysSelectIface(ifn) {
     if (ifn === 'wifi' && !sysWifiOn()) ifn = 'eth';
     sysIface = ifn;
+    sysClearDraft(SYS_NET_FIELDS);
     sysSyncWifiTab();
     sysFillNet();
 }
 
 function sysToggleDhcp() {
     const dhcp = document.getElementById('sys-dhcp').value === '1';
-    document.getElementById('sys-static-fields').style.opacity = dhcp ? 0.45 : 1;
-    document.getElementById('sys-static-fields').style.pointerEvents = dhcp ? 'none' : 'auto';
+    const sf = document.getElementById('sys-static-fields');
+    sf.style.opacity = dhcp ? 0.45 : 1;
+    sf.style.pointerEvents = dhcp ? 'none' : 'auto';
+    const dns1 = document.getElementById('sys-dns1');
+    const dns2 = document.getElementById('sys-dns2');
+    const ph = dhcp ? t('mdl.net_dns_auto_ph') : '';
+    if (dns1) dns1.placeholder = ph;
+    if (dns2) dns2.placeholder = ph;
 }
 
 function sysFillNet() {
@@ -115,18 +138,17 @@ function sysFillNet() {
         note.textContent = t('sys.current_ip', { ip: st.ip });
         note.hidden = false;
     }
-    document.getElementById('sys-dhcp').value = st.dhcp !== false ? '1' : '0';
-    const dns = linked ? (st.dns || []) : [];
-    document.getElementById('sys-ip').value = linked ? (st.ip || '') : '';
-    document.getElementById('sys-mask').value = linked ? (st.netmask || '') : '';
-    document.getElementById('sys-gw').value = linked ? (st.gw || '') : '';
-    document.getElementById('sys-dns1').value = dns[0] || '';
-    document.getElementById('sys-dns2').value = dns[1] || '';
+    sysSetFieldValue('sys-dhcp', st.dhcp !== false ? '1' : '0');
+    const dnsCustom = st.dns_custom || [];
+    sysSetFieldValue('sys-ip', linked ? (st.ip || '') : '');
+    sysSetFieldValue('sys-mask', linked ? (st.netmask || '') : '');
+    sysSetFieldValue('sys-gw', linked ? (st.gw || '') : '');
+    sysSetFieldValue('sys-dns1', dnsCustom[0] || '');
+    sysSetFieldValue('sys-dns2', dnsCustom[1] || '');
     const cred = document.getElementById('sys-wifi-cred');
     if (cred) cred.hidden = sysIface !== 'wifi';
-    const countryEl = document.getElementById('sys-wifi-country');
     const countryHint = document.getElementById('sys-wifi-country-channels');
-    if (countryEl) countryEl.value = st.country || 'CN';
+    sysSetFieldValue('sys-wifi-country', st.country || 'CN');
     if (countryHint) {
         countryHint.textContent = (st.country && st.nchan > 0)
             ? t('sys.wifi_country_channels', {
@@ -137,11 +159,9 @@ function sysFillNet() {
             : '';
         countryHint.hidden = !countryHint.textContent;
     }
-    const ssidEl = document.getElementById('sys-wifi-ssid');
-    const passEl = document.getElementById('sys-wifi-pass');
-    if (sysIface === 'wifi' && ssidEl) ssidEl.value = st.ssid || '';
-    if (passEl && sysIface === 'wifi') {
-        passEl.value = st.password || '';
+    if (sysIface === 'wifi') {
+        sysSetFieldValue('sys-wifi-ssid', st.ssid || '');
+        sysSetFieldValue('sys-wifi-pass', st.password || '');
     }
     sysToggleDhcp();
 }
@@ -427,7 +447,7 @@ function applyTimezonePayload(j) {
     const off = Number(j.offset_min);
     window.hubTzOffsetMin = Number.isFinite(off) ? off : 0;
     const sel = document.getElementById('sys-tz-id');
-    if (sel && Array.isArray(j.zones)) {
+    if (sel && document.activeElement !== sel && !sel.hasAttribute('data-mh-draft') && Array.isArray(j.zones)) {
         const cur = j.id || 'UTC';
         sel.innerHTML = j.zones.map(function (id) {
             const text = hubTzLabel(id);
@@ -557,7 +577,7 @@ async function sysApplyNet() {
         ip: document.getElementById('sys-ip').value.trim(),
         netmask: document.getElementById('sys-mask').value.trim(),
         gw: document.getElementById('sys-gw').value.trim(),
-        dns: [document.getElementById('sys-dns1').value.trim(), document.getElementById('sys-dns2').value.trim()].filter(Boolean)
+        dns: [document.getElementById('sys-dns1').value.trim(), document.getElementById('sys-dns2').value.trim()]
     };
     if (!dhcp && (!body.ip || !body.netmask || !body.gw)) {
         toast(t('sys.enter_ip_mask_gw'));
@@ -575,6 +595,7 @@ async function sysApplyNet() {
         const j = await r.json().catch(() => ({}));
         if (r.ok && j.result === 'ok') {
             toast(t('sys.applied'));
+            sysClearDraft(['sys-dhcp', 'sys-ip', 'sys-mask', 'sys-gw', 'sys-dns1', 'sys-dns2']);
             if (!dhcp && body.ip && body.ip !== location.hostname) {
                 toast(t('sys.use_new_address', { url: location.protocol + '//' + body.ip + '/' }));
             }
@@ -698,6 +719,7 @@ async function sysApplyCountry() {
         const j = await r.json().catch(() => ({}));
         if (r.ok && j.result === 'ok') {
             toast(t('sys.applied'));
+            sysClearDraft(['sys-wifi-country']);
             setTimeout(loadSystem, 800);
         } else {
             toast(t('sys.failed') + (j.error ? ': ' + j.error : ''));
@@ -742,14 +764,18 @@ async function sysApplyWifi() {
                     await new Promise(res => setTimeout(res, ONE_SECOND_MS));
                     await loadSystem();
                     const st = sysSnap && sysSnap.net && sysSnap.net.wifi;
-                    if (st && st.ip) {
-                        toast(t('sys.wifi_connected_ip', { ip: st.ip }));
-                        return;
+                    if (st && st.ssid === ssid) {
+                        sysClearDraft(['sys-wifi-ssid', 'sys-wifi-pass']);
+                        if (st.ip) {
+                            toast(t('sys.wifi_connected_ip', { ip: st.ip }));
+                            return;
+                        }
                     }
                 }
                 toast(t('sys.no_address_yet'));
             } else {
                 toast(t('sys.wifi_disabled'));
+                sysClearDraft(['sys-wifi-ssid', 'sys-wifi-pass']);
                 await loadSystem();
             }
         } else {
@@ -883,8 +909,10 @@ async function sysTsRefresh() {
         const line = document.getElementById('sys-ts-status-line');
         const loginWrap = document.getElementById('sys-ts-login-wrap');
         const loginUrl = document.getElementById('sys-ts-login-url');
-        if (en) en.checked = !!j.enabled;
-        if (host && document.activeElement !== host) host.value = j.hostname || '';
+        if (en && document.activeElement !== en && !en.hasAttribute('data-mh-draft')) {
+            en.checked = !!j.enabled;
+        }
+        sysSetFieldValue('sys-ts-host', j.hostname || '');
         let msg = t('sys.ts_state') + ': ' + (j.state || '-');
         if (j.ipv4) msg += ' · ' + j.ipv4;
         if (j.auth_key_set) msg += ' · ' + t('sys.ts_key_saved');

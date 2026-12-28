@@ -23,8 +23,10 @@ async function loadStoreConfig() {
         const u = document.getElementById('store-custom-url');
         const d = document.getElementById('store-disable-default');
         const h = document.getElementById('store-default-hint');
-        if (u) u.value = j.custom_url || '';
-        if (d) d.checked = !!j.disable_default;
+        if (u) window.mhSetValue(u, j.custom_url || '');
+        if (d && !d.hasAttribute('data-mh-draft') && document.activeElement !== d) {
+            d.checked = !!j.disable_default;
+        }
         if (h) h.textContent = j.default_url ? t('store.default_url', { url: j.default_url }) : '';
     } catch (e) {
         console.warn('store config', e);
@@ -46,6 +48,7 @@ async function saveStoreConfig() {
             body: JSON.stringify(body)
         });
         if (!r.ok) throw new Error('HTTP ' + r.status);
+        window.mhClearDraft([u, d].filter(Boolean));
         await loadStoreConfig();
         toast(t('store.url_saved'));
     } catch (e) {
@@ -204,5 +207,7 @@ function renderStore() {
         if (!installed.length) html += '<div class="empty" style="padding:24px">' + t('store.no_installed_items') + '</div>';
         html += '</div></div>';
     }
-    document.getElementById('store-content').innerHTML = html;
+    const host = document.getElementById('store-content');
+    if (host && window.mhIsTyping && window.mhIsTyping(host)) return;
+    host.innerHTML = html;
 }

@@ -257,8 +257,7 @@ function agentSkillDelete(id) {
 /* ── Config Load + LLM / IM / Shortcuts ──────────────────────────────── */
 
 function agentSetVal(id, val) {
-    const el = document.getElementById(id);
-    if (el) el.value = (val == null) ? '' : val;
+    window.mhSetValue(document.getElementById(id), (val == null) ? '' : val);
 }
 
 function agentRenderLlmPresets(activeKey) {
