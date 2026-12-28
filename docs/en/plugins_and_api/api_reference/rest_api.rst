@@ -739,7 +739,11 @@ Configure Ethernet or Wi-Fi IPv4 and DNS. Details: :doc:`/networking_and_remote_
    * ``dhcp`` (required, boolean): ``true`` for DHCP; ``false`` for static.
    * ``ip``, ``netmask``, ``gw``: static IPv4, mask, gateway.
    * ``dns``: string array; first two entries are primary and backup DNS. Or use ``dns_main`` and
-     ``dns_backup`` instead of an array.
+     ``dns_backup`` instead of an array. DNS is independent of ``dhcp``: it is saved and
+     applied in both DHCP and static modes, takes precedence over every other source,
+     and survives DHCP renewals and reboots. Leave empty (or omit) to clear the override
+     and use DHCP-provided DNS, falling back to the gateway IP when DHCP supplies none.
+     In DHCP mode, leaving DNS empty also triggers a renew so the latest DNS is installed.
 
 .. container:: mh-api-block mh-api-returns
 

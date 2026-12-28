@@ -262,7 +262,7 @@
   "Save interface config to NVS and apply immediately.": "将接口配置保存到 NVS 并立即应用。",
   "`cfg` – Configuration.": "`cfg`：要保存和应用的接口配置。",
   "Re-apply NVS-saved configs after uplinks start.": "上行接口启动后，重新应用 NVS 中保存的配置。",
-  "Runtime interface status snapshot.": "网络接口状态。present 表示固件是否支持该接口，up 表示接口是否已有 IPv4 地址，dhcp 表示是否启用 DHCP。",
+  "Runtime interface status snapshot.": "网络接口运行时状态快照。present 表示固件是否支持该接口，up 表示接口是否已有 IPv4 地址，dhcp 表示是否启用 DHCP；dns_main/dns_backup 为当前生效的 DNS，dns_cfg_main/dns_cfg_backup 为已保存的自定义 DNS 覆盖。",
   "Interface configuration to save or apply.": "网络接口配置。禁用 DHCP 时，ip、netmask 和 gw 分别指定静态 IPv4 地址、子网掩码和网关，dns_main 和 dns_backup 分别指定首选和备用 DNS 服务器。",
   "Enumerations": "枚举",
   "Persistent Ethernet / Wi-Fi interface configuration (NVS).": "保存在 NVS 中的以太网和 Wi-Fi 接口配置。",
@@ -278,5 +278,13 @@
   "List the two-letter Wi-Fi country codes accepted by the driver.": "列出驱动支持的两位 Wi-Fi 国家码。",
   "Static storage owned by the network component; do not free. The list is sorted and includes “01” (world safe mode). Picker UIs use it so the options stay in sync with minihub_net_set_wifi_country().": "由网络组件持有的静态存储，请勿释放。列表已排序并包含“01”（全球安全模式）。选择器 UI 通过它保持选项与 minihub_net_set_wifi_country() 同步。",
   "`count` – Optional output for the number of codes.": "`count`：可选输出，返回国家码数量。",
-  "NULL-terminated array of codes, or NULL when Wi-Fi STA is disabled.": "以 NULL 结尾的国家码数组；Wi-Fi STA 未启用时返回 NULL。"
+  "NULL-terminated array of codes, or NULL when Wi-Fi STA is disabled.": "以 NULL 结尾的国家码数组；Wi-Fi STA 未启用时返回 NULL。",
+  "Re-apply configured custom DNS after an interface obtains IPv4.": "接口获得 IPv4 地址后重新应用已配置的自定义 DNS。",
+  "DHCP ACKs overwrite the global lwIP DNS slots; call this from the got-IP handler so saved dns_main/dns_backup stay effective.": "DHCP ACK 会覆盖全局 lwIP DNS 槽位；在获取 IP 的处理流程中调用此函数，确保已保存的 dns_main/dns_backup 持续生效。",
+  "DHCP ACKs and renewals overwrite the lwIP DNS slots; call this from the got-IP handler, the DNS probe, and the DNS health loop so saved dns_main/dns_backup stay effective.": "DHCP ACK 和续约会覆盖 lwIP DNS 槽位；请在获取 IP 的处理流程、DNS 探测和 DNS 健康检查循环中调用此函数，确保已保存的 dns_main/dns_backup 持续生效。",
+  "`netif` – Interface that obtained an address.": "`netif`：获得地址的网络接口。",
+  "dns_main and dns_backup are optional custom DNS servers and are saved and applied in both DHCP and static modes, taking precedence over every other source. Leave them empty to use DHCP-provided DNS, falling back to the gateway IP when DHCP supplies none. In DHCP mode, saving both fields empty triggers a DHCP renew so the latest router DNS is installed.": "dns_main 和 dns_backup 为可选的自定义 DNS 服务器，在 DHCP 和静态模式下都会保存并生效，且优先于其它来源。留空时使用 DHCP 下发的 DNS，DHCP 未下发时回退到网关 IP。DHCP 模式下两个字段都留空并保存时，会触发一次 DHCP 续约以获取最新的路由器 DNS。",
+  "Fall back to the gateway when neither custom nor DHCP DNS exists.": "既没有自定义 DNS、也没有 DHCP 下发的 DNS 时，回退到网关 IP。",
+  "DNS precedence: saved dns_main/dns_backup > DHCP-provided servers > gateway IP. No-op when a custom override is active or DHCP already installed a primary server; call from the got-IP handler and after applying configs.": "DNS 取值顺序：已保存的 dns_main/dns_backup 优先于 DHCP 下发的 DNS，最后是网关 IP。已配置自定义 DNS 或 DHCP 已装好主 DNS 时不作处理；请在获取 IP 的处理流程和配置应用后调用。",
+  "`netif` – Interface whose DNS slots should be checked.": "`netif`：需要检查 DNS 槽位的网络接口。"
 }

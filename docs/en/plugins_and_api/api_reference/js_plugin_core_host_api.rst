@@ -223,8 +223,10 @@ host.time
 ---------
 
 The timezone chosen on the system page is a fixed offset (``UTC``, ``UTC+8``,
-``UTC+5:30``), stored in NVS; default UTC+8. ``offsetMin`` is minutes east of UTC,
-without daylight saving.
+``UTC+5:30``, and so on), stored in NVS; default UTC+8. ``offsetMin`` is the
+minute offset of local time from UTC, positive east of UTC and negative west of
+UTC (range ``UTC-12`` to ``UTC+14``), without daylight saving. For example,
+``UTC+8`` returns 480, ``UTC-5`` returns -300, and ``UTC+5:30`` returns 330.
 
 host.time.offsetMin() / host.time.id()
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

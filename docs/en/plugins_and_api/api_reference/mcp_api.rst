@@ -139,9 +139,9 @@ points.list
 
    **Returns**
 
-   ``{"ok":true,"points":[…]}``. Each summary has only ``point_id``, ``type``, ``value``,
-   ``adapter``, and ``online``. For ``props.params`` or ``updated_ms``, use :ref:`mcp-hub-api`
-   with ``GET /api/points``.
+   ``{"ok":true,"points":[…]}``. Each summary has ``name`` (display name, falling back to
+   ``point_id`` when unnamed), ``point_id``, ``type``, ``value``, ``adapter``, and ``online``.
+   For ``props.params`` or ``updated_ms``, use :ref:`mcp-hub-api` with ``GET /api/points``.
 
 points.get
 ~~~~~~~~~~

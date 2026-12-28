@@ -728,7 +728,10 @@ POST /api/net/config
    * ``dhcp`` （必填，布尔值）：``true`` 表示使用 DHCP；``false`` 表示使用静态地址。
    * ``ip``、``netmask``、``gw``：静态 IPv4 地址、子网掩码和网关。
    * ``dns``：字符串数组，前两项分别为主、备用 DNS 服务器地址。
-     不使用数组时，可分别指定 ``dns_main`` 和 ``dns_backup``。
+     不使用数组时，可分别指定 ``dns_main`` 和 ``dns_backup``。DNS 与 ``dhcp`` 相互
+     独立：无论 DHCP 还是静态模式都会保存并生效，优先于其它来源，且在 DHCP
+     续租和重启后保持生效。留空（或省略）会清除自定义 DNS：优先使用 DHCP 下发的 DNS，
+     DHCP 未下发时回退到网关 IP。DHCP 模式下留空时还会触发一次续约，以获取最新 DNS。
 
 .. container:: mh-api-block mh-api-returns
 
