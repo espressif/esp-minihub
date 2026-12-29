@@ -109,6 +109,7 @@
       "sys_link": "Link",
       "sys_check_update": "Check",
       "sys_upgrade_now": "Upgrade",
+      "sys_reboot_now": "Reboot now",
       "sys_reboot_device": "Reboot",
       "sys_factory_device": "Factory reset",
       "sys_ip": "IP address",
@@ -118,7 +119,13 @@
       "sys_ui_idle": "Check to fetch UI from the store",
       "sys_ui_available": "New LCD UI on the store",
       "sys_ui_starting": "Downloading LCD UI…",
+      "sys_ui_busy_fmt": "Downloading UI %d%%",
+      "sys_ui_busy_2step_fmt": "Step %d/2 %d%%",
+      "sys_ui_installing": "Installing UI…",
       "sys_ui_done_reboot": "LCD UI updated — reboot",
+      "sys_ui_fail_media_fmt": "UI upgrade failed, cannot read storage %s",
+      "sys_ui_fail_corrupt_fmt": "UI upgrade failed, damaged file: %s",
+      "sys_ui_fail_space": "UI upgrade failed, not enough internal storage",
       "sys_timezone": "Time zone",
       "sys_reboot": "Reboot",
       "sys_factory_reset": "Factory reset",
@@ -421,7 +428,12 @@
       "sys_sec_local_qr": "Local Web QR",
       "sys_local_qr_hint": "Scan to open local Web console",
       "fav_max": "At most 4 favorites",
-      "fav_save_fail": "Could not save favorite"
+      "fav_save_fail": "Could not save favorite",
+      "form_then_type_device": "Device action",
+      "form_then_type_notify": "Send notification",
+      "form_notify_placeholder": "Message (blank = default)",
+      "rules_notify_fmt": "Then: notify %.16s",
+      "rules_notify_empty": "Then: send notification"
     }
   }
 }

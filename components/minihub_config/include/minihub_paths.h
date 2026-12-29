@@ -83,6 +83,7 @@
 #define MINIHUB_UI_DIR               MINIHUB_VFS_MOUNT "/ui"
 #define MINIHUB_UI_ROOT              MINIHUB_UI_DIR "/root.json"
 #define MINIHUB_UI_VERSION_FILE      MINIHUB_UI_DIR "/version.txt"
+#define MINIHUB_UI_COPY_MARKER       MINIHUB_CONFIG_DIR "/ui_copy.json"
 
 /**
  * @brief Store factory preinstall (product_params quirks, zigbee map, …) on /store.

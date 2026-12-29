@@ -944,10 +944,10 @@
               "id": "sys_card_ota",
               "layout": {
                 "type": "flex",
-                "flexFlow": "row",
+                "flexFlow": "column",
                 "mainAlign": "start",
-                "crossAlign": "center",
-                "gap": "14dp"
+                "crossAlign": "stretch",
+                "gap": "8dp"
               },
               "placement": {
                 "width": "379dp",
@@ -967,38 +967,18 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "sys_card_ota_ic",
-                  "labelProps": {
-                    "text": "↑"
-                  },
-                  "placement": {
-                    "width": "56dp",
-                    "height": "56dp",
-                    "flexGrow": 0
-                  },
-                  "style": {
-                    "bgColor": "#274c9e",
-                    "textColor": "#ffffff",
-                    "fontSize": "28sp",
-                    "radius": "12dp",
-                    "textAlign": "center"
-                  }
-                },
-                {
                   "type": "container",
-                  "id": "sys_card_ota_tx",
+                  "id": "sys_card_ota_head",
                   "layout": {
                     "type": "flex",
-                    "flexFlow": "column",
+                    "flexFlow": "row",
                     "mainAlign": "start",
-                    "crossAlign": "start",
-                    "gap": "2dp"
+                    "crossAlign": "center",
+                    "gap": "14dp"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "height": "wrap",
-                    "flexGrow": 1
+                    "width": "100%",
+                    "height": "wrap"
                   },
                   "style": {
                     "bgColor": "#1c2531",
@@ -1007,20 +987,217 @@
                   "children": [
                     {
                       "type": "label",
-                      "id": "sys_card_ota_title",
+                      "id": "sys_card_ota_ic",
                       "labelProps": {
-                        "text": "${constant.strings.sys_fw_update}"
+                        "text": "↑"
                       },
                       "placement": {
-                        "width": "100%",
-                        "height": "wrap"
+                        "width": "56dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
-                        "textColor": "#f2f5fa",
-                        "fontSize": "17sp"
+                        "bgColor": "#274c9e",
+                        "textColor": "#ffffff",
+                        "fontSize": "28sp",
+                        "radius": "12dp",
+                        "textAlign": "center"
                       }
                     },
                     {
+                      "type": "container",
+                      "id": "sys_card_ota_tx",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "height": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "padding": "0dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_card_ota_title",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_fw_update}"
+                          },
+                          "placement": {
+                            "width": "100%",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "17sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_ota_val",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "18sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "sys_ota_btn_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "end",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "sys_ota_check_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_check_update"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#1c2531",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "12dp"
+                          },
+                          "placement": {
+                            "width": "80dp",
+                            "height": "36dp",
+                            "flexGrow": 0
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ota_check_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_check_update}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "sys_ota_upgrade_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_do_ota"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#274c9e",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "18dp"
+                          },
+                          "placement": {
+                            "width": "120dp",
+                            "height": "36dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ota_upgrade_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_upgrade_now}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ],
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        },
+{
+                          "type": "button",
+                          "id": "sys_ota_reboot_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_ota_reboot"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#274c9e",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "18dp"
+                          },
+                          "placement": {
+                            "width": "120dp",
+                            "height": "36dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ota_reboot_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_reboot_now}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ],
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ],
+                      "placement": {
+                        "width": "wrap",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      }
+                    }
+                  ]
+                },
+                {
                       "type": "label",
                       "id": "sys_ota_status",
                       "labelProps": {
@@ -1035,122 +1212,6 @@
                         "height": "wrap"
                       }
                     },
-                    {
-                      "type": "label",
-                      "id": "sys_ota_val",
-                      "labelProps": {
-                        "text": "—"
-                      },
-                      "placement": {
-                        "width": "wrap",
-                        "flexGrow": 1
-                      },
-                      "style": {
-                        "textColor": "#f2f5fa",
-                        "fontSize": "18sp"
-                      },
-                      "commonProps": {
-                        "hidden": true
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "container",
-                  "id": "sys_ota_btn_row",
-                  "layout": {
-                    "type": "flex",
-                    "flexFlow": "row",
-                    "mainAlign": "end",
-                    "crossAlign": "center",
-                    "gap": "8dp"
-                  },
-                  "children": [
-                    {
-                      "type": "button",
-                      "id": "sys_ota_check_btn",
-                      "events": [
-                        {
-                          "type": "clicked",
-                          "action": "system_check_update"
-                        }
-                      ],
-                      "style": {
-                        "bgColor": "#1c2531",
-                        "borderWidth": "1dp",
-                        "borderColor": "#2c3848",
-                        "radius": "12dp"
-                      },
-                      "placement": {
-                        "width": "80dp",
-                        "height": "36dp",
-                        "flexGrow": 0
-                      },
-                      "children": [
-                        {
-                          "type": "label",
-                          "id": "sys_ota_check_lbl",
-                          "labelProps": {
-                            "text": "${constant.strings.sys_check_update}"
-                          },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
-                          },
-                          "style": {
-                            "textColor": "#f2f5fa",
-                            "fontSize": "14sp"
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "type": "button",
-                      "id": "sys_ota_upgrade_btn",
-                      "events": [
-                        {
-                          "type": "clicked",
-                          "action": "system_do_ota"
-                        }
-                      ],
-                      "style": {
-                        "bgColor": "#274c9e",
-                        "borderWidth": "1dp",
-                        "borderColor": "#2c3848",
-                        "radius": "18dp"
-                      },
-                      "placement": {
-                        "width": "120dp",
-                        "height": "36dp"
-                      },
-                      "children": [
-                        {
-                          "type": "label",
-                          "id": "sys_ota_upgrade_lbl",
-                          "labelProps": {
-                            "text": "${constant.strings.sys_upgrade_now}"
-                          },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
-                          },
-                          "style": {
-                            "textColor": "#f2f5fa",
-                            "fontSize": "14sp"
-                          }
-                        }
-                      ],
-                      "commonProps": {
-                        "hidden": true
-                      }
-                    }
-                  ],
-                  "placement": {
-                    "width": "wrap",
-                    "height": "wrap",
-                    "flexGrow": 0
-                  }
-                },
                 {
                   "type": "label",
                   "id": "sys_ota_target_label",
@@ -1276,10 +1337,10 @@
               "id": "sys_card_ui",
               "layout": {
                 "type": "flex",
-                "flexFlow": "row",
+                "flexFlow": "column",
                 "mainAlign": "start",
-                "crossAlign": "center",
-                "gap": "14dp"
+                "crossAlign": "stretch",
+                "gap": "8dp"
               },
               "placement": {
                 "width": "379dp",
@@ -1299,38 +1360,18 @@
               },
               "children": [
                 {
-                  "type": "label",
-                  "id": "sys_card_ui_ic",
-                  "labelProps": {
-                    "text": "UI"
-                  },
-                  "placement": {
-                    "width": "56dp",
-                    "height": "56dp",
-                    "flexGrow": 0
-                  },
-                  "style": {
-                    "bgColor": "#274c9e",
-                    "textColor": "#ffffff",
-                    "fontSize": "28sp",
-                    "radius": "12dp",
-                    "textAlign": "center"
-                  }
-                },
-                {
                   "type": "container",
-                  "id": "sys_card_ui_tx",
+                  "id": "sys_card_ui_head",
                   "layout": {
                     "type": "flex",
-                    "flexFlow": "column",
+                    "flexFlow": "row",
                     "mainAlign": "start",
-                    "crossAlign": "start",
-                    "gap": "2dp"
+                    "crossAlign": "center",
+                    "gap": "14dp"
                   },
                   "placement": {
-                    "width": "wrap",
-                    "height": "wrap",
-                    "flexGrow": 1
+                    "width": "100%",
+                    "height": "wrap"
                   },
                   "style": {
                     "bgColor": "#1c2531",
@@ -1339,20 +1380,218 @@
                   "children": [
                     {
                       "type": "label",
-                      "id": "sys_card_ui_title",
+                      "id": "sys_card_ui_ic",
                       "labelProps": {
-                        "text": "${constant.strings.sys_ui_update}"
+                        "text": "UI"
                       },
                       "placement": {
-                        "width": "100%",
-                        "height": "wrap"
+                        "width": "56dp",
+                        "height": "56dp",
+                        "flexGrow": 0
                       },
                       "style": {
-                        "textColor": "#f2f5fa",
-                        "fontSize": "17sp"
+                        "bgColor": "#274c9e",
+                        "textColor": "#ffffff",
+                        "fontSize": "28sp",
+                        "radius": "12dp",
+                        "textAlign": "center"
                       }
                     },
                     {
+                      "type": "container",
+                      "id": "sys_card_ui_tx",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "mainAlign": "start",
+                        "crossAlign": "start",
+                        "gap": "2dp"
+                      },
+                      "placement": {
+                        "width": "wrap",
+                        "height": "wrap",
+                        "flexGrow": 1
+                      },
+                      "style": {
+                        "bgColor": "#1c2531",
+                        "padding": "0dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_card_ui_title",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_ui_update}"
+                          },
+                          "placement": {
+                            "width": "100%",
+                            "height": "wrap"
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "17sp"
+                          }
+                        },
+                        {
+                          "type": "label",
+                          "id": "sys_ui_val",
+                          "labelProps": {
+                            "text": "—"
+                          },
+                          "placement": {
+                            "width": "wrap",
+                            "flexGrow": 1
+                          },
+                          "style": {
+                            "textColor": "#f2f5fa",
+                            "fontSize": "18sp"
+                          },
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "container",
+                      "id": "sys_ui_btn_row",
+                      "layout": {
+                        "type": "flex",
+                        "flexFlow": "row",
+                        "mainAlign": "end",
+                        "crossAlign": "center",
+                        "gap": "8dp"
+                      },
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "sys_ui_check_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_check_ui"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#1c2531",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "18dp"
+                          },
+                          "placement": {
+                            "width": "120dp",
+                            "height": "36dp"
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ui_check_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_check_update}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "button",
+                          "id": "sys_ui_upgrade_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_do_ui"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#274c9e",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "12dp"
+                          },
+                          "placement": {
+                            "width": "80dp",
+                            "height": "36dp",
+                            "flexGrow": 0
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ui_upgrade_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_upgrade_now}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ],
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        },
+{
+                          "type": "button",
+                          "id": "sys_ui_reboot_btn",
+                          "events": [
+                            {
+                              "type": "clicked",
+                              "action": "system_ui_reboot"
+                            }
+                          ],
+                          "style": {
+                            "bgColor": "#274c9e",
+                            "borderWidth": "1dp",
+                            "borderColor": "#2c3848",
+                            "radius": "12dp"
+                          },
+                          "placement": {
+                            "width": "80dp",
+                            "height": "36dp",
+                            "flexGrow": 0
+                          },
+                          "children": [
+                            {
+                              "type": "label",
+                              "id": "sys_ui_reboot_lbl",
+                              "labelProps": {
+                                "text": "${constant.strings.sys_reboot_now}"
+                              },
+                              "placement": {
+                                "mode": "relative",
+                                "align": "center"
+                              },
+                              "style": {
+                                "textColor": "#f2f5fa",
+                                "fontSize": "14sp"
+                              }
+                            }
+                          ],
+                          "commonProps": {
+                            "hidden": true
+                          }
+                        }
+                      ],
+                      "placement": {
+                        "width": "wrap",
+                        "height": "wrap",
+                        "flexGrow": 0
+                      }
+                    }
+                  ]
+                },
+                {
                       "type": "label",
                       "id": "sys_ui_status",
                       "labelProps": {
@@ -1366,123 +1605,7 @@
                         "width": "100%",
                         "height": "wrap"
                       }
-                    },
-                    {
-                      "type": "label",
-                      "id": "sys_ui_val",
-                      "labelProps": {
-                        "text": "—"
-                      },
-                      "placement": {
-                        "width": "wrap",
-                        "flexGrow": 1
-                      },
-                      "style": {
-                        "textColor": "#f2f5fa",
-                        "fontSize": "18sp"
-                      },
-                      "commonProps": {
-                        "hidden": true
-                      }
                     }
-                  ]
-                },
-                {
-                  "type": "container",
-                  "id": "sys_ui_btn_row",
-                  "layout": {
-                    "type": "flex",
-                    "flexFlow": "row",
-                    "mainAlign": "end",
-                    "crossAlign": "center",
-                    "gap": "8dp"
-                  },
-                  "children": [
-                    {
-                      "type": "button",
-                      "id": "sys_ui_check_btn",
-                      "events": [
-                        {
-                          "type": "clicked",
-                          "action": "system_check_ui"
-                        }
-                      ],
-                      "style": {
-                        "bgColor": "#1c2531",
-                        "borderWidth": "1dp",
-                        "borderColor": "#2c3848",
-                        "radius": "18dp"
-                      },
-                      "placement": {
-                        "width": "120dp",
-                        "height": "36dp"
-                      },
-                      "children": [
-                        {
-                          "type": "label",
-                          "id": "sys_ui_check_lbl",
-                          "labelProps": {
-                            "text": "${constant.strings.sys_check_update}"
-                          },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
-                          },
-                          "style": {
-                            "textColor": "#f2f5fa",
-                            "fontSize": "14sp"
-                          }
-                        }
-                      ],
-                      "commonProps": {
-                        "hidden": true
-                      }
-                    },
-                    {
-                      "type": "button",
-                      "id": "sys_ui_upgrade_btn",
-                      "events": [
-                        {
-                          "type": "clicked",
-                          "action": "system_do_ui"
-                        }
-                      ],
-                      "style": {
-                        "bgColor": "#274c9e",
-                        "borderWidth": "1dp",
-                        "borderColor": "#2c3848",
-                        "radius": "12dp"
-                      },
-                      "placement": {
-                        "width": "80dp",
-                        "height": "36dp",
-                        "flexGrow": 0
-                      },
-                      "children": [
-                        {
-                          "type": "label",
-                          "id": "sys_ui_upgrade_lbl",
-                          "labelProps": {
-                            "text": "${constant.strings.sys_upgrade_now}"
-                          },
-                          "placement": {
-                            "mode": "relative",
-                            "align": "center"
-                          },
-                          "style": {
-                            "textColor": "#f2f5fa",
-                            "fontSize": "14sp"
-                          }
-                        }
-                      ]
-                    }
-                  ],
-                  "placement": {
-                    "width": "wrap",
-                    "height": "wrap",
-                    "flexGrow": 0
-                  }
-                }
               ]
             }
           ]
@@ -1593,7 +1716,12 @@
                         "text": "—"
                       },
                       "placement": {
-                        "width": "wrap"
+                        "width": "100%",
+                        "height": "108dp"
+                      },
+                      "commonProps": {
+                        "clickable": true,
+                        "scrollable": true
                       },
                       "style": {
                         "textColor": "#aab6c8",

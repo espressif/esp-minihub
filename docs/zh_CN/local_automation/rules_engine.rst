@@ -138,6 +138,15 @@
 * ``command_by_type``：按 ``types`` 中逗号分隔的类型筛选，默认 ``light,switch``。
   还会过滤模拟适配器及人体感应类设备。固件兼容此动作，编辑器不提供新增选项。
 * ``notify``：将 ``message`` 交给产品的即时消息回调。未链接回调时只记录警告。
+  启用 ``CONFIG_MINIHUB_AGENT`` 与 ``CONFIG_MINIHUB_AGENT_IM`` 后，回调向已启用且
+  填写了 ``default_chat_id`` 的 Telegram 与飞书各发一条。QQ 和微信发给各自最近一次
+  入站会话；尚未收到过入站时该渠道跳过。多个渠道都可发送时，各发一条相同通知。
+  微信令牌过期后，须用户再发一条。QQ 重启后走主动消息，用户若关闭了
+  「允许主动发送」，这次通知会失败。
+* ``agent``：向设备端 Agent 提交 ``prompt``；``prompt`` 为空时使用 ``message``。
+  可选 ``session_id``、``target_channel``、``target_chat_id``。同一规则在 30 秒内
+  再次触发，或 Agent 正处理其他请求时，这次提交会被跳过。需要启用
+  ``CONFIG_MINIHUB_AGENT`` 进行使能。
 
 导入与执行限制
 --------------

@@ -32,8 +32,10 @@ Parameters live inside `props.params.<name>`, not in C structs.
 - NEVER invent a `point_id`. Always take it verbatim from `minihub_points_list`.
 - When listing devices, keep the grouped markdown tables: one table per type,
   with a heading of the type and count. Columns are only 名称, 状态, and 在线.
-  名称 is the display `name`, 状态 is `value`, and 在线 is ✅ when `online` is
-  true or ❌ when false. Do not add a `point_id` column and do not print `point_id` in the
+  名称 is the display `name`, 状态 is `value`, and 在线 is 是 when `online` is
+  true or 否 when false (Yes / No in a non-Chinese reply). Do not use emoji
+  such as checkmarks or crosses in the table, because the LCD font has no emoji
+  glyphs. Do not add a `point_id` column and do not print `point_id` in the
   reply. If `name` is missing, use `type`. Do not replace that table with a
   bullet list. Still pass the exact `point_id` in tool arguments.
 - If the requested device or command is missing, explain what is available instead

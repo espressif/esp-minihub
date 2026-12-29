@@ -39,6 +39,7 @@
 
 #include "minihub_net.h"
 #include "minihub_paths.h"
+#include "minihub_task.h"
 #include "minihub_agent_internal.h"
 
 static const char *TAG = "minihub_agent";
@@ -54,17 +55,34 @@ extern const uint8_t _binary_minihub_automation_SKILL_md_end[] asm("_binary_mini
     "When listing devices, keep the previous grouped markdown tables: one table per device type, " \
     "with a heading such as the type name and count. Columns are only 名称, 状态, and 在线 " \
     "(or Name, State, Online in a non-Chinese reply). 名称 is the display `name`, 状态 is `value`, " \
-    "and 在线 is ✅ when `online` is true or ❌ when false. Do not add a `point_id` column " \
+    "and 在线 is 是 when `online` is true or 否 when false (Yes / No in a non-Chinese reply). " \
+    "Do not use emoji such as checkmarks or crosses in the table, because the LCD font has no " \
+    "emoji glyphs. Do not add a `point_id` column " \
     "and do not print `point_id` in the reply. If `name` is missing, use `type` as the name. " \
     "Do not switch that listing to a bullet list. Still pass the exact `point_id` to tool calls. " \
     "Keep replies concise and factual, in the same language as the user."
 
 #define AGENT_RUN_COOLDOWN_DEFAULT_MS 30000
 #define AGENT_STATUS_POLL_MS 300
+#define AGENT_LAST_REPLY_MAX 4096
+/* IM sends run mbedtls/TLS synchronously, so they must never execute on a
+ * rule or status polling stack (rules_exec is only 4096 bytes). */
+#define IM_NOTIFY_QUEUE_LEN 8
+#define IM_NOTIFY_TASK_STACK 16384
 
 typedef struct {
     uint32_t last_trigger_ms;
 } rule_cooldown_t;
+
+typedef enum {
+    IM_NOTIFY_BROADCAST,
+    IM_NOTIFY_WECHAT_LAST_CHAT,
+} im_notify_kind_t;
+
+typedef struct {
+    im_notify_kind_t kind;
+    char *text;
+} im_notify_job_t;
 
 static SemaphoreHandle_t s_lock;
 static minihub_agent_cfg_t s_cfg;
@@ -79,14 +97,26 @@ static uint32_t s_next_local_request_id = 1;
 static bool s_initialized;
 static bool s_started;
 static bool s_ip_ready;
+/* sys_evt is 2304 bytes; minihub_agent_cfg_t is ~4 KiB. GOT_IP only raises this
+ * flag, and mh_agent_stat (8192) applies IM from the static s_cfg. */
+static volatile bool s_im_apply_pending;
 static rule_cooldown_t s_rule_cooldowns[16];
 static TaskHandle_t s_status_task;
 static char s_active_session_id[64];
 static char s_active_user_text[512];
+static char s_active_source_channel[24];
+static char s_active_target_channel[24];
 static struct {
     uint32_t request_id;
     char tool_calls[256];
+    char reply[1024];
 } s_last_completion;
+static char s_handle_session_id[64];
+static char s_handle_user_text[512];
+static char s_handle_tool_calls[256];
+static char s_handle_reply[1024];
+static char s_last_reply[AGENT_LAST_REPLY_MAX];
+static QueueHandle_t s_im_notify_queue;
 
 static uint32_t now_ms(void)
 {
@@ -106,6 +136,10 @@ static void lock_release(void)
         xSemaphoreGive(s_lock);
     }
 }
+
+static void apply_im_config(const minihub_agent_cfg_t *cfg);
+static esp_err_t im_notify_enqueue(im_notify_kind_t kind, const char *text);
+static void im_notify_task(void *arg);
 
 esp_err_t minihub_agent_recursive_mkdir(const char *path)
 {
@@ -244,6 +278,28 @@ static const claw_core_context_provider_t s_skills_list_provider = {
     .collect = skills_list_collect,
 };
 
+static void copy_utf8(char *dst, size_t dst_sz, const char *src)
+{
+    size_t n;
+
+    if (!dst || dst_sz == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    if (!src) {
+        return;
+    }
+    n = strlen(src);
+    if (n >= dst_sz) {
+        n = dst_sz - 1;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) {
+            n--;
+        }
+    }
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
 static void record_run(uint32_t request_id, const char *session_id,
                        const char *user_text, const char *tool_calls,
                        const char *status, const char *reply, const char *error)
@@ -275,16 +331,50 @@ static void record_run(uint32_t request_id, const char *session_id,
         s_run_count++;
     }
 
-    s_status.active_request_id = 0;
-    s_status.phase = strcmp(status, "error") == 0 ? MINIHUB_AGENT_PHASE_ERROR : MINIHUB_AGENT_PHASE_IDLE;
+    /* A later run may already have started (IM/router). Do not clobber it. */
+    if (s_status.active_request_id == 0 || s_status.active_request_id == r->request_id) {
+        s_status.active_request_id = 0;
+        s_status.phase = strcmp(status, "error") == 0 ? MINIHUB_AGENT_PHASE_ERROR : MINIHUB_AGENT_PHASE_IDLE;
+    }
     if (reply) {
+        copy_utf8(s_last_reply, sizeof(s_last_reply), reply);
         strncpy(s_status.last_reply_preview, reply,
                 sizeof(s_status.last_reply_preview) - 1);
+        s_status.last_reply_preview[sizeof(s_status.last_reply_preview) - 1] = '\0';
     } else if (error) {
+        copy_utf8(s_last_reply, sizeof(s_last_reply), error);
         snprintf(s_status.last_reply_preview, sizeof(s_status.last_reply_preview), "%s", error);
     }
     lock_release();
     minihub_agent_notify_status();
+}
+
+static bool channel_is_im(const char *channel)
+{
+    return channel && channel[0] &&
+           (strcmp(channel, "wechat") == 0 || strcmp(channel, "qq") == 0 ||
+            strcmp(channel, "telegram") == 0 || strcmp(channel, "tg") == 0 ||
+            strcmp(channel, "feishu") == 0);
+}
+
+/* LCD / Web / local rule runs have no IM target, so the router never delivers
+ * their reply. If WeChat already has a saved inbound chat, send that reply
+ * there as well. IM-originated runs already publish out_message. Queue the
+ * send so no TLS runs on the agent status polling stack. */
+static void forward_local_reply_to_wechat(void)
+{
+#if CONFIG_MINIHUB_AGENT_IM
+    char source[24];
+    char target[24];
+
+    lock_acquire();
+    strlcpy(source, s_active_source_channel, sizeof(source));
+    strlcpy(target, s_active_target_channel, sizeof(target));
+    if (s_last_reply[0] && !target[0] && !channel_is_im(source)) {
+        (void)im_notify_enqueue(IM_NOTIFY_WECHAT_LAST_CHAT, s_last_reply);
+    }
+    lock_release();
+#endif
 }
 
 static void completion_observer(const claw_core_completion_summary_t *summary, void *user_ctx)
@@ -300,9 +390,16 @@ static void completion_observer(const claw_core_completion_summary_t *summary, v
     lock_acquire();
     s_last_completion.request_id = summary->request_id;
     s_last_completion.tool_calls[0] = '\0';
+    s_last_completion.reply[0] = '\0';
     if (summary->tool_calls_csv) {
         strncpy(s_last_completion.tool_calls, summary->tool_calls_csv,
                 sizeof(s_last_completion.tool_calls) - 1);
+        s_last_completion.tool_calls[sizeof(s_last_completion.tool_calls) - 1] = '\0';
+    }
+    if (summary->final_text) {
+        strncpy(s_last_completion.reply, summary->final_text,
+                sizeof(s_last_completion.reply) - 1);
+        s_last_completion.reply[sizeof(s_last_completion.reply) - 1] = '\0';
     }
     lock_release();
 }
@@ -316,56 +413,131 @@ static esp_err_t on_request_start(const claw_core_request_t *request, void *user
     s_status.last_tool[0] = '\0';
     s_active_session_id[0] = '\0';
     s_active_user_text[0] = '\0';
+    s_active_source_channel[0] = '\0';
+    s_active_target_channel[0] = '\0';
     if (request && request->session_id) {
         strncpy(s_active_session_id, request->session_id, sizeof(s_active_session_id) - 1);
+        s_active_session_id[sizeof(s_active_session_id) - 1] = '\0';
     }
     if (request && request->user_text) {
         strncpy(s_active_user_text, request->user_text, sizeof(s_active_user_text) - 1);
+        s_active_user_text[sizeof(s_active_user_text) - 1] = '\0';
+    }
+    if (request && request->source_channel) {
+        strncpy(s_active_source_channel, request->source_channel, sizeof(s_active_source_channel) - 1);
+        s_active_source_channel[sizeof(s_active_source_channel) - 1] = '\0';
+    }
+    if (request && request->target_channel) {
+        strncpy(s_active_target_channel, request->target_channel, sizeof(s_active_target_channel) - 1);
+        s_active_target_channel[sizeof(s_active_target_channel) - 1] = '\0';
     }
     lock_release();
     minihub_agent_notify_status();
     return ESP_OK;
 }
 
-/* Every root run pushes a response in finish_request(), including HTTP/LLM
- * failures, cancellations and context errors. completion_observer only fires
- * on success, so the response queue is the single terminal-state authority. */
+/* LCD / REST / rule submits push a response in finish_request(). IM, the event
+ * router and some manager paths set SKIP_RESPONSE_QUEUE, so they never appear
+ * on that queue. completion_observer still fires on success for every run. */
 static void handle_response(const claw_core_response_t *response)
 {
     uint32_t request_id = response->request_id;
     bool ok = (response->status == CLAW_CORE_RESPONSE_STATUS_OK && response->text);
-    char session_id[64] = {0};
-    char user_text[512] = {0};
-    char tool_calls[256] = {0};
     lock_acquire();
+    s_handle_session_id[0] = '\0';
+    s_handle_user_text[0] = '\0';
+    s_handle_tool_calls[0] = '\0';
     if (s_status.active_request_id == request_id) {
-        strncpy(session_id, s_active_session_id, sizeof(session_id) - 1);
-        strncpy(user_text, s_active_user_text, sizeof(user_text) - 1);
+        strncpy(s_handle_session_id, s_active_session_id, sizeof(s_handle_session_id) - 1);
+        strncpy(s_handle_user_text, s_active_user_text, sizeof(s_handle_user_text) - 1);
     }
     if (s_last_completion.request_id == request_id) {
-        strncpy(tool_calls, s_last_completion.tool_calls, sizeof(tool_calls) - 1);
+        strncpy(s_handle_tool_calls, s_last_completion.tool_calls, sizeof(s_handle_tool_calls) - 1);
         s_last_completion.request_id = 0;
     }
     lock_release();
-    record_run(request_id, session_id[0] ? session_id : NULL,
-               user_text[0] ? user_text : NULL, tool_calls,
+    record_run(request_id, s_handle_session_id[0] ? s_handle_session_id : NULL,
+               s_handle_user_text[0] ? s_handle_user_text : NULL, s_handle_tool_calls,
                ok ? "done" : "error", ok ? response->text : NULL,
                ok ? NULL : response->error_message);
+    if (ok) {
+        forward_local_reply_to_wechat();
+    }
 }
 
-static bool wait_response(claw_core_handle_t core)
+static bool receive_response(claw_core_handle_t core, uint32_t timeout_ms)
 {
     claw_core_response_t response;
     memset(&response, 0, sizeof(response));
     /* timeout_ms must be > 0: claw_core_response_receive_for() checks
      * elapsed >= pdMS_TO_TICKS(timeout_ms) before reading the queue, so 0
      * always returns ESP_ERR_TIMEOUT without dequeuing anything. */
-    if (claw_core_receive(core, &response, AGENT_STATUS_POLL_MS) != ESP_OK) {
+    if (claw_core_receive(core, &response, timeout_ms) != ESP_OK) {
         return false;
     }
     handle_response(&response);
     claw_core_response_free(&response);
     return true;
+}
+
+/* Runs that skip the response queue still call on_request_start(), which marks
+ * the LCD/Web status thinking. When the core returns to idle with no queued
+ * response, close that run from the completion observer (success) or as error. */
+static void finish_skipped_queue_run(claw_core_handle_t core)
+{
+    uint32_t request_id = 0;
+    bool ok = false;
+
+    lock_acquire();
+    request_id = s_status.active_request_id;
+    lock_release();
+    if (request_id == 0) {
+        return;
+    }
+    if (claw_core_get_agent_loop_phase(core) != CLAW_CORE_AGENT_LOOP_PHASE_IDLE) {
+        return;
+    }
+    /* Queued runs go idle and then push the response. Give that a short window
+     * so a late LCD/REST completion is not mistaken for a skipped-queue run. */
+    if (receive_response(core, 50)) {
+        return;
+    }
+
+    lock_acquire();
+    if (s_status.active_request_id != request_id) {
+        lock_release();
+        return;
+    }
+    s_handle_session_id[0] = '\0';
+    s_handle_user_text[0] = '\0';
+    s_handle_tool_calls[0] = '\0';
+    s_handle_reply[0] = '\0';
+    strncpy(s_handle_session_id, s_active_session_id, sizeof(s_handle_session_id) - 1);
+    s_handle_session_id[sizeof(s_handle_session_id) - 1] = '\0';
+    strncpy(s_handle_user_text, s_active_user_text, sizeof(s_handle_user_text) - 1);
+    s_handle_user_text[sizeof(s_handle_user_text) - 1] = '\0';
+    ok = (s_last_completion.request_id == request_id);
+    if (ok) {
+        strncpy(s_handle_tool_calls, s_last_completion.tool_calls, sizeof(s_handle_tool_calls) - 1);
+        s_handle_tool_calls[sizeof(s_handle_tool_calls) - 1] = '\0';
+        strncpy(s_handle_reply, s_last_completion.reply, sizeof(s_handle_reply) - 1);
+        s_handle_reply[sizeof(s_handle_reply) - 1] = '\0';
+        s_last_completion.request_id = 0;
+    }
+    lock_release();
+
+    ESP_LOGI(TAG, "run %" PRIu32 " finished without response queue, status=%s",
+             request_id, ok ? "done" : "error");
+    record_run(request_id,
+               s_handle_session_id[0] ? s_handle_session_id : NULL,
+               s_handle_user_text[0] ? s_handle_user_text : NULL,
+               s_handle_tool_calls,
+               ok ? "done" : "error",
+               ok ? s_handle_reply : NULL,
+               ok ? NULL : "request failed");
+    if (ok) {
+        forward_local_reply_to_wechat();
+    }
 }
 
 void minihub_agent_note_tool_call(const char *tool_name)
@@ -404,12 +576,18 @@ static void status_poll_task(void *arg)
 {
     (void)arg;
     while (s_started) {
+        if (s_im_apply_pending) {
+            s_im_apply_pending = false;
+            if (s_ip_ready) {
+                apply_im_config(&s_cfg);
+            }
+        }
         claw_core_handle_t core = claw_agent_mgr_get_root_core();
         if (!core) {
             vTaskDelay(pdMS_TO_TICKS(AGENT_STATUS_POLL_MS));
             continue;
         }
-        if (wait_response(core)) {
+        if (receive_response(core, AGENT_STATUS_POLL_MS)) {
             continue;
         }
         lock_acquire();
@@ -423,6 +601,7 @@ static void status_poll_task(void *arg)
         if (phase == CLAW_CORE_AGENT_LOOP_PHASE_RUNNING_TOOL) {
             next = MINIHUB_AGENT_PHASE_CALLING_TOOL;
         } else if (phase == CLAW_CORE_AGENT_LOOP_PHASE_IDLE) {
+            finish_skipped_queue_run(core);
             continue;
         } else {
             next = MINIHUB_AGENT_PHASE_THINKING;
@@ -726,28 +905,48 @@ esp_err_t minihub_agent_start(void)
         ESP_LOGE(TAG, "claw_event_router_start: %s", esp_err_to_name(err));
         return err;
     }
+    s_im_notify_queue = xQueueCreate(IM_NOTIFY_QUEUE_LEN, sizeof(im_notify_job_t *));
+    if (!s_im_notify_queue) {
+        ESP_LOGE(TAG, "IM notify queue create failed");
+        return ESP_ERR_NO_MEM;
+    }
+    if (minihub_task_create_psram(im_notify_task, "im_notify", IM_NOTIFY_TASK_STACK,
+                                  NULL, 2, NULL) != pdPASS) {
+        s_im_notify_queue = NULL;
+        ESP_LOGE(TAG, "IM notify task create failed");
+        return ESP_ERR_NO_MEM;
+    }
     s_started = true;
-    xTaskCreate(status_poll_task, "mh_agent_stat", 2560, NULL, 2, &s_status_task);
+    xTaskCreate(status_poll_task, "mh_agent_stat", 8192, NULL, 2, &s_status_task);
     s_ip_ready = minihub_net_has_ip();
     if (s_ip_ready) {
         apply_im_config(&s_cfg);
     }
     ESP_LOGI(TAG, "started (root=%s, memory=%d, im=%d)", root_id ? root_id : "?",
              CONFIG_MINIHUB_AGENT_MEMORY, CONFIG_MINIHUB_AGENT_IM);
+    /* LCD registers its observer before agent init, so the first paint still
+     * sees empty shortcuts. Notify now that agent.json is loaded. */
+    minihub_agent_notify_status();
     return ESP_OK;
 }
 
 esp_err_t minihub_agent_reload_config(void)
 {
-    minihub_agent_cfg_t cfg;
-    esp_err_t err = minihub_agent_config_load(&cfg);
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return ESP_ERR_NO_MEM;
+    }
+    esp_err_t err = minihub_agent_config_load(cfg);
     if (err != ESP_OK) {
+        free(cfg);
         return err;
     }
     lock_acquire();
-    s_cfg = cfg;
+    s_cfg = *cfg;
     lock_release();
-    minihub_agent_apply_runtime_config(&cfg);
+    /* Runtime apply keeps pointers into the live config; use the static copy. */
+    minihub_agent_apply_runtime_config(&s_cfg);
+    free(cfg);
     return ESP_OK;
 }
 
@@ -788,12 +987,21 @@ esp_err_t minihub_agent_submit(const char *session_id, const char *user_text,
                                const char *source_channel, const char *target_channel,
                                const char *target_chat_id, uint32_t *out_request_id)
 {
-    minihub_agent_cfg_t cfg;
-    minihub_agent_copy_config(&cfg);
-    if (!s_started || !cfg.enabled || !minihub_agent_config_llm_ready(&cfg) ||
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return ESP_ERR_NO_MEM;
+    }
+    minihub_agent_copy_config(cfg);
+    if (!s_started || !cfg->enabled || !minihub_agent_config_llm_ready(cfg) ||
         !user_text || !user_text[0]) {
+        ESP_LOGW(TAG, "submit rejected started=%d enabled=%d llm=%d text=%d",
+                 s_started ? 1 : 0, cfg->enabled ? 1 : 0,
+                 minihub_agent_config_llm_ready(cfg) ? 1 : 0,
+                 (user_text && user_text[0]) ? 1 : 0);
+        free(cfg);
         return ESP_ERR_INVALID_STATE;
     }
+    free(cfg);
     lock_acquire();
     bool busy = s_status.active_request_id != 0;
     lock_release();
@@ -866,21 +1074,19 @@ void minihub_agent_notify_got_ip(void)
 {
     s_ip_ready = true;
     if (s_started) {
-        minihub_agent_cfg_t cfg;
-        minihub_agent_copy_config(&cfg);
-        apply_im_config(&cfg);
+        s_im_apply_pending = true;
     }
 }
 
-esp_err_t minihub_im_notify_text(const char *text)
-{
-    if (!text || !text[0]) {
-        return ESP_ERR_INVALID_ARG;
-    }
 #if CONFIG_MINIHUB_AGENT_IM
-    minihub_agent_cfg_t cfg_copy;
-    minihub_agent_copy_config(&cfg_copy);
-    const minihub_agent_cfg_t *cfg = &cfg_copy;
+static void im_notify_send_broadcast(const char *text)
+{
+    minihub_agent_cfg_t *cfg_copy = malloc(sizeof(*cfg_copy));
+    if (!cfg_copy) {
+        return;
+    }
+    minihub_agent_copy_config(cfg_copy);
+    const minihub_agent_cfg_t *cfg = cfg_copy;
     esp_err_t last_err = ESP_ERR_NOT_FOUND;
     if (cfg->tg.enabled && cfg->tg.bot_token[0] && cfg->tg.default_chat_id[0]) {
         last_err = cap_im_tg_send_text(cfg->tg.default_chat_id, text);
@@ -891,7 +1097,111 @@ esp_err_t minihub_im_notify_text(const char *text)
             last_err = ESP_OK;
         }
     }
-    return last_err;
+    if (cfg->qq.enabled && cfg->qq.app_id[0] && cfg->qq.app_secret[0]) {
+        char chat_id[96] = {0};
+        if (cap_im_qq_copy_last_chat_id(chat_id, sizeof(chat_id)) == ESP_OK) {
+            esp_err_t err = cap_im_qq_send_text(chat_id, text);
+            if (err == ESP_OK) {
+                last_err = ESP_OK;
+            } else if (last_err == ESP_ERR_NOT_FOUND) {
+                last_err = err;
+            }
+        }
+    }
+    if (cfg->wechat.enabled && cfg->wechat.token[0]) {
+        char chat_id[72] = {0};
+        if (cap_im_wechat_copy_last_chat_id(chat_id, sizeof(chat_id)) == ESP_OK) {
+            esp_err_t err = cap_im_wechat_send_text(chat_id, text);
+            if (err == ESP_OK) {
+                last_err = ESP_OK;
+            } else if (last_err == ESP_ERR_NOT_FOUND) {
+                last_err = err;
+            }
+        }
+    }
+    free(cfg_copy);
+    ESP_LOGI(TAG, "IM notify sent err=%s", esp_err_to_name(last_err));
+}
+
+static void im_notify_send_wechat_last_chat(const char *text)
+{
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return;
+    }
+    minihub_agent_copy_config(cfg);
+    bool wechat_ready = cfg->wechat.enabled && cfg->wechat.token[0];
+    free(cfg);
+    if (!wechat_ready) {
+        return;
+    }
+    char chat_id[72] = {0};
+    if (cap_im_wechat_copy_last_chat_id(chat_id, sizeof(chat_id)) != ESP_OK || !chat_id[0]) {
+        ESP_LOGW(TAG, "local reply not sent to WeChat: no saved chat");
+        return;
+    }
+    esp_err_t err = cap_im_wechat_send_text(chat_id, text);
+    ESP_LOGI(TAG, "local reply forwarded to WeChat chat=%s err=%s",
+             chat_id, esp_err_to_name(err));
+}
+#endif
+
+static void im_notify_task(void *arg)
+{
+    (void)arg;
+    im_notify_job_t *job = NULL;
+    while (xQueueReceive(s_im_notify_queue, &job, portMAX_DELAY) == pdTRUE) {
+#if CONFIG_MINIHUB_AGENT_IM
+        if (job->kind == IM_NOTIFY_WECHAT_LAST_CHAT) {
+            im_notify_send_wechat_last_chat(job->text);
+        } else {
+            im_notify_send_broadcast(job->text);
+        }
+#else
+        (void)job;
+#endif
+        free(job->text);
+        free(job);
+    }
+    vTaskDelete(NULL);
+}
+
+static esp_err_t im_notify_enqueue(im_notify_kind_t kind, const char *text)
+{
+    if (!text || !text[0] || !s_im_notify_queue) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    size_t cap = strlen(text) + 1;
+    if (cap > AGENT_LAST_REPLY_MAX) {
+        cap = AGENT_LAST_REPLY_MAX;
+    }
+    im_notify_job_t *job = calloc(1, sizeof(*job));
+    if (!job) {
+        return ESP_ERR_NO_MEM;
+    }
+    job->kind = kind;
+    job->text = malloc(cap);
+    if (!job->text) {
+        free(job);
+        return ESP_ERR_NO_MEM;
+    }
+    copy_utf8(job->text, cap, text);
+    if (xQueueSend(s_im_notify_queue, &job, 0) != pdTRUE) {
+        free(job->text);
+        free(job);
+        ESP_LOGW(TAG, "IM notify queue full, dropping message (kind=%d)", (int)kind);
+        return ESP_ERR_NOT_FINISHED;
+    }
+    return ESP_OK;
+}
+
+esp_err_t minihub_im_notify_text(const char *text)
+{
+    if (!text || !text[0]) {
+        return ESP_ERR_INVALID_ARG;
+    }
+#if CONFIG_MINIHUB_AGENT_IM
+    return im_notify_enqueue(IM_NOTIFY_BROADCAST, text);
 #else
     (void)text;
     return ESP_ERR_NOT_SUPPORTED;
@@ -902,11 +1212,16 @@ esp_err_t minihub_agent_rule_trigger(const char *rule_id, const char *prompt,
                                      const char *session_id, const char *target_channel,
                                      const char *target_chat_id)
 {
-    minihub_agent_cfg_t cfg;
-    minihub_agent_copy_config(&cfg);
-    if (!s_started || !prompt || !prompt[0] || !minihub_agent_config_llm_ready(&cfg)) {
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return ESP_ERR_NO_MEM;
+    }
+    minihub_agent_copy_config(cfg);
+    if (!s_started || !prompt || !prompt[0] || !minihub_agent_config_llm_ready(cfg)) {
+        free(cfg);
         return ESP_ERR_INVALID_STATE;
     }
+    free(cfg);
     uint32_t now = now_ms();
     size_t slot = 0;
     if (rule_id) {
@@ -945,29 +1260,52 @@ esp_err_t minihub_agent_rule_trigger(const char *rule_id, const char *prompt,
 esp_err_t minihub_agent_get_shortcut(size_t index, char *label, size_t label_size,
                                      char *prompt, size_t prompt_size)
 {
-    minihub_agent_cfg_t cfg;
-    minihub_agent_copy_config(&cfg);
-    if (index >= cfg.shortcut_count) {
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return ESP_ERR_NO_MEM;
+    }
+    minihub_agent_copy_config(cfg);
+    if (index >= cfg->shortcut_count) {
+        free(cfg);
         return ESP_ERR_NOT_FOUND;
     }
     if (label && label_size) {
-        strncpy(label, cfg.shortcuts[index].label, label_size - 1);
+        strncpy(label, cfg->shortcuts[index].label, label_size - 1);
         label[label_size - 1] = '\0';
     }
     if (prompt && prompt_size) {
-        strncpy(prompt, cfg.shortcuts[index].prompt, prompt_size - 1);
+        strncpy(prompt, cfg->shortcuts[index].prompt, prompt_size - 1);
         prompt[prompt_size - 1] = '\0';
     }
+    free(cfg);
+    return ESP_OK;
+}
+
+esp_err_t minihub_agent_copy_last_reply(char *out, size_t out_size)
+{
+    if (!out || out_size == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock_acquire();
+    copy_utf8(out, out_size, s_last_reply);
+    lock_release();
     return ESP_OK;
 }
 
 esp_err_t minihub_agent_run_shortcut(size_t index)
 {
-    minihub_agent_cfg_t cfg;
-    minihub_agent_copy_config(&cfg);
-    if (!s_started || index >= cfg.shortcut_count) {
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        return ESP_ERR_NO_MEM;
+    }
+    minihub_agent_copy_config(cfg);
+    if (!s_started || index >= cfg->shortcut_count) {
+        free(cfg);
         return ESP_ERR_INVALID_STATE;
     }
-    return minihub_agent_submit("lcd_default", cfg.shortcuts[index].prompt,
-                                "lcd", NULL, NULL, NULL);
+    char prompt[sizeof(cfg->shortcuts[index].prompt)];
+    strncpy(prompt, cfg->shortcuts[index].prompt, sizeof(prompt) - 1);
+    prompt[sizeof(prompt) - 1] = '\0';
+    free(cfg);
+    return minihub_agent_submit("lcd_default", prompt, "lcd", NULL, NULL, NULL);
 }

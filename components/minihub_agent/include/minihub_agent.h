@@ -77,8 +77,10 @@ esp_err_t minihub_agent_register_status_cb(minihub_agent_status_cb_t cb, void *c
 void minihub_agent_notify_got_ip(void);
 
 /**
- * @brief Send a text notification to configured IM channels (strong override of
- * the weak symbol declared in minihub_rules.c).
+ * @brief Queue a text notification for configured IM channels (strong override
+ * of the weak symbol declared in minihub_rules.c). Non-blocking: TLS sends run
+ * on the dedicated im_notify task; returns ESP_ERR_NOT_FINISHED when the queue
+ * is full and the message is dropped.
  */
 esp_err_t minihub_im_notify_text(const char *text);
 
@@ -95,6 +97,12 @@ esp_err_t minihub_agent_rule_trigger(const char *rule_id, const char *prompt,
  */
 esp_err_t minihub_agent_get_shortcut(size_t index, char *label, size_t label_size,
                                      char *prompt, size_t prompt_size);
+
+/**
+ * @brief Copy the full last reply (or error text). REST status still exposes
+ * only the 160-byte ``last_reply_preview``.
+ */
+esp_err_t minihub_agent_copy_last_reply(char *out, size_t out_size);
 
 /**
  * @brief Submit the prompt of an LCD shortcut as an "lcd" source run.

@@ -176,6 +176,7 @@ if(CONFIG_MINIHUB_LCD_UI)
         # minihub_web -> minihub_store.
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_store/include"
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_update/include"
+        "${CMAKE_CURRENT_LIST_DIR}/../minihub_usb_msc/include"
         # Radio permit APIs: REQUIRES edges into zigbee/ble_mesh are dropped by
         # cycle resolution; symbols remain in the final link via adapters.
         "${CMAKE_CURRENT_LIST_DIR}/../minihub_zigbee/include"

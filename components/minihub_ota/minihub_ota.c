@@ -18,6 +18,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -28,6 +29,21 @@
 #endif
 
 static const char *TAG = "minihub_ota";
+
+/** Overall budget for one OTA download, including reconnect attempts. */
+#define OTA_TOTAL_TIMEOUT_MS (5 * 60 * 1000)
+#define OTA_HTTP_IDLE_MS     30000
+#define OTA_HTTP_ATTEMPTS    3
+
+static int ota_timeout_ms(int64_t deadline, int idle_ms)
+{
+    int64_t left = deadline - esp_timer_get_time();
+    if (left <= 0) {
+        return 0;
+    }
+    int ms = (int)((left + 999) / 1000);
+    return (ms < idle_ms) ? ms : idle_ms;
+}
 
 static SemaphoreHandle_t s_lock;
 static minihub_ota_state_t s_state = MINIHUB_OTA_IDLE;
@@ -491,120 +507,159 @@ void minihub_ota_rainmaker_finish(bool success, const char *err)
 static void url_ota_task(void *arg)
 {
     char *url = (char *)arg;
-    esp_err_t err;
+    const int64_t deadline = esp_timer_get_time() + (int64_t)OTA_TOTAL_TIMEOUT_MS * 1000;
+    esp_err_t err = ESP_ERR_TIMEOUT;
 
-    lock();
-    err = writer_begin_locked(MINIHUB_OTA_SRC_URL, 0);
-    unlock();
-    if (err != ESP_OK) {
-        free(url);
-        vTaskDelete(NULL);
-        return;
-    }
-
-    esp_http_client_config_t config = {
-        .url = url,
-        .timeout_ms = 60000,
-        .is_async = true,
-        .buffer_size = 4096,
-        .keep_alive_enable = true,
-    };
-#if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
-    config.crt_bundle_attach = esp_crt_bundle_attach;
-#endif
-
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (!client) {
-        lock();
-        writer_abort_locked("http client init failed");
-        unlock();
-        free(url);
-        vTaskDelete(NULL);
-        return;
-    }
-
-    err = minihub_http_open(client, 0, config.timeout_ms);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "http open: %s", esp_err_to_name(err));
-        esp_http_client_cleanup(client);
-        lock();
-        writer_abort_locked("http open failed");
-        unlock();
-        free(url);
-        vTaskDelete(NULL);
-        return;
-    }
-
-    int content_length = (int)minihub_http_fetch_headers(client, config.timeout_ms);
-    int status = esp_http_client_get_status_code(client);
-    if (status != 200) {
-        ESP_LOGE(TAG, "HTTP status %d", status);
-        esp_http_client_close(client);
-        esp_http_client_cleanup(client);
-        lock();
-        writer_abort_locked("bad HTTP status");
-        unlock();
-        free(url);
-        vTaskDelete(NULL);
-        return;
-    }
-    if (content_length > 0) {
-        lock();
-        s_expected = (size_t)content_length;
-        update_progress_locked();
-        unlock();
-    }
-
-    char *buf = malloc(4096);
-    if (!buf) {
-        esp_http_client_close(client);
-        esp_http_client_cleanup(client);
-        lock();
-        writer_abort_locked("no mem");
-        unlock();
-        free(url);
-        vTaskDelete(NULL);
-        return;
-    }
-
-    while (1) {
-        int n = minihub_http_read(client, buf, 4096, config.timeout_ms);
-        if (n < 0) {
-            err = ESP_FAIL;
+    for (int attempt = 1; attempt <= OTA_HTTP_ATTEMPTS; attempt++) {
+        int timeout_ms = ota_timeout_ms(deadline, OTA_HTTP_IDLE_MS);
+        if (timeout_ms <= 0) {
+            ESP_LOGE(TAG, "OTA download abort: overall 5 min budget expired");
             break;
         }
-        if (n == 0) {
-            err = ESP_OK;
-            break;
-        }
+        /* A reconnect restarts the OTA staging writer from byte 0. */
         lock();
-        err = writer_write_locked(buf, (size_t)n);
+        err = writer_begin_locked(MINIHUB_OTA_SRC_URL, 0);
         unlock();
         if (err != ESP_OK) {
+            free(url);
+            vTaskDelete(NULL);
+            return;
+        }
+        const int64_t t0 = esp_timer_get_time();
+        int status = 0, content_length = 0, c_errno = 0;
+        size_t got = 0;
+        ESP_LOGI(TAG, "OTA download attempt %d/%d (budget %d ms)",
+                 attempt, OTA_HTTP_ATTEMPTS, timeout_ms);
+
+        esp_http_client_config_t config = {
+            .url = url,
+            .timeout_ms = timeout_ms,
+            .is_async = true,
+            .buffer_size = 4096,
+            .keep_alive_enable = true,
+        };
+#if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
+        config.crt_bundle_attach = esp_crt_bundle_attach;
+#endif
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        if (!client) {
+            lock();
+            writer_abort_locked("http client init failed");
+            unlock();
+            ESP_LOGE(TAG, "OTA download attempt %d: http client init failed", attempt);
             break;
         }
-    }
-    free(buf);
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
-    free(url);
 
-    if (err != ESP_OK) {
+        err = minihub_http_open(client, 0, timeout_ms);
+        if (err != ESP_OK) {
+            c_errno = esp_http_client_get_errno(client);
+            ESP_LOGE(TAG, "OTA download attempt %d http open: %s (errno=%d)",
+                     attempt, esp_err_to_name(err), c_errno);
+            esp_http_client_cleanup(client);
+            lock();
+            writer_abort_locked("http open failed");
+            unlock();
+            goto next_attempt;
+        }
+
+        int64_t hdr = minihub_http_fetch_headers(client, timeout_ms);
+        status = esp_http_client_get_status_code(client);
+        if (status != 200) {
+            c_errno = esp_http_client_get_errno(client);
+            ESP_LOGE(TAG, "OTA download attempt %d HTTP status %d (errno=%d)",
+                     attempt, status, c_errno);
+            esp_http_client_close(client);
+            esp_http_client_cleanup(client);
+            lock();
+            writer_abort_locked("bad HTTP status");
+            unlock();
+            goto next_attempt;
+        }
+        content_length = (hdr > 0) ? (int)hdr : 0;
+        if (content_length > 0) {
+            lock();
+            s_expected = (size_t)content_length;
+            update_progress_locked();
+            unlock();
+        }
+
+        char *buf = malloc(4096);
+        if (!buf) {
+            esp_http_client_close(client);
+            esp_http_client_cleanup(client);
+            lock();
+            writer_abort_locked("no mem");
+            unlock();
+            break;
+        }
+
+        while (1) {
+            timeout_ms = ota_timeout_ms(deadline, OTA_HTTP_IDLE_MS);
+            if (timeout_ms <= 0) {
+                err = ESP_ERR_TIMEOUT;
+                break;
+            }
+            int n = minihub_http_read(client, buf, 4096, timeout_ms);
+            if (n < 0) {
+                c_errno = esp_http_client_get_errno(client);
+                err = (ota_timeout_ms(deadline, OTA_HTTP_IDLE_MS) <= 0)
+                          ? ESP_ERR_TIMEOUT : ESP_FAIL;
+                break;
+            }
+            if (n == 0) {
+                err = ESP_OK;
+                break;
+            }
+            lock();
+            err = writer_write_locked(buf, (size_t)n);
+            unlock();
+            if (err != ESP_OK) {
+                break;
+            }
+            got += (size_t)n;
+        }
+        free(buf);
+        esp_http_client_close(client);
+        esp_http_client_cleanup(client);
+
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "OTA download ok (%u B, %d ms, attempt %d)",
+                     (unsigned)got, (int)((esp_timer_get_time() - t0) / 1000), attempt);
+            free(url);
+            lock();
+            err = writer_finish_locked();
+            unlock();
+            if (err != ESP_OK) {
+                vTaskDelete(NULL);
+                return;
+            }
+            schedule_reboot();
+            vTaskDelete(NULL);
+            return;
+        }
+        ESP_LOGW(TAG, "OTA download fail attempt %d/%d: %s "
+                 "(http=%d, content=%d, got %u B, errno=%d, %d ms)",
+                 attempt, OTA_HTTP_ATTEMPTS, esp_err_to_name(err), status,
+                 content_length, (unsigned)got, c_errno,
+                 (int)((esp_timer_get_time() - t0) / 1000));
         lock();
-        writer_abort_locked(s_error[0] ? s_error : "download failed");
+        writer_abort_locked((ota_timeout_ms(deadline, OTA_HTTP_IDLE_MS) <= 0)
+                                ? "firmware download timed out (5 min)"
+                                : (s_error[0] ? s_error : "download failed"));
         unlock();
-        vTaskDelete(NULL);
-        return;
+    next_attempt:
+        if (attempt == OTA_HTTP_ATTEMPTS ||
+            ota_timeout_ms(deadline, OTA_HTTP_IDLE_MS) <= 0) {
+            break;
+        }
+        int delay = 500 * attempt;
+        int left_ms = (int)((deadline - esp_timer_get_time() + 999) / 1000);
+        if (left_ms > 0 && delay > left_ms) {
+            delay = left_ms;
+        }
+        vTaskDelay(pdMS_TO_TICKS(delay));
     }
-
-    lock();
-    err = writer_finish_locked();
-    unlock();
-    if (err != ESP_OK) {
-        vTaskDelete(NULL);
-        return;
-    }
-    schedule_reboot();
+    free(url);
     vTaskDelete(NULL);
 }
 

@@ -14,7 +14,9 @@
 * ``GET /api/system``：``version`` 是固件的产品版本；``commit`` 取自 ESP-IDF
   应用程序描述符的 ``version``，不一定是 Git 提交哈希。
 * ``GET /api/update/notes``：``firmware_version`` 为运行中的固件版本，
-  ``web_version`` 和 ``ui_version`` 来自已安装资源的 ``version.txt``。
+  ``web_version`` 来自 ``/data/web/version.txt``。``ui_version`` 优先读
+  ``/data/ui/active.json`` 的 ``version``，没有则读
+  ``/data/ui/styles/<style>/version.txt``，再没有则读 ``/data/ui/version.txt``。
   读不到对应文件时返回空字符串。发布说明的来源见 :doc:`/products_and_field/release_notes/index`。
 * ``GET /api/update/hints``：读取缓存的可用更新和发布说明，不会发起检查。
   要刷新结果，请在 **系统** 页点击 **检查更新**，或按 :ref:`更新与 OTA <rest-updates>` 发起检查。
@@ -36,6 +38,9 @@ LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.mini
 ``/data/ui/styles/<style>/version.txt`` ；``tools/deploy.sh`` 发布
 ``LCD_UI/<style>/v<ver>/`` 与 ``LCD_UI/_shared/v<ver>/`` ，清单为 ``GET /api/ui`` 。
 ``POST /api/update/apply`` 配 ``"type":"ui"`` 写入 ``/data/ui`` ，之后需重启。
+升级前核对 ``/data/ui`` 已占用空间与 ``storage`` 剩余空间之和是否够放下新界面。
+剩余空间放不下新 UI 资源时，若 SD 卡或 U 盘已挂上 LittleFS，Hub 会先把文件下载到该介质，
+重启后、加载界面之前，删除 ``/data/ui`` 并复制新 UI 资源到 ``/data/ui``，搬运中断则下次启动重新拷贝。
 
 ``aurora`` 、 ``halo`` 、 ``obsidian`` 三套在 manifest 中通过 ``standby.enabled`` 和
 ``standby.idle_seconds`` 开启待机环境钟：30 秒无触摸操作后，面板显示时间、日期、环境读数与设备状态；
@@ -72,8 +77,10 @@ LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.mini
 * **固件**：Hub 在匹配芯片和板型的镜像中按数字段选择最高版本，例如 ``0.1.10`` 高于
   ``0.1.9``。若有与当前版本对应的已生效 OTA 记录，服务器镜像大小或 SHA-256
   摘要发生变化也可能触发更新提示。
-* **Web 和 LCD 界面**：Hub 比较服务器最高版本与本机 ``version.txt``，
-  忽略数字前的 ``v`` 或 ``V``。两者不同就可能提示更新，即使服务器版本较低。
+* **Web 和 LCD 界面**：Hub 比较服务器最高版本与本机版本，
+  忽略数字前的 ``v`` 或 ``V``。网页读 ``/data/web/version.txt``。LCD 界面读
+  ``active.json``、``styles/<style>/version.txt`` 或 ``/data/ui/version.txt``。
+  两者不同就可能提示更新，即使服务器版本较低。
 * **重新安装**：优先下载当前版本。若服务器上已无该版本，则选取匹配的最高版本。
 
 在 Web 控制台可更新固件、网页和设备资源；在 LCD 上可更新固件和 LCD 界面。

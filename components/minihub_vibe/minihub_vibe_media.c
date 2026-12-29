@@ -542,6 +542,30 @@ static esp_err_t probe_one(minihub_vibe_device_t dev)
     return last;
 }
 
+esp_err_t minihub_vibe_media_open_device(minihub_vibe_device_t device)
+{
+    if (device != MINIHUB_VIBE_DEVICE_SDMMC_ID && device != MINIHUB_VIBE_DEVICE_USB_ID) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (s_mounted) {
+        if (s_device == device) {
+            return ESP_OK;
+        }
+        esp_err_t closed = minihub_vibe_media_close();
+        if (closed != ESP_OK) {
+            return closed;
+        }
+    }
+    uint8_t mask = minihub_vibe_mask_effective();
+    uint8_t bit = (device == MINIHUB_VIBE_DEVICE_SDMMC_ID)
+                      ? MINIHUB_VIBE_DEV_SDMMC_BIT
+                      : MINIHUB_VIBE_DEV_USB_BIT;
+    if ((mask & bit) == 0) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return probe_one(device);
+}
+
 esp_err_t minihub_vibe_media_open(minihub_vibe_device_t *out_device)
 {
     if (s_mounted) {

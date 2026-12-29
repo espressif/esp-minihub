@@ -58,6 +58,9 @@ typedef enum {
 /** Mount the configured device, or probe SDMMC then USB when NVS has no value.
  *  The device that mounts successfully is written back to NVS. */
 esp_err_t minihub_vibe_media_open(minihub_vibe_device_t *out_device);
+/** Mount one medium (`sdmmc` or `usb`). Used when a staged UI copy must read
+ *  the same device that received the download. */
+esp_err_t minihub_vibe_media_open_device(minihub_vibe_device_t device);
 esp_err_t minihub_vibe_media_close(void);
 /** After a media probe, the device (SDMMC or USB) that was physically present
  *  but had no LittleFS volume and therefore needs formatting, or

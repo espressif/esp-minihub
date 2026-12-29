@@ -16,9 +16,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include "cJSON.h"
 #include "claw_http.h"
+#include "claw_paths.h"
 #include "claw_task.h"
 #include "claw_event_publisher.h"
 #include "esp_crt_bundle.h"
@@ -110,6 +112,8 @@ typedef struct {
     cap_im_qq_ws_assembly_t ws_assembly;
     uint64_t seen_msg_keys[CAP_IM_QQ_DEDUP_CACHE_SIZE];
     size_t seen_msg_idx;
+    char last_chat_id[96];
+    bool session_loaded;
 } cap_im_qq_state_t;
 
 static EXT_RAM_BSS_ATTR cap_im_qq_state_t s_qq;
@@ -933,6 +937,135 @@ static void cap_im_qq_handle_all_media(cJSON *data,
     }
 }
 
+static bool cap_im_qq_session_path(char *path, size_t path_size)
+{
+    const char *root = claw_paths_get(CLAW_PATH_DATA);
+
+    if (!path || path_size == 0) {
+        return false;
+    }
+    if (!root || !root[0]) {
+        root = "/data/agent";
+    }
+    return snprintf(path, path_size, "%s/qq_im_session.json", root) < (int)path_size;
+}
+
+static void cap_im_qq_session_load(void)
+{
+    char path[96];
+    FILE *fp = NULL;
+    long sz;
+    char *buf = NULL;
+    cJSON *root = NULL;
+    const cJSON *app_id = NULL;
+    const cJSON *last = NULL;
+
+    cap_im_qq_init_defaults();
+    if (s_qq.session_loaded) {
+        return;
+    }
+    s_qq.session_loaded = true;
+    if (!cap_im_qq_session_path(path, sizeof(path))) {
+        return;
+    }
+    fp = fopen(path, "rb");
+    if (!fp) {
+        return;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return;
+    }
+    sz = ftell(fp);
+    if (sz <= 0 || sz > 1024) {
+        fclose(fp);
+        return;
+    }
+    rewind(fp);
+    buf = calloc(1, (size_t)sz + 1);
+    if (!buf) {
+        fclose(fp);
+        return;
+    }
+    if (fread(buf, 1, (size_t)sz, fp) != (size_t)sz) {
+        free(buf);
+        fclose(fp);
+        return;
+    }
+    fclose(fp);
+    root = cJSON_Parse(buf);
+    free(buf);
+    if (!root) {
+        return;
+    }
+    app_id = cJSON_GetObjectItemCaseSensitive(root, "app_id");
+    if (cJSON_IsString(app_id) && app_id->valuestring && app_id->valuestring[0] &&
+        s_qq.app_id[0] && strcmp(app_id->valuestring, s_qq.app_id) != 0) {
+        cJSON_Delete(root);
+        return;
+    }
+    last = cJSON_GetObjectItemCaseSensitive(root, "last_chat_id");
+    if (cJSON_IsString(last) && last->valuestring) {
+        strlcpy(s_qq.last_chat_id, last->valuestring, sizeof(s_qq.last_chat_id));
+    }
+    cJSON_Delete(root);
+}
+
+static void cap_im_qq_session_save(void)
+{
+    char path[96];
+    char tmp[104];
+    cJSON *root = NULL;
+    char *json = NULL;
+    FILE *fp = NULL;
+
+    if (!cap_im_qq_session_path(path, sizeof(path)) ||
+        snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+        return;
+    }
+    root = cJSON_CreateObject();
+    if (!root) {
+        return;
+    }
+    cJSON_AddStringToObject(root, "app_id", s_qq.app_id);
+    cJSON_AddStringToObject(root, "last_chat_id", s_qq.last_chat_id);
+    json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) {
+        return;
+    }
+    fp = fopen(tmp, "wb");
+    if (!fp) {
+        free(json);
+        return;
+    }
+    if (fwrite(json, 1, strlen(json), fp) != strlen(json)) {
+        fclose(fp);
+        unlink(tmp);
+        free(json);
+        return;
+    }
+    fclose(fp);
+    free(json);
+    unlink(path);
+    if (rename(tmp, path) != 0) {
+        unlink(tmp);
+    }
+}
+
+static void cap_im_qq_remember_chat(const char *chat_id)
+{
+    if (!chat_id || !chat_id[0]) {
+        return;
+    }
+    cap_im_qq_session_load();
+    if (strcmp(s_qq.last_chat_id, chat_id) == 0) {
+        return;
+    }
+    strlcpy(s_qq.last_chat_id, chat_id, sizeof(s_qq.last_chat_id));
+    cap_im_qq_session_save();
+}
+
 static void cap_im_qq_handle_dispatch(cJSON *data, const char *event_type)
 {
     char chat_id[96] = {0};
@@ -982,6 +1115,7 @@ static void cap_im_qq_handle_dispatch(cJSON *data, const char *event_type)
         return;
     }
 
+    cap_im_qq_remember_chat(chat_id);
     cap_im_qq_handle_all_media(data, chat_id, sender_id, message_id);
 
     if (content && content[0]) {
@@ -2063,12 +2197,27 @@ esp_err_t cap_im_qq_start(void)
         return ESP_ERR_INVALID_STATE;
     }
 
+    cap_im_qq_session_load();
     return cap_im_qq_gateway_start();
 }
 
 esp_err_t cap_im_qq_stop(void)
 {
     return cap_im_qq_gateway_stop();
+}
+
+esp_err_t cap_im_qq_copy_last_chat_id(char *out, size_t out_size)
+{
+    if (!out || out_size == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    cap_im_qq_session_load();
+    if (!s_qq.last_chat_id[0]) {
+        out[0] = '\0';
+        return ESP_ERR_NOT_FOUND;
+    }
+    strlcpy(out, s_qq.last_chat_id, out_size);
+    return ESP_OK;
 }
 
 esp_err_t cap_im_qq_send_text(const char *chat_id, const char *text)

@@ -4,14 +4,17 @@ idf_component_register(
         "update_index.c"
         "update_fetch.c"
         "update_assets.c"
+        "update_ui.c"
     INCLUDE_DIRS "include"
     REQUIRES
         minihub_ota
+        minihub_vibe
         minihub_core
         minihub_device_widget
         minihub_config
         minihub_store
         minihub_net
+        joltwallet__littlefs
         esp_http_client
         app_update
         freertos

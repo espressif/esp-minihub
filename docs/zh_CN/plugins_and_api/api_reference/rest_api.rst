@@ -847,8 +847,8 @@ GET /api/update/notes
    **返回**
 
    * **HTTP 200** —— ``firmware_version``、``firmware_note``、``web_version``、
-     ``web_note``、``ui_version`` 和 ``ui_note``。缺失的发布说明、Web 或 LCD UI
-     版本以空字符串表示。
+     ``web_note``、``ui_version``、``ui_note`` 和 ``ui_update_error``。缺失的发布说明、
+     Web 或 LCD UI 版本以空字符串表示。界面升级成功后 ``ui_update_error`` 为空。
 
 检查与安装更新
 ~~~~~~~~~~~~~~
@@ -869,7 +869,8 @@ GET /api/update/notes
 
 ``apply`` 的可选布尔值 ``force`` 默认为 ``false``。设为 ``true`` 时，固件、Web 和 LCD UI
 优先重装当前版本，找不到时选择最新的适用版本。固件更新在后台执行，进度见 :ref:`rest-ota`。
-资源、Web 和 LCD UI 更新在应答前写完文件。
+资源和 Web 更新在应答前写完文件。LCD UI 在剩余空间够放下最大单文件时原地写入；
+否则先下载到外部 LittleFS，下次启动、加载界面之前再覆盖 ``/data/ui``。
 
 使用 :ref:`登录 <rest-login>` 后取得的 Cookie：
 
@@ -1709,7 +1710,7 @@ GET /api/firmware
 ~~~~~~~~~~~~~~~~~~~
 
 ``store_server.py`` 收到 ``GET /api/assets``、``GET /api/web`` 或 ``GET /api/ui``
-时，分别扫描 ``Assets/``、``Webs/版本号/`` 或 ``LCD_UI/版本号/``，动态生成
+时，分别扫描 ``Assets/``、``Webs/版本号/`` 或 ``LCD_UI`` 下各风格与 ``_shared`` 的版本目录，动态生成
 ``minihub.deploy.index/1`` 清单，无需静态 ``index.json``。
 
 ``python3 tools/gen_deploy_index.py --deploy ROOT`` 根据 ``model/*.csv`` 和图标文件生成两份查找表：
@@ -1728,7 +1729,8 @@ GET /api/firmware
    ROOT/Assets/model/*.csv
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/<version>/...   （清单由 GET /api/web 提供）
-   ROOT/LCD_UI/<version>/...    （清单由 GET /api/ui 提供）
+   ROOT/LCD_UI/_shared/<version>/...
+   ROOT/LCD_UI/<ui style>/<version>/...    （清单由 GET /api/ui 提供）
 
 .. code-block:: bash
 
@@ -1753,6 +1755,8 @@ Hub 每小时检查设备图标。若缺少 ``/data/images/devices/TYPE.svg``，
 批量更新时，Hub 在替换文件前校验清单提供的 ``sha256``。模型文件写入 ``/data/config/model``，
 其中 ``devices.csv`` 和 ``parameters.csv`` 会触发源表合并和目录重载。Web 文件写入
 ``/data/web``，LCD UI 文件写入 ``/data/ui``。更新 LCD UI 后需重启设备。
+内部剩余空间不足时，LCD UI 可先下载到外部 LittleFS，重启后再覆盖 ``/data/ui``。
+``GET /api/update/notes`` 的 ``ui_update_error`` 在上次界面升级失败时给出原因，成功后为空字符串。
 
 .. _rest-agent-api:
 
@@ -1766,7 +1770,7 @@ Agent 接口
 * ``GET /api/v1/agent/status`` —— 返回 ``phase``（``idle`` / ``thinking`` / ``calling_tool`` /
   ``error``）、``llm_configured``、``active_request_id``、``last_tool``、``last_reply_preview``。
 * ``GET /api/v1/agent/config`` —— 读取 ``/data/config/agent.json``；密钥字段脱敏为
-  ``<prefix>***`` 并附带 ``configured`` 布尔值。
+  ``***`` 并附带 ``configured`` 布尔值。
 * ``PUT /api/v1/agent/config`` —— 合并请求体并原子写入 ``agent.json``，随即热更新
   LLM、IM 与工具可见性。空字符串或掩码占位符表示保留已存储的密钥。
 * ``POST /api/v1/agent/chat`` —— 请求体 ``{"session_id":"web_default","message":"..."}``，
@@ -1779,9 +1783,30 @@ Agent 接口
   校验 id 后写入 ``/data/agent/skills/<id>/SKILL.md`` 并发布。
 * ``DELETE /api/v1/agent/skills/<id>`` —— 删除运行时 Skill。
 
-``agent.json`` 中的 ``lcd_shortcuts`` 驱动 LCD 系统页 Agent 卡片；规则支持
-``then.type = "agent"``（字段 ``prompt``、``session_id``、``target_channel``、``target_chat_id``，
-按规则 30 秒冷却）；``then.type = "notify"`` 将消息推送到已配置的 IM 渠道。
+``lcd_shortcuts`` 最多 4 条。每条含 ``id``、``label`` 和 ``prompt``；``id`` 或
+``prompt`` 为空的条目会被丢弃。带屏产品在启用 ``CONFIG_MINIHUB_AGENT`` 后，
+系统页 Agent 卡片用前两条的 ``label`` 作为按钮文字，点击后提交对应
+``prompt``。卡片显示最近一次完整回复，回复区域可上下滑动查看全文。
+``GET /api/v1/agent/status`` 的 ``last_reply_preview`` 仍只返回前 159 字节。
+文件缺失或 JSON 无效时，默认两条为 ``晚安检查`` 和 ``全屋概览``。
+Web 控制台的 **Agent** 页可编辑该列表。
+
+规则动作的 ``type`` 可为 ``agent`` 或 ``notify``，字段与执行限制见
+:doc:`/local_automation/rules_engine`。
+
+启用 ``CONFIG_MINIHUB_AGENT_IM`` 后，Web 控制台 **Agent** 页可绑定 Telegram、飞书、
+QQ 和微信。凭证保存在 ``/data/config/agent.json``。设备取得 IP 后按已保存配置重新
+连接，重启后不必重新填写密钥或再次扫码。
+
+用户在某个已启用渠道发来消息时，Agent 回复回到该会话，不会转发到其他已绑定渠道。
+LCD 快捷指令、Web 对话和未指定 IM 目标的规则运行，在微信已有最近一次入站会话时，
+也会把成功回复发到该微信会话。
+微信 ClawBot 须等用户先发一条消息，固件才能拿到回复所需的会话令牌。令牌过期后，
+须用户再发一条。QQ 单聊和群内 @ 同样须等用户先发一条消息，固件才能拿到该会话。
+
+``notify`` 发给已启用、且填写了 ``default_chat_id`` 的 Telegram 与飞书。QQ 和微信
+发给各自最近一次入站会话，尚未收到过入站时，该渠道跳过。多个渠道都可发送时，各发一条相同通知。
+QQ 重启后向该会话发送主动消息。用户若关闭了「允许主动发送」，这次通知会失败。
 
 .. _rest-http-errors:
 

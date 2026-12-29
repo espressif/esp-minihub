@@ -860,7 +860,8 @@ Local firmware, Web console, and LCD UI versions and release notes; does not con
    **Returns**
 
    * **HTTP 200** — ``firmware_version``, ``firmware_note``, ``web_version``, ``web_note``,
-     ``ui_version``, ``ui_note``. Missing notes or Web/LCD versions are empty strings.
+     ``ui_version``, ``ui_note``, ``ui_update_error``. Missing notes or Web/LCD versions are
+     empty strings. ``ui_update_error`` is empty after a successful LCD UI upgrade.
 
 Check and install updates
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -881,7 +882,9 @@ Check and install updates
 
 Optional boolean ``force`` defaults ``false``. When ``true``, firmware, Web, and LCD UI prefer
 reinstalling current version, else newest applicable. Firmware update runs in background; progress:
-:ref:`rest-ota`. Asset, Web, and LCD UI writes finish before response.
+:ref:`rest-ota`. Asset and Web writes finish before response. An LCD UI apply writes
+``/data/ui`` in place when free space can hold the largest file; otherwise it stages the
+pack on external LittleFS and replaces ``/data/ui`` on the next boot, before the panel loads.
 
 With cookies from :ref:`rest-login`:
 
@@ -1708,7 +1711,7 @@ Assets, Web, and LCD UI
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 ``store_server.py`` on ``GET /api/assets``, ``GET /api/web``, or ``GET /api/ui`` scans ``Assets/``,
-``Webs/`` version directories, or ``LCD_UI/`` version directories and builds
+``Webs/`` version directories, or ``LCD_UI`` style and ``_shared`` version directories and builds
 ``minihub.deploy.index/1`` manifests dynamically; no static ``index.json``.
 
 ``python3 tools/gen_deploy_index.py --deploy ROOT`` from ``model/*.csv`` and icons:
@@ -1727,7 +1730,8 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    ROOT/Assets/model/*.csv
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/.../   (manifest at GET /api/web; one directory per published version)
-   ROOT/LCD_UI/.../    (manifest at GET /api/ui; one directory per published version)
+   ROOT/LCD_UI/_shared/<version>/...
+   ROOT/LCD_UI/<ui style>/<version>/...    (manifest at GET /api/ui)
 
 .. code-block:: bash
 
@@ -1751,6 +1755,9 @@ icons are not overwritten. Hub does not download parameter icons.
 On bulk update, Hub verifies manifest ``sha256`` before replacing files. Model files go to ``/data/config/model``;
 ``devices.csv`` and ``parameters.csv`` trigger source merge and catalog reload. Web to ``/data/web``; LCD UI to
 ``/data/ui``. LCD UI update requires device restart.
+When internal free space is too small for an in-place write, the LCD UI can stage on external
+LittleFS and replace ``/data/ui`` after reboot. ``GET /api/update/notes`` reports
+``ui_update_error`` when the last UI upgrade failed, or an empty string after success.
 
 .. _rest-agent-api:
 
@@ -1763,8 +1770,8 @@ in-process MiniHub MCP tools; no LLM key or IM secret is ever returned in plaint
 
 * ``GET /api/v1/agent/status`` — returns ``phase`` (``idle`` / ``thinking`` / ``calling_tool`` /
   ``error``), ``llm_configured``, ``active_request_id``, ``last_tool``, ``last_reply_preview``.
-* ``GET /api/v1/agent/config`` — reads ``/data/config/agent.json``. ``api_key``, ``bot_token``,
-  ``app_secret`` and ``token`` are masked as ``<prefix>***`` with a ``configured`` boolean.
+* ``GET /api/v1/agent/config`` — reads ``/data/config/agent.json``. Secret fields are
+  masked as ``***`` and include a ``configured`` boolean.
 * ``PUT /api/v1/agent/config`` — merges the body into ``agent.json`` (atomic write) and hot-reloads
   LLM, IM and tool visibility. Empty strings or masked placeholders keep the stored secret.
 * ``POST /api/v1/agent/chat`` — body ``{"session_id":"web_default","message":"..."}``.
@@ -1777,9 +1784,39 @@ in-process MiniHub MCP tools; no LLM key or IM secret is ever returned in plaint
   ``claw_skill_id_is_valid``, writes ``/data/agent/skills/<id>/SKILL.md`` and publishes it.
 * ``DELETE /api/v1/agent/skills/<id>`` — removes a runtime Skill.
 
-The ``agent.json`` ``lcd_shortcuts`` list drives the LCD System page Agent card; rules may use
-``then.type = "agent"`` with ``prompt``, ``session_id``, ``target_channel`` and ``target_chat_id``
-(30 s per-rule cooldown). ``then.type = "notify"`` forwards text to configured IM channels.
+``lcd_shortcuts`` holds at most 4 entries. Each entry has ``id``, ``label``, and
+``prompt``. An entry with an empty ``id`` or ``prompt`` is dropped. On a display
+product with ``CONFIG_MINIHUB_AGENT`` enabled, the System page Agent card uses the
+first two ``label`` values as button text and submits the matching ``prompt`` on
+tap. The card shows the full last reply, and the reply area scrolls vertically.
+``GET /api/v1/agent/status`` ``last_reply_preview`` still returns only the first
+159 bytes. When the file is missing or the JSON is invalid, the two defaults are
+``晚安检查`` and ``全屋概览``. The Web console **Agent** page can edit this list.
+
+Rule actions may use ``type`` ``agent`` or ``notify``. Fields and limits are in
+:doc:`/local_automation/rules_engine`.
+
+When ``CONFIG_MINIHUB_AGENT_IM`` is enabled, the Web console **Agent** page can bind Telegram,
+Feishu, QQ and WeChat. Credentials are stored in ``/data/config/agent.json``. After the device
+has an IP address, the saved configuration reconnects those channels, so a reboot does not
+require re-entering keys or scanning the WeChat QR code again. The WeChat token is written to
+that file when the Web console reads the login status after a successful scan.
+
+When a user messages an enabled channel, the Agent reply returns to that same chat and is not
+copied to other bound channels. LCD shortcuts, Web chat, and rule runs with no IM target
+also send a successful reply to the most recent WeChat inbound chat when one is saved. WeChat ClawBot can reply only after the user sends a message,
+because the reply needs the session token from that inbound message. The firmware stores
+``chat_id`` and ``context_token`` in ``/data/agent/wechat_im_session.json``, so a reboot
+can still reply with that session. After the token expires, the user must send another
+message. QQ private chats and group @ messages store the ``c2c:`` or ``group:`` chat id in
+``/data/agent/qq_im_session.json`` after the first inbound message.
+
+``notify`` sends to every enabled Telegram or Feishu channel that has a
+``default_chat_id``. QQ and WeChat receive the text at the most recent inbound
+chat for that channel. A channel with no saved inbound session is skipped. If
+several channels qualify, each receives the same notification. After a reboot,
+QQ sends a proactive message to that chat. If the user has turned off proactive
+messages, that notification fails.
 
 .. _rest-http-errors:
 

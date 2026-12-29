@@ -14,11 +14,13 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include "cap_im_attachment.h"
 #include "cJSON.h"
 #include "claw_cap.h"
 #include "claw_http.h"
+#include "claw_paths.h"
 #include "claw_task.h"
 #include "claw_event_publisher.h"
 #include "esp_crt_bundle.h"
@@ -131,6 +133,8 @@ typedef struct {
     size_t seen_msg_idx;
     cap_im_wechat_context_entry_t context_cache[CAP_IM_WECHAT_CONTEXT_CACHE_SIZE];
     size_t context_idx;
+    char last_chat_id[72];
+    bool session_loaded;
     cap_im_wechat_stage_entry_t stage_cache[CAP_IM_WECHAT_STAGE_CACHE_SIZE];
     size_t stage_idx;
     cap_im_wechat_qr_state_t qr;
@@ -343,20 +347,199 @@ static int64_t cap_im_wechat_int64_value(cJSON *item, int64_t fallback)
     return fallback;
 }
 
+static bool cap_im_wechat_session_path(char *path, size_t path_size)
+{
+    const char *root = claw_paths_get(CLAW_PATH_DATA);
+
+    if (!path || path_size == 0) {
+        return false;
+    }
+    if (!root || !root[0]) {
+        root = "/data/agent";
+    }
+    return snprintf(path, path_size, "%s/wechat_im_session.json", root) < (int)path_size;
+}
+
+static void cap_im_wechat_session_load(void)
+{
+    char path[96];
+    FILE *fp = NULL;
+    long sz;
+    char *buf = NULL;
+    cJSON *root = NULL;
+    const cJSON *account = NULL;
+    const cJSON *last = NULL;
+    const cJSON *contexts = NULL;
+    int i;
+    int n;
+
+    if (s_wechat.session_loaded) {
+        return;
+    }
+    s_wechat.session_loaded = true;
+    if (!cap_im_wechat_session_path(path, sizeof(path))) {
+        return;
+    }
+    fp = fopen(path, "rb");
+    if (!fp) {
+        return;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return;
+    }
+    sz = ftell(fp);
+    if (sz <= 0 || sz > 8192) {
+        fclose(fp);
+        return;
+    }
+    rewind(fp);
+    buf = calloc(1, (size_t)sz + 1);
+    if (!buf) {
+        fclose(fp);
+        return;
+    }
+    if (fread(buf, 1, (size_t)sz, fp) != (size_t)sz) {
+        free(buf);
+        fclose(fp);
+        return;
+    }
+    fclose(fp);
+    root = cJSON_Parse(buf);
+    free(buf);
+    if (!root) {
+        return;
+    }
+    account = cJSON_GetObjectItemCaseSensitive(root, "account_id");
+    if (cJSON_IsString(account) && account->valuestring && account->valuestring[0] &&
+        s_wechat.account_id[0] &&
+        strcmp(account->valuestring, s_wechat.account_id) != 0) {
+        cJSON_Delete(root);
+        return;
+    }
+    last = cJSON_GetObjectItemCaseSensitive(root, "last_chat_id");
+    if (cJSON_IsString(last) && last->valuestring) {
+        strlcpy(s_wechat.last_chat_id, last->valuestring, sizeof(s_wechat.last_chat_id));
+    }
+    contexts = cJSON_GetObjectItemCaseSensitive(root, "contexts");
+    n = cJSON_IsArray(contexts) ? cJSON_GetArraySize(contexts) : 0;
+    s_wechat.context_idx = 0;
+    memset(s_wechat.context_cache, 0, sizeof(s_wechat.context_cache));
+    for (i = 0; i < n && i < CAP_IM_WECHAT_CONTEXT_CACHE_SIZE; i++) {
+        const cJSON *item = cJSON_GetArrayItem(contexts, i);
+        const cJSON *chat = item ? cJSON_GetObjectItemCaseSensitive(item, "chat_id") : NULL;
+        const cJSON *token = item ? cJSON_GetObjectItemCaseSensitive(item, "context_token") : NULL;
+        if (!cJSON_IsString(chat) || !chat->valuestring || !chat->valuestring[0] ||
+            !cJSON_IsString(token) || !token->valuestring || !token->valuestring[0]) {
+            continue;
+        }
+        strlcpy(s_wechat.context_cache[s_wechat.context_idx].chat_id,
+                chat->valuestring,
+                sizeof(s_wechat.context_cache[s_wechat.context_idx].chat_id));
+        strlcpy(s_wechat.context_cache[s_wechat.context_idx].context_token,
+                token->valuestring,
+                sizeof(s_wechat.context_cache[s_wechat.context_idx].context_token));
+        s_wechat.context_idx =
+            (s_wechat.context_idx + 1) % CAP_IM_WECHAT_CONTEXT_CACHE_SIZE;
+    }
+    cJSON_Delete(root);
+}
+
+static void cap_im_wechat_session_save(void)
+{
+    char path[96];
+    char tmp[104];
+    cJSON *root = NULL;
+    cJSON *contexts = NULL;
+    char *json = NULL;
+    FILE *fp = NULL;
+    size_t i;
+
+    if (!cap_im_wechat_session_path(path, sizeof(path)) ||
+        snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+        return;
+    }
+    root = cJSON_CreateObject();
+    contexts = cJSON_CreateArray();
+    if (!root || !contexts) {
+        cJSON_Delete(root);
+        cJSON_Delete(contexts);
+        return;
+    }
+    cJSON_AddStringToObject(root, "account_id", s_wechat.account_id);
+    cJSON_AddStringToObject(root, "last_chat_id", s_wechat.last_chat_id);
+    for (i = 0; i < CAP_IM_WECHAT_CONTEXT_CACHE_SIZE; i++) {
+        cJSON *item;
+        if (!s_wechat.context_cache[i].chat_id[0] ||
+            !s_wechat.context_cache[i].context_token[0]) {
+            continue;
+        }
+        item = cJSON_CreateObject();
+        if (!item) {
+            continue;
+        }
+        cJSON_AddStringToObject(item, "chat_id", s_wechat.context_cache[i].chat_id);
+        cJSON_AddStringToObject(item, "context_token",
+                                s_wechat.context_cache[i].context_token);
+        cJSON_AddItemToArray(contexts, item);
+    }
+    cJSON_AddItemToObject(root, "contexts", contexts);
+    json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) {
+        return;
+    }
+    fp = fopen(tmp, "wb");
+    if (!fp) {
+        free(json);
+        return;
+    }
+    if (fwrite(json, 1, strlen(json), fp) != strlen(json)) {
+        fclose(fp);
+        unlink(tmp);
+        free(json);
+        return;
+    }
+    fclose(fp);
+    free(json);
+    unlink(path);
+    if (rename(tmp, path) != 0) {
+        unlink(tmp);
+    }
+}
+
 static void cap_im_wechat_context_remember(const char *chat_id, const char *context_token)
 {
     size_t i;
     size_t slot;
+    bool changed = false;
 
-    if (!chat_id || !chat_id[0] || !context_token || !context_token[0]) {
+    if (!chat_id || !chat_id[0]) {
+        return;
+    }
+    cap_im_wechat_session_load();
+    if (strcmp(s_wechat.last_chat_id, chat_id) != 0) {
+        strlcpy(s_wechat.last_chat_id, chat_id, sizeof(s_wechat.last_chat_id));
+        changed = true;
+    }
+    if (!context_token || !context_token[0]) {
+        if (changed) {
+            cap_im_wechat_session_save();
+        }
         return;
     }
 
     for (i = 0; i < CAP_IM_WECHAT_CONTEXT_CACHE_SIZE; i++) {
         if (strcmp(s_wechat.context_cache[i].chat_id, chat_id) == 0) {
-            strlcpy(s_wechat.context_cache[i].context_token,
-                    context_token,
-                    sizeof(s_wechat.context_cache[i].context_token));
+            if (strcmp(s_wechat.context_cache[i].context_token, context_token) != 0) {
+                strlcpy(s_wechat.context_cache[i].context_token,
+                        context_token,
+                        sizeof(s_wechat.context_cache[i].context_token));
+                changed = true;
+            }
+            if (changed) {
+                cap_im_wechat_session_save();
+            }
             return;
         }
     }
@@ -370,6 +553,7 @@ static void cap_im_wechat_context_remember(const char *chat_id, const char *cont
     strlcpy(s_wechat.context_cache[slot].context_token,
             context_token,
             sizeof(s_wechat.context_cache[slot].context_token));
+    cap_im_wechat_session_save();
 }
 
 static const char *cap_im_wechat_context_lookup(const char *chat_id)
@@ -379,6 +563,7 @@ static const char *cap_im_wechat_context_lookup(const char *chat_id)
     if (!chat_id || !chat_id[0]) {
         return NULL;
     }
+    cap_im_wechat_session_load();
 
     for (i = 0; i < CAP_IM_WECHAT_CONTEXT_CACHE_SIZE; i++) {
         if (strcmp(s_wechat.context_cache[i].chat_id, chat_id) == 0 &&
@@ -2348,6 +2533,8 @@ esp_err_t cap_im_wechat_set_attachment_config(
 
 esp_err_t cap_im_wechat_start(void)
 {
+    ESP_RETURN_ON_ERROR(cap_im_wechat_ensure_state(), TAG, "alloc state failed");
+    cap_im_wechat_session_load();
     return cap_im_wechat_gateway_start();
 }
 
@@ -2480,6 +2667,21 @@ esp_err_t cap_im_wechat_qr_login_mark_persisted(void)
     return ESP_OK;
 }
 
+esp_err_t cap_im_wechat_copy_last_chat_id(char *out, size_t out_size)
+{
+    ESP_RETURN_ON_ERROR(cap_im_wechat_ensure_state(), TAG, "alloc state failed");
+    if (!out || out_size == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    cap_im_wechat_session_load();
+    if (!s_wechat.last_chat_id[0]) {
+        out[0] = '\0';
+        return ESP_ERR_NOT_FOUND;
+    }
+    strlcpy(out, s_wechat.last_chat_id, out_size);
+    return ESP_OK;
+}
+
 esp_err_t cap_im_wechat_send_text(const char *chat_id, const char *text)
 {
     size_t len;
@@ -2487,6 +2689,7 @@ esp_err_t cap_im_wechat_send_text(const char *chat_id, const char *text)
     esp_err_t last_err = ESP_OK;
 
     ESP_RETURN_ON_ERROR(cap_im_wechat_ensure_state(), TAG, "alloc state failed");
+    cap_im_wechat_session_load();
 
     if (!chat_id || !chat_id[0] || !text || !text[0] || !s_wechat.configured) {
         return ESP_ERR_INVALID_ARG;

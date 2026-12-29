@@ -111,14 +111,42 @@ static esp_err_t handle_status(httpd_req_t *req)
     return send_json(req, root);
 }
 
+static minihub_agent_cfg_t *cfg_heap_copy(void)
+{
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (cfg) {
+        minihub_agent_copy_config(cfg);
+    }
+    return cfg;
+}
+
+static minihub_agent_run_t *runs_heap_snapshot(unsigned *count)
+{
+    minihub_agent_run_t *runs = calloc(MINIHUB_AGENT_RUNS_MAX, sizeof(*runs));
+    if (!runs) {
+        if (count) {
+            *count = 0;
+        }
+        return NULL;
+    }
+    unsigned n = minihub_agent_copy_runs(runs, MINIHUB_AGENT_RUNS_MAX);
+    if (count) {
+        *count = n;
+    }
+    return runs;
+}
+
 static esp_err_t handle_config_get(httpd_req_t *req)
 {
     if (auth_gate(req, false) != ESP_OK) {
         return ESP_FAIL;
     }
-    minihub_agent_cfg_t cfg;
-    minihub_agent_copy_config(&cfg);
-    cJSON *root = minihub_agent_config_to_json(&cfg, true);
+    minihub_agent_cfg_t *cfg = cfg_heap_copy();
+    if (!cfg) {
+        return send_err(req, ESP_ERR_NO_MEM, "no memory");
+    }
+    cJSON *root = minihub_agent_config_to_json(cfg, true);
+    free(cfg);
     if (!root) {
         return send_err(req, ESP_ERR_NO_MEM, "config unavailable");
     }
@@ -140,22 +168,29 @@ static esp_err_t handle_config_put(httpd_req_t *req)
         cJSON_Delete(input);
         return send_err(req, ESP_ERR_INVALID_ARG, "invalid JSON");
     }
-    minihub_agent_cfg_t cfg;
-    esp_err_t err = minihub_agent_config_load(&cfg);
+    minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+    if (!cfg) {
+        cJSON_Delete(input);
+        return send_err(req, ESP_ERR_NO_MEM, "no memory");
+    }
+    esp_err_t err = minihub_agent_config_load(cfg);
     if (err == ESP_OK) {
-        err = minihub_agent_config_apply_json(&cfg, input);
+        err = minihub_agent_config_apply_json(cfg, input);
     }
     cJSON_Delete(input);
     if (err != ESP_OK) {
+        free(cfg);
         return send_err(req, err, "failed to apply config");
     }
-    err = minihub_agent_config_save(&cfg);
+    err = minihub_agent_config_save(cfg);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "save agent.json failed: %s", esp_err_to_name(err));
+        free(cfg);
         return send_err(req, err, "failed to save config");
     }
     minihub_agent_reload_config();
-    cJSON *resp = minihub_agent_config_to_json(&cfg, true);
+    cJSON *resp = minihub_agent_config_to_json(cfg, true);
+    free(cfg);
     return send_json(req, resp);
 }
 
@@ -211,12 +246,16 @@ static esp_err_t handle_runs(httpd_req_t *req)
     if (auth_gate(req, false) != ESP_OK) {
         return ESP_FAIL;
     }
-    minihub_agent_run_t runs[MINIHUB_AGENT_RUNS_MAX];
-    unsigned count = minihub_agent_copy_runs(runs, MINIHUB_AGENT_RUNS_MAX);
+    unsigned count = 0;
+    minihub_agent_run_t *runs = runs_heap_snapshot(&count);
+    if (!runs) {
+        return send_err(req, ESP_ERR_NO_MEM, "no memory");
+    }
     cJSON *arr = cJSON_CreateArray();
     for (unsigned i = 0; i < count; i++) {
         cJSON_AddItemToArray(arr, run_to_json(&runs[i]));
     }
+    free(runs);
     return send_json(req, arr);
 }
 
@@ -231,13 +270,19 @@ static esp_err_t handle_run_get(httpd_req_t *req)
         return send_err(req, ESP_ERR_INVALID_ARG, "invalid run id");
     }
     unsigned id = (unsigned)strtoul(tail + strlen(prefix), NULL, 10);
-    minihub_agent_run_t runs[MINIHUB_AGENT_RUNS_MAX];
-    unsigned count = minihub_agent_copy_runs(runs, MINIHUB_AGENT_RUNS_MAX);
+    unsigned count = 0;
+    minihub_agent_run_t *runs = runs_heap_snapshot(&count);
+    if (!runs) {
+        return send_err(req, ESP_ERR_NO_MEM, "no memory");
+    }
     for (unsigned i = 0; i < count; i++) {
         if (runs[i].request_id == id) {
-            return send_json(req, run_to_json(&runs[i]));
+            cJSON *one = run_to_json(&runs[i]);
+            free(runs);
+            return send_json(req, one);
         }
     }
+    free(runs);
     return send_err(req, ESP_ERR_NOT_FOUND, "run not found");
 }
 
@@ -549,22 +594,23 @@ static esp_err_t handle_wechat_login_status(httpd_req_t *req)
         return send_err(req, err, "failed to read WeChat login status");
     }
     if (st->completed && st->token[0] && !st->persisted) {
-        minihub_agent_cfg_t cfg;
-        if (minihub_agent_config_load(&cfg) == ESP_OK) {
-            cfg.wechat.enabled = true;
-            strncpy(cfg.wechat.token, st->token, sizeof(cfg.wechat.token) - 1);
-            cfg.wechat.token[sizeof(cfg.wechat.token) - 1] = '\0';
-            strncpy(cfg.wechat.base_url,
+        minihub_agent_cfg_t *cfg = malloc(sizeof(*cfg));
+        if (cfg && minihub_agent_config_load(cfg) == ESP_OK) {
+            cfg->wechat.enabled = true;
+            strncpy(cfg->wechat.token, st->token, sizeof(cfg->wechat.token) - 1);
+            cfg->wechat.token[sizeof(cfg->wechat.token) - 1] = '\0';
+            strncpy(cfg->wechat.base_url,
                     st->base_url[0] ? st->base_url : "https://ilinkai.weixin.qq.com",
-                    sizeof(cfg.wechat.base_url) - 1);
-            cfg.wechat.base_url[sizeof(cfg.wechat.base_url) - 1] = '\0';
-            strncpy(cfg.wechat.account_id, st->account_id, sizeof(cfg.wechat.account_id) - 1);
-            cfg.wechat.account_id[sizeof(cfg.wechat.account_id) - 1] = '\0';
-            if (minihub_agent_config_save(&cfg) == ESP_OK) {
+                    sizeof(cfg->wechat.base_url) - 1);
+            cfg->wechat.base_url[sizeof(cfg->wechat.base_url) - 1] = '\0';
+            strncpy(cfg->wechat.account_id, st->account_id, sizeof(cfg->wechat.account_id) - 1);
+            cfg->wechat.account_id[sizeof(cfg->wechat.account_id) - 1] = '\0';
+            if (minihub_agent_config_save(cfg) == ESP_OK) {
                 st->persisted = true;
                 minihub_agent_reload_config();
             }
         }
+        free(cfg);
     }
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddBoolToObject(resp, "ok", true);

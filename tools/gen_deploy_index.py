@@ -160,9 +160,62 @@ def build_web_index(deploy: Path) -> dict:
     return _document("web", "/files/Webs", scan_webs(deploy / "Webs", kind_type="web"))
 
 
+def _ui_version_name(folder: str) -> str | None:
+    """Return a dotted UI version from a folder name, or None if it is not one."""
+    name = folder[1:] if folder[:1] in ("v", "V") else folder
+    if not name or name[0] < "0" or name[0] > "9":
+        return None
+    return name
+
+
+def scan_ui(ui_root: Path) -> list[dict]:
+    """Walk LCD_UI packs.
+
+    Current deploy layout is ``LCD_UI/<style>/v<ver>/`` and
+    ``LCD_UI/_shared/v<ver>/``. A legacy ``LCD_UI/v<ver>/`` tree is still
+    indexed. ``url`` stays the path under ``LCD_UI/`` so ``GET /files/LCD_UI/…``
+    can fetch the file; ``version`` is the numeric pack version, not the style id.
+    """
+    if not ui_root.is_dir():
+        return []
+    items: list[dict] = []
+
+    def add_tree(ver_dir: Path, version: str, url_prefix: str) -> None:
+        note_path = ver_dir / "release_notes.txt"
+        note = note_path.read_text(encoding="utf-8", errors="replace") if note_path.is_file() else ""
+        for path in sorted(p for p in ver_dir.rglob("*") if p.is_file()):
+            if path.name.startswith("."):
+                continue
+            rel = path.relative_to(ver_dir).as_posix()
+            url = f"{url_prefix}/{rel}"
+            item = _item(
+                item_id=url.replace("/", "_"),
+                name=path.name,
+                version=version,
+                url=url,
+                path=path,
+                kind_type="ui",
+            )
+            if note and path.name == "release_notes.txt":
+                item["release_note"] = note
+            items.append(item)
+
+    for top in sorted(p for p in ui_root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        legacy = _ui_version_name(top.name)
+        if legacy and (top / "root.json").is_file():
+            add_tree(top, legacy, top.name)
+            continue
+        for ver_dir in sorted(p for p in top.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            version = _ui_version_name(ver_dir.name)
+            if not version:
+                continue
+            add_tree(ver_dir, version, f"{top.name}/{ver_dir.name}")
+    return items
+
+
 def build_ui_index(deploy: Path) -> dict:
     """LCD UI manifest served dynamically by store_server.py as GET /api/ui."""
-    return _document("ui", "/files/LCD_UI", scan_webs(deploy / "LCD_UI", kind_type="ui"))
+    return _document("ui", "/files/LCD_UI", scan_ui(deploy / "LCD_UI"))
 
 
 def build_asset_index(deploy: Path) -> dict:

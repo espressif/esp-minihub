@@ -104,11 +104,17 @@
     "SYSTEM_WIFI": "/config/config_main/sys_grid/sys_card_wifi/sys_wifi_val",
     "SYSTEM_OTA": "/system/system_main/sys_grid/sys_card_ota/sys_ota_val",
     "SYSTEM_OTA_STATUS": "/system/system_main/sys_grid/sys_card_ota/sys_ota_status",
+    "SYSTEM_OTA_CHECK_BTN": "/system/system_main/sys_grid/sys_card_ota/sys_ota_btn_row/sys_ota_check_btn",
+    "SYSTEM_OTA_UPGRADE_BTN": "/system/system_main/sys_grid/sys_card_ota/sys_ota_btn_row/sys_ota_upgrade_btn",
+    "SYSTEM_OTA_REBOOT_BTN": "/system/system_main/sys_grid/sys_card_ota/sys_ota_btn_row/sys_ota_reboot_btn",
     "SYSTEM_OTA_SEL_SD": "/system/system_main/sys_grid/sys_card_ota/sys_ota_target_row/sys_ota_sel_sd/sys_ota_sel_sd_lbl",
     "SYSTEM_OTA_SEL_USB": "/system/system_main/sys_grid/sys_card_ota/sys_ota_target_row/sys_ota_sel_usb/sys_ota_sel_usb_lbl",
     "SYSTEM_OTA_TARGET_HINT": "/system/system_main/sys_grid/sys_card_ota/sys_ota_target_hint",
     "SYSTEM_UI_VER": "/system/system_main/sys_grid/sys_card_ui/sys_ui_val",
     "SYSTEM_UI_STATUS": "/system/system_main/sys_grid/sys_card_ui/sys_ui_status",
+    "SYSTEM_UI_CHECK_BTN": "/system/system_main/sys_grid/sys_card_ui/sys_ui_btn_row/sys_ui_check_btn",
+    "SYSTEM_UI_UPGRADE_BTN": "/system/system_main/sys_grid/sys_card_ui/sys_ui_btn_row/sys_ui_upgrade_btn",
+    "SYSTEM_UI_REBOOT_BTN": "/system/system_main/sys_grid/sys_card_ui/sys_ui_btn_row/sys_ui_reboot_btn",
     "SYSTEM_UPTIME": "/system/system_main/sys_grid/sys_card_uptime/sys_uptime_val",
     "SYSTEM_RAM": "/system/system_main/sys_grid/sys_card_ram/sys_ram_val",
     "SYSTEM_PSRAM": "/system/system_main/sys_grid/sys_card_psram/sys_psram_val",
@@ -485,6 +491,24 @@
         "form_screens"
       ]
     },
+    "FORM_THEN_TYPE": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_type",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_CMD_NEST": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_MSG": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_msg",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_WHEN_TYPE": {
       "format": "/%s/form_modal/form_card/form_when_section/form_when_type",
       "args": [
@@ -831,6 +855,8 @@
     "SYSTEM_DO_OTA": "system_do_ota",
     "SYSTEM_CHECK_UI": "system_check_ui",
     "SYSTEM_DO_UI": "system_do_ui",
+    "SYSTEM_OTA_REBOOT": "system_ota_reboot",
+    "SYSTEM_UI_REBOOT": "system_ui_reboot",
     "SYSTEM_ADAPTER_WIFI": "system_adapter_wifi",
     "SYSTEM_ADAPTER_MQTT_BROKER": "system_adapter_mqtt_broker",
     "SYSTEM_ADAPTER_THREAD": "system_adapter_thread",
@@ -1047,6 +1073,18 @@
         "form_screens"
       ]
     },
+    "FORM_THEN_TYPE_PICK": {
+      "format": "form_%s_then_type_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_MSG_CHANGED": {
+      "format": "form_%s_then_msg_changed",
+      "args": [
+        "form_screens"
+      ]
+    },
     "FORM_THEN_VAL_CHANGED": {
       "format": "form_%s_then_val_changed",
       "args": [
@@ -1164,6 +1202,7 @@
     "form.name",
     "form.ops",
     "form.then_cmds",
+    "form.then_msg",
     "form.then_val",
     "form.then_val_opts",
     "form.when_params",

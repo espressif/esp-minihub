@@ -106,7 +106,7 @@ DEFINE_TOOL_EXEC(exec_store_config_set, "minihub_store_config_set")
     }
 
 static const claw_cap_descriptor_t s_devices_descriptors[] = {
-    DESCRIPTOR("minihub_points_list", "List MiniHub points with display name, value, online state, and exact point_id for later tool calls. When listing devices in a reply, keep a markdown table per type with columns 名称, 状态, and 在线 only; mark online as ✅ and offline as ❌; never include point_id. Optional type and adapter filters.", MCP_SCHEMA_POINTS, exec_points_list),
+    DESCRIPTOR("minihub_points_list", "List MiniHub points with display name, value, online state, and exact point_id for later tool calls. When listing devices in a reply, keep a markdown table per type with columns 名称, 状态, and 在线 only; mark online as 是 and offline as 否 (Yes / No in English); never use emoji in the table because the LCD font has no emoji glyphs; never include point_id. Optional type and adapter filters.", MCP_SCHEMA_POINTS, exec_points_list),
     DESCRIPTOR("minihub_points_get", "Read the current value and properties of one point.", MCP_SCHEMA_POINT, exec_points_get),
     DESCRIPTOR("minihub_points_history", "Read recent history samples of one point.", MCP_SCHEMA_HIST, exec_points_history),
     DESCRIPTOR("minihub_points_set", "Write a value to one point.", MCP_SCHEMA_SET, exec_points_set),

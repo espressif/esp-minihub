@@ -10,13 +10,13 @@ RainMaker 使用独立的云端 MQTT 连接，不依赖 Hub 的 :doc:`/device_co
 构建与启动
 ----------
 
-``CONFIG_MINIHUB_RAINMAKER`` 默认为 ``n``，RainMaker 桥默认关闭；未启用时组件仅编译桩实现。
+``CONFIG_MINIHUB_RAINMAKER`` 默认为 ``n``，RainMaker 桥默认关闭。
 产品 profile 中的 ``rainmaker`` feature 只声明 ``rainmaker.defaults`` （节点自注册与
 On-Network 账号映射等 claim 设置），不会启用桥。要启用 RainMaker，任选以下一种方式：
 
 1. 在产品保存的 ``sdkconfig`` 中开启 ``CONFIG_MINIHUB_RAINMAKER=y``（例如通过 ``menuconfig``）。
-2. 构建时设置 ``MINIHUB_BUILD_RAINMAKER=1``，构建脚本会在保存的 ``sdkconfig`` 中写入
-   ``CONFIG_MINIHUB_RAINMAKER=y``，并自动追加 ``rainmaker`` 加载 ``rainmaker.defaults``。
+2. 构建时设置 ``MINIHUB_BUILD_RAINMAKER=1``，构建脚本会在保存的 ``sdkconfig`` 中自动写入
+   ``CONFIG_MINIHUB_RAINMAKER=y``。
 
 启用后可构建并烧录：
 
@@ -25,7 +25,7 @@ On-Network 账号映射等 claim 设置），不会启用桥。要启用 RainMak
    MINIHUB_BUILD_RAINMAKER=1 ./tools/build_firmware.py -app minihub build
 
 要关闭 RainMaker，在产品保存的 ``sdkconfig`` 中关闭 ``CONFIG_MINIHUB_RAINMAKER``；也可以在构建时设置
-``MINIHUB_BUILD_RAINMAKER=0``，防止自动追加 ``rainmaker`` 和 ``rainmaker.defaults``。
+``MINIHUB_BUILD_RAINMAKER=0``。
 
 RainMaker 在本地 Web、适配器和点位注册完成后异步启动。``MiniHub ready`` 只表示
 本地服务就绪；日志出现 ``MQTT connected`` 后，桥才会接收点位事件并向云端上报。

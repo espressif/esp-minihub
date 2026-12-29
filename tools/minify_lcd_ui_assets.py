@@ -179,6 +179,8 @@ def stage_device_tree_multi(
         json.dumps(active, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
+    if default_ver:
+        (dst_ui / "version.txt").write_text(default_ver + "\n", encoding="utf-8")
     if not quiet:
         print(
             f"active -> style={default_id} version={default_ver} shared={shared_ver} "

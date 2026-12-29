@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <stddef.h>
+
 #include "cJSON.h"
 
 #ifdef __cplusplus
@@ -97,6 +99,50 @@ void minihub_update_hints_refresh_status(bool *busy);
  * Does not contact the deploy server.
  */
 cJSON *minihub_update_notes_json(void);
+
+/**
+ * @brief Installed LCD UI version into `out`.
+ *
+ * Reads ``/data/ui/active.json`` ``version``, otherwise
+ * ``/data/ui/styles/<style>/version.txt``, otherwise ``/data/ui/version.txt``.
+ * Empty when none of those exist. Does not contact the deploy server.
+ */
+void minihub_update_copy_ui_version(char *out, size_t n);
+
+/**
+ * @brief Finish a staged LCD UI copy recorded in ``/data/config/ui_copy.json``.
+ *
+ * Call after ``/data`` is mounted and before the LCD loads ``/data/ui``.
+ * Returns ESP_OK when there is nothing to do or the copy completed.
+ * On failure the marker stays, and minihub_update_copy_ui_error() holds the
+ * operator-facing reason.
+ */
+esp_err_t minihub_update_recover_ui(void);
+
+/** Last UI staging/copy failure. Empty when the last attempt succeeded. */
+void minihub_update_copy_ui_error(char *out, size_t n);
+
+/** Media named in the UI copy marker (`sdmmc` / `usb`). Empty when none. */
+bool minihub_update_ui_marker_media(char *out, size_t n);
+
+/**
+ * @brief Percentage of the LCD UI upgrade currently in flight.
+ *
+ * 0..99 = files still downloading, 100 = all files verified and installing,
+ * -1 = idle (or total size is unknown).
+ * Safe to poll from the LCD refresh loop while minihub_update_apply() runs
+ * on another task.
+ */
+int minihub_update_ui_progress(void);
+
+/**
+ * @brief Current two-phase UI upgrade step.
+ *
+ * Sets *step (1..*total) and *total (1 or 2) while an upgrade is running,
+ * or both to 0 when idle. Phase 1 covers non-font files, phase 2 covers
+ * font files (only when a font differs from the local copy).
+ */
+void minihub_update_ui_phase(int *step, int *total);
 
 /**
  * @brief Fetch one device type's avatar straight from the deploy root

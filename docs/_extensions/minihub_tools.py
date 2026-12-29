@@ -74,6 +74,7 @@ GROUPS = {
     "Check and gate": ["check_plugin_sdk.py", "check_module_so_layout.py",
                        "gen_abi_contract.py", "gen_host_export_symbols.py",
                        "abi_contract_lib.py", "test_deploy_index.py",
+                       "test_ui_deploy_index.py",
                        "test_build_plugin_standalone.py", "test_doc_figures.py",
                        "test_hide_l3_strip.py", "test_ble_mesh_map.py",
                        "test_capability_map.py", "gen_lcd_ui_contract.py",

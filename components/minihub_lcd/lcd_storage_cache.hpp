@@ -23,22 +23,18 @@ public:
 
     Snapshot values{};
 
-    // Visiting System requests a sample, not an immediate filesystem walk.
-    // Repeated data refreshes must neither postpone it nor start another one.
+    // Visiting System requests a sample. Repeated data refreshes must neither
+    // postpone it nor start another one. The probe starts on the next poll so
+    // the values replace the placeholder as soon as the sample completes.
     void request(std::int64_t now_us)
     {
         if (!pending_ && !waiting() && now_us >= retry_at_us_) {
-            due_us_ = now_us + dwell_ms * 1000;
+            due_us_ = now_us;
         }
     }
 
     bool waiting() const { return due_us_ != 0; }
     void cancel_request() { due_us_ = 0; }
-
-    bool begin_if_idle(std::int64_t now_us, std::uint32_t idle_ms)
-    {
-        return waiting() && now_us >= due_us_ && idle_ms >= dwell_ms && begin(now_us);
-    }
 
     bool begin(std::int64_t now_us)
     {
@@ -77,7 +73,6 @@ public:
     bool pending() const { return pending_; }
 
 private:
-    static constexpr std::uint32_t dwell_ms = 400;
     std::int64_t due_us_ = 0;
     bool pending_ = false;
     std::int64_t retry_at_us_ = 0;

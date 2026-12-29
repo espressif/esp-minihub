@@ -15,7 +15,9 @@ On the Web console **System** page, see Host firmware and Web versions; on the L
 * ``GET /api/system``: ``version`` is the firmware product version; ``commit`` comes from
   the ESP-IDF application descriptor ``version`` field and is not necessarily a Git commit.
 * ``GET /api/update/notes``: ``firmware_version`` is the running firmware;
-  ``web_version`` and ``ui_version`` come from ``version.txt`` on installed resources.
+  ``web_version`` comes from ``/data/web/version.txt``. ``ui_version`` comes from
+  ``/data/ui/active.json`` ``version``, otherwise from
+  ``/data/ui/styles/<style>/version.txt``, otherwise from ``/data/ui/version.txt``.
   Missing files return empty strings. Release note sources are in :doc:`/products_and_field/release_notes/index`.
 * ``GET /api/update/hints``: cached available updates and notes; does not trigger a check.
   Refresh from **System** with **Check for updates**, or start a check per
@@ -42,6 +44,12 @@ Each style carries its own version in ``ui_styles/<style>/manifest.json``;
 ``LCD_UI/<style>/v<ver>/`` beside ``LCD_UI/_shared/v<ver>/``, served as
 ``GET /api/ui``. ``POST /api/update/apply`` with ``"type":"ui"`` writes
 ``/data/ui``; reboot after apply.
+Before the upgrade the Hub checks that the bytes already used by ``/data/ui`` plus free
+``storage`` space can hold the new pack. When free space cannot hold the new UI assets
+and an SD card or USB drive with LittleFS is mounted, the Hub downloads the files onto
+that medium; after reboot, and before the panel loads the UI, it deletes ``/data/ui``
+and copies the new UI assets to ``/data/ui``. An interrupted copy runs again on the next
+boot.
 
 Use dotted numeric versions without a leading ``v`` in product config. ``tools/deploy.sh``
 looks for ``build/sdkconfig`` under the product first, then ``sdkconfig``. Example version
@@ -86,9 +94,10 @@ Update and reinstall
 * **Firmware:** Among images matching chip and board, the Hub picks the highest numeric
   version (``0.1.10`` beats ``0.1.9``). An active OTA record for the current version can
   also trigger an update hint when server image size or SHA-256 changes.
-* **Web and LCD UI:** The Hub compares the highest server version to local ``version.txt``,
-  ignoring a leading ``v`` or ``V``. A mismatch can prompt an update even when the server
-  version is lower.
+* **Web and LCD UI:** The Hub compares the highest server version to the local version,
+  ignoring a leading ``v`` or ``V``. Web uses ``/data/web/version.txt``. LCD UI uses
+  ``active.json``, ``styles/<style>/version.txt``, or ``/data/ui/version.txt``. A mismatch
+  can prompt an update even when the server version is lower.
 * **Reinstall:** Prefer downloading the current version. If that version is gone on the
   server, pick the highest matching version.
 
