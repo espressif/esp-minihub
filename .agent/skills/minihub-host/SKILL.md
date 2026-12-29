@@ -8,6 +8,9 @@ description: Develop MiniHub Host firmware products (application folder, Kconfig
 ## Read first
 
 - `AGENTS.md`
+- For Web console, LCD layout, style, or runtime UI changes, check affected
+  interactive demos against [Interactive HTML UI parity](../minihub-docs/SKILL.md#interactive-html-ui-parity-required).
+  If demo changes are outside the requested scope, report any mismatch instead of editing docs.
 - `docs/en/quick_start/getting_started.rst` + `docs/en/products_and_field/host_customization.rst`
 
 ## Product layout

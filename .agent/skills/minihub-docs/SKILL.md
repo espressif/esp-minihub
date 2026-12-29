@@ -1,6 +1,6 @@
 ---
 name: minihub-docs
-description: Write or update MiniHub programming guide (esp-docs RST en/zh_CN, or Markdown fallback). Use when the user edits docs/, RST chapters, API reference, translations, or docs CI.
+description: Write or update the MiniHub programming guide (esp-docs RST en/zh_CN, or Markdown fallback). Use for docs/, API references, translations, docs CI, interactive HTML demos (交互式 HTML), demo generators, and UI parity checks against MiniHub Web or MiniHub LCD.
 ---
 
 # MiniHub documentation
@@ -9,6 +9,69 @@ description: Write or update MiniHub programming guide (esp-docs RST en/zh_CN, o
 
 - Edit **en + zh_CN** with the same relative `.rst` path (`docs/en/`, `docs/zh_CN/`).
 - Folder map: `docs/README.md`.
+
+## Interactive HTML UI parity (required)
+
+Apply to every product screen in a walkthrough, including MiniHub, MiniHub LCD,
+Tailscale and RainMaker. Compare the same firmware configuration, locale, viewport,
+style and device state. Guidance overlays may highlight a step, but must not change
+the underlying product layout or imply that a simulated action ran on real hardware.
+
+### Script-first generation and diagnosis
+
+Prefer a build script that derives the demo from product sources over maintaining
+a separate HTML implementation. When the generated UI differs, **inspect the
+generation pipeline first**, before changing templates, CSS or product code.
+Reproduce with the same inputs and compare the product source, generator output,
+staged assets and browser DOM. Check extraction, defaults, runtime bindings and
+render calls. Identify the first stage where the expected UI diverges.
+
+If the generator is responsible, fix it and add a regression check, then rebuild
+and verify the result. If its output is correct, record that evidence and trace
+the downstream renderer or delivery path. Do not change product UI to fit a demo.
+
+### Trace the source before editing
+
+1. Follow the RST iframe and standalone link through `docs/_extensions/minihub_staged_assets.py`
+   to the demo source and its generator. Identify whether a discrepancy comes from
+   stale assets, missing data, rendering, CSS, or a changed product contract.
+   Fix the responsible source, never patch `docs/_build/` or compensate with
+   demo-only labels, offsets or hard-coded control lists.
+2. **Web:** use `components/minihub_web/web/` markup, styles, translations and
+   runtime renderers. Static HTML alone leaves dynamic containers empty. For example,
+   `overview.js` builds adapter chips with `renderToolbar()` and `app.js` builds
+   filtered groups, counts and cards with `renderOverview()`. Supply representative
+   offline points, enabled adapters, modules and widget metadata; derive icons and
+   parameter definitions from `components/minihub_device_widget/`. Check both desktop
+   and mobile layouts. See `stage_tailscale()` for an isolated overview example.
+3. **LCD:** discover the default and supported styles from the product registry and
+   packs in `components/minihub_lcd/ui_styles/`. Resolve shared resources, theme,
+   screens, templates, flows, bindings and translations. Preserve parent layout,
+   hidden children, growth, alignment and size constraints. Check
+   `components/minihub_lcd/minihub_lcd_app.cpp` for runtime-created controls,
+   visibility conditions and geometry overrides. Generate these from shared data
+   or validated source extraction; reuse card renderers where the firmware does.
+   Do not assume every style exposes the same navigation.
+4. Regenerate on every docs build. Validate required nodes, assets and renderer
+   dependencies; fail with an actionable source path when a contract changes.
+   Keep scripts offline: no product boot, live APIs, real credentials, user files
+   or private screenshots. Use fictitious identities, addresses and mock actions.
+
+### Verify the built guide
+
+- Build both languages with `./tools/build_docs.sh`. Serve the generated guide
+  over HTTP and open each affected chapter, not just the asset. Verify iframe and
+  new-window URLs, language, resources and browser console; HTTP 200 alone is not
+  proof that dynamic content rendered.
+- Compare every affected screen and dialog with the product at matching dimensions.
+  Check missing **and extra** controls, order, spacing, icons, text, enabled/hidden
+  states, scrolling and step transitions. Exercise every supported LCD style,
+  default selection, style switching, both languages and each walkthrough branch.
+- Add regression assertions at the source of drift. For example, derive expected
+  chips from enabled adapters, then select one and return to All to check counts
+  and cards. Test empty, offline and not-ready states as well as populated screens.
+- Report what was browser-tested, compared on hardware or only inspected in code.
+  Identify unsupported interactions and unverified differences explicitly.
 
 ## Voice
 
