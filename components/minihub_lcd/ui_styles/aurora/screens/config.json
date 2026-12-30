@@ -2466,7 +2466,8 @@
                   ],
                   "placement": {
                     "mode": "flow",
-                    "width": "wrap"
+                    "width": "110dp",
+                    "height": "36dp"
                   },
                   "style": {
                     "bgColor": "#f7f9fc",
@@ -2491,10 +2492,7 @@
                         "fontSize": "13sp"
                       }
                     }
-                  ],
-                  "commonProps": {
-                    "hidden": true
-                  }
+                  ]
                 }
               ]
             }

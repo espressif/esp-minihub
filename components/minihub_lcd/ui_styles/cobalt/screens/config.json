@@ -1436,7 +1436,8 @@
                   ],
                   "placement": {
                     "mode": "flow",
-                    "width": "wrap"
+                    "width": "110dp",
+                    "height": "36dp"
                   },
                   "style": {
                     "bgColor": "#1a2238",
