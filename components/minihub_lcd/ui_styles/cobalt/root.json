@@ -8,6 +8,8 @@
     "templates/device_card.json",
     "templates/device_param_row.json",
     "templates/rule_row.json",
+    "templates/scene_step.json",
+    "templates/scene_action_row.json",
     "templates/scene_row.json",
     "screens/standby.json",
     "screens/overview.json",

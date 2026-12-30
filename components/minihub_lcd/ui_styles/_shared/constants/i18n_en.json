@@ -433,7 +433,23 @@
       "form_then_type_notify": "Send notification",
       "form_notify_placeholder": "Message (blank = default)",
       "rules_notify_fmt": "Then: notify %.16s",
-      "rules_notify_empty": "Then: send notification"
+      "rules_notify_empty": "Then: send notification",
+      "form_scene_steps": "Steps",
+      "form_scene_duration": "Duration",
+      "form_scene_add_step": "+ Add step",
+      "form_scene_add_act": "+ Add action",
+      "form_scene_del_step": "Delete step",
+      "form_scene_step_label": "Step %d",
+      "form_scene_loop_lbl": "Loop",
+      "form_scene_delay_lbl": "Delay (s)",
+      "form_scene_max_dur_lbl": "Max duration (s, 0=unlimited)",
+      "form_scene_est_fmt": "Estimated total %d s",
+      "form_scene_select_dev": "Select device",
+      "form_scene_hint": "Add device actions per step; drag the keyboard",
+      "form_scene_err_name": "Enter a scene name",
+      "form_scene_err_action": "Pick device and command",
+      "form_scene_err_max_dur": "Max duration exceeds estimated total",
+      "form_scene_select_cmd": "Select command"
     }
   }
 }

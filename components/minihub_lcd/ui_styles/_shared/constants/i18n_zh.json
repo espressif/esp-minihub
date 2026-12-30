@@ -433,7 +433,23 @@
       "form_then_type_notify": "发送通知",
       "form_notify_placeholder": "通知内容（留空用默认）",
       "rules_notify_fmt": "则：通知 %.16s",
-      "rules_notify_empty": "则：发送通知"
+      "rules_notify_empty": "则：发送通知",
+      "form_scene_steps": "步骤序列",
+      "form_scene_duration": "时长",
+      "form_scene_add_step": "+ 添加步骤",
+      "form_scene_add_act": "+ 添加动作",
+      "form_scene_del_step": "删除步骤",
+      "form_scene_step_label": "步骤 %d",
+      "form_scene_loop_lbl": "循环",
+      "form_scene_delay_lbl": "延时(秒)",
+      "form_scene_max_dur_lbl": "最大时长(秒，0=不限)",
+      "form_scene_est_fmt": "预计总用时 %d 秒",
+      "form_scene_select_dev": "选择设备",
+      "form_scene_hint": "按步骤添加设备动作，可拖动键盘",
+      "form_scene_err_name": "请填写场景名称",
+      "form_scene_err_action": "请完整填写设备与指令",
+      "form_scene_err_max_dur": "最大时长不能超过预计总用时",
+      "form_scene_select_cmd": "选择指令"
     }
   }
 }

@@ -847,7 +847,7 @@
                   "type": "label",
                   "id": "form_when_lbl",
                   "labelProps": {
-                    "text": "${constant.strings.form_when}"
+                    "text": "${constant.strings.form_scene_steps}"
                   },
                   "placement": {
                     "width": "wrap"
@@ -889,6 +889,9 @@
                   },
                   "bindings": {
                     "dropdownProps.selectedIndex": "form.index"
+                  },
+                  "commonProps": {
+                    "hidden": true
                   }
                 },
                 {
@@ -1136,7 +1139,10 @@
                         "hidden": true
                       }
                     }
-                  ]
+                  ],
+                  "commonProps": {
+                    "hidden": true
+                  }
                 }
               ]
             },
@@ -1159,7 +1165,7 @@
                   "type": "label",
                   "id": "form_if_lbl",
                   "labelProps": {
-                    "text": "${constant.strings.form_if}"
+                    "text": "${constant.strings.form_scene_duration}"
                   },
                   "placement": {
                     "width": "wrap"
@@ -1412,7 +1418,66 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "commonProps": {
+                    "hidden": true
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "scene_form_est",
+                  "labelProps": {
+                    "text": ""
+                  },
+                  "bindings": {
+                    "labelProps.text": "scene.est"
+                  },
+                  "style": {
+                    "textColor": "#9db4d0",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "scene_form_max_dur_lbl",
+                  "labelProps": {
+                    "text": "${constant.strings.form_scene_max_dur_lbl}"
+                  },
+                  "style": {
+                    "textColor": "#9db4d0",
+                    "fontSize": "11sp"
+                  }
+                },
+                {
+                  "type": "textInput",
+                  "id": "scene_form_max_dur",
+                  "textInputProps": {
+                    "text": "",
+                    "maxLength": 8
+                  },
+                  "bindings": {
+                    "textInputProps.text": "scene.max_dur"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "scene_form_max_dur_changed"
+                    }
+                  ],
+                  "placement": {
+                    "mode": "flow",
+                    "width": "120dp",
+                    "height": "36dp"
+                  },
+                  "style": {
+                    "bgColor": "#101821",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "6dp",
+                    "textColor": "#f4f6fa",
+                    "fontSize": "12sp"
+                  }
                 }
               ]
             },
@@ -1443,6 +1508,9 @@
                   "style": {
                     "textColor": "#6366f1",
                     "fontSize": "13sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
                   }
                 },
                 {
@@ -1476,6 +1544,9 @@
                   },
                   "bindings": {
                     "dropdownProps.selectedIndex": "form.index"
+                  },
+                  "commonProps": {
+                    "hidden": true
                   }
                 },
                 {
@@ -1652,7 +1723,10 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "commonProps": {
+                    "hidden": true
+                  }
                 },
                 {
                   "type": "textInput",
@@ -1689,6 +1763,45 @@
                   "commonProps": {
                     "hidden": true
                   }
+                },
+                {
+                  "type": "button",
+                  "id": "scene_form_add_step",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "scene_form_add_step"
+                    }
+                  ],
+                  "placement": {
+                    "mode": "flow",
+                    "width": "160dp",
+                    "height": "36dp"
+                  },
+                  "style": {
+                    "bgColor": "#243041",
+                    "borderWidth": "1dp",
+                    "borderColor": "#3a4b60",
+                    "radius": "14dp",
+                    "padding": "6dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "scene_form_add_step_lbl",
+                      "labelProps": {
+                        "text": "${constant.strings.form_scene_add_step}"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#6366f1",
+                        "fontSize": "12sp"
+                      }
+                    }
+                  ]
                 }
               ]
             },

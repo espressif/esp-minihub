@@ -1,0 +1,247 @@
+{
+  "type": "viewTemplate",
+  "id": "scene_step",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "gap": "6dp"
+    },
+    "placement": {
+      "width": "100%",
+      "height": "wrap"
+    },
+    "style": {
+      "bgColor": "#f7f9fc",
+      "borderWidth": "1dp",
+      "borderColor": "#cbd5e1",
+      "padding": "8dp",
+      "radius": "12dp"
+    },
+    "children": [
+      {
+        "type": "container",
+        "id": "head",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "spaceBetween",
+          "crossAlign": "center"
+        },
+        "placement": {
+          "width": "100%",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "num",
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "scene.num"
+            },
+            "style": {
+              "textColor": "#2f6bff",
+              "fontSize": "13sp"
+            }
+          },
+          {
+            "type": "button",
+            "id": "del",
+            "events": [
+              {
+                "type": "clicked",
+                "action": "scene_step_del"
+              }
+            ],
+            "placement": {
+              "width": "88dp",
+              "height": "30dp"
+            },
+            "style": {
+              "bgColor": "#f7f9fc",
+              "borderWidth": "1dp",
+              "borderColor": "#cbd5e1",
+              "radius": "12dp",
+              "padding": "6dp"
+            },
+            "children": [
+              {
+                "type": "label",
+                "id": "del_lbl",
+                "labelProps": {
+                  "text": "${constant.strings.form_scene_del_step}"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center"
+                },
+                "style": {
+                  "textColor": "#ef4444",
+                  "fontSize": "11sp"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "container",
+        "id": "acts",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "column",
+          "gap": "4dp"
+        },
+        "placement": {
+          "width": "100%",
+          "height": "wrap"
+        },
+        "children": []
+      },
+      {
+        "type": "button",
+        "id": "add_act",
+        "events": [
+          {
+            "type": "clicked",
+            "action": "scene_step_add_act"
+          }
+        ],
+        "placement": {
+          "mode": "flow",
+          "width": "140dp",
+          "height": "30dp"
+        },
+        "style": {
+          "bgColor": "#f7f9fc",
+          "borderWidth": "1dp",
+          "borderColor": "#cbd5e1",
+          "radius": "12dp",
+          "padding": "6dp"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "add_act_lbl",
+            "labelProps": {
+              "text": "${constant.strings.form_scene_add_act}"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#2f6bff",
+              "fontSize": "11sp"
+            }
+          }
+        ]
+      },
+      {
+        "type": "container",
+        "id": "params",
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "start",
+          "crossAlign": "center",
+          "gap": "6dp"
+        },
+        "placement": {
+          "width": "100%",
+          "height": "wrap"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "loop_lbl",
+            "labelProps": {
+              "text": "${constant.strings.form_scene_loop_lbl}"
+            },
+            "style": {
+              "textColor": "#64748b",
+              "fontSize": "11sp"
+            }
+          },
+          {
+            "type": "textInput",
+            "id": "loop",
+            "events": [
+              {
+                "type": "valueChanged",
+                "action": "scene_step_loop_changed"
+              }
+            ],
+            "textInputProps": {
+              "text": "1",
+              "maxLength": 6
+            },
+            "bindings": {
+              "textInputProps.text": "scene.loop"
+            },
+            "placement": {
+              "mode": "flow",
+              "width": "56dp",
+              "height": "32dp"
+            },
+            "style": {
+              "bgColor": "#eef2f7",
+              "borderWidth": "1dp",
+              "borderColor": "#cbd5e1",
+              "radius": "12dp",
+              "padding": "6dp",
+              "textColor": "#162033",
+              "fontSize": "12sp"
+            }
+          },
+          {
+            "type": "label",
+            "id": "delay_lbl",
+            "labelProps": {
+              "text": "${constant.strings.form_scene_delay_lbl}"
+            },
+            "style": {
+              "textColor": "#64748b",
+              "fontSize": "11sp"
+            }
+          },
+          {
+            "type": "textInput",
+            "id": "delay",
+            "events": [
+              {
+                "type": "valueChanged",
+                "action": "scene_step_delay_changed"
+              }
+            ],
+            "textInputProps": {
+              "text": "0",
+              "maxLength": 8
+            },
+            "bindings": {
+              "textInputProps.text": "scene.delay"
+            },
+            "placement": {
+              "mode": "flow",
+              "width": "72dp",
+              "height": "32dp"
+            },
+            "style": {
+              "bgColor": "#eef2f7",
+              "borderWidth": "1dp",
+              "borderColor": "#cbd5e1",
+              "radius": "12dp",
+              "padding": "6dp",
+              "textColor": "#162033",
+              "fontSize": "12sp"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
