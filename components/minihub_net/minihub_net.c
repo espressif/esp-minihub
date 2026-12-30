@@ -6,6 +6,7 @@
 
 #include "minihub_net.h"
 #include "minihub_net_cfg.h"
+#include "minihub_http_nb.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -24,7 +25,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "lwip/icmp.h"
 #include "lwip/inet.h"
+#include "lwip/inet_chksum.h"
+#include "lwip/ip.h"
 #include "lwip/sockets.h"
 #include "sdkconfig.h"
 
@@ -669,7 +673,7 @@ fail:
 }
 #endif /* ETH */
 
-static void dns_health_task(void *arg);
+static void net_health_task(void *arg);
 
 esp_err_t minihub_net_init(void)
 {
@@ -737,8 +741,8 @@ esp_err_t minihub_net_init(void)
              0
 #endif
     );
-    if (xTaskCreate(dns_health_task, "dns_health", 4096, NULL, 2, NULL) != pdPASS) {
-        ESP_LOGW(TAG, "dns health task create failed");
+    if (xTaskCreate(net_health_task, "net_health", 4096, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGW(TAG, "net health task create failed");
     }
     return ESP_OK;
 }
@@ -902,48 +906,140 @@ esp_netif_t *minihub_net_wifi_netif(void)
 #endif
 }
 
-/* Every third health tick, resolve a real hostname so a connected-but-dead
- * Wi-Fi data plane can be detected. getaddrinfo() is the probe the stall
- * watchdog consumes; the periodic DNS slot dump is gone. */
-static int s_last_host_gai = -1; /* -1 = no real hostname probe this tick */
+#if CONFIG_MINIHUB_NET_WIFI_STA || CONFIG_MINIHUB_NET_ETH
+/* Connected-but-stale IP data plane: the link stays up (STA associated / ETH
+ * cable linked) but unicast to the gateway stops, so DNS and TCP time out
+ * without any link-down event. Probe each active interface's gateway with ICMP
+ * echo once a minute instead of an external hostname: DNS server or domain
+ * failures must NOT touch networking.
+ *
+ * Per-interface escalation:
+ * - 2 consecutive minutes without a gateway reply: suppress outbound HTTP when
+ *   every active interface is stalled (minihub_http_set_uplink_stalled), so
+ *   cloud clients don't stack DNS/TCP timeouts on a dead uplink.
+ * - 5 consecutive minutes without a gateway reply: restart DHCP on that
+ *   interface only (esp_netif_dhcpc_stop + start), keeping Wi-Fi associated and
+ *   Ethernet link up.
+ * - Any successful gateway reply clears that interface's streak and, once any
+ *   active interface is healthy, clears the outbound HTTP stall. */
+#define NET_HEALTH_PERIOD_MS    60000
+#define GW_ICMP_TIMEOUT_MS      2000
+#define GW_FAIL_STALL_MIN       2
+#define GW_FAIL_DHCP_MIN        5
+#define GW_STALL_HOLD_MS        180000
+#define NET_HEALTH_IFACES       2 /* indexed by minihub_net_iface_t */
+static uint8_t s_gw_fail_streak[NET_HEALTH_IFACES];
+static uint16_t s_icmp_id;
+static int64_t s_stall_started_us;
 
-static void dns_health_dump(bool probe_host)
+static const char *net_health_iface_name(minihub_net_iface_t iface)
 {
-    s_last_host_gai = -1;
-    if (!probe_host) {
-        return;
-    }
-    struct addrinfo hints = {0};
-    struct addrinfo *res = NULL;
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    int host_gai = getaddrinfo("minihub.espressif.com", "443", &hints, &res);
-    if (host_gai == 0 && res) {
-        freeaddrinfo(res);
-    }
-    s_last_host_gai = host_gai;
+    return iface == MINIHUB_NET_IF_WIFI ? "wifi" : "eth";
 }
 
+static esp_netif_t *net_health_netif(minihub_net_iface_t iface)
+{
 #if CONFIG_MINIHUB_NET_WIFI_STA
-/* Connected-but-dead Wi-Fi data plane: the STA stays associated (beacons and
- * RSSI look fine, no STA_DISCONNECTED event) but unicast RX/TX stops, so DNS
- * queries to both primary and fallback servers time out and TCP connects hit
- * ETIMEDOUT. The existing event handler only reconnects on STA_DISCONNECTED,
- * so force one when real hostname resolution fails twice in a row (~60 s).
- * Reconnecting resets both the AP's per-station state and driver BA/RX state. */
-#define DNS_STALL_TRIGGER_FAILS 2
-#define DNS_STALL_RESET_MIN_MS  90000
-static uint8_t s_dns_fail_streak;
-static int64_t s_last_wifi_reset_us = -(int64_t)DNS_STALL_RESET_MIN_MS * 1000;
+    if (iface == MINIHUB_NET_IF_WIFI) {
+        return s_sta_netif;
+    }
 #endif
+#if CONFIG_MINIHUB_NET_ETH
+    if (iface == MINIHUB_NET_IF_ETH) {
+        return minihub_net_eth_netif();
+    }
+#endif
+    return NULL;
+}
 
-static void dns_health_task(void *arg)
+static bool net_health_iface_active(minihub_net_iface_t iface, esp_netif_t *netif)
+{
+    if (!netif || !netif_has_ip(netif)) {
+        return false;
+    }
+#if CONFIG_MINIHUB_NET_WIFI_STA
+    if (iface == MINIHUB_NET_IF_WIFI &&
+        (s_wifi_hold_reconnect || s_wifi_sta_disabled)) {
+        return false;
+    }
+#endif
+#if CONFIG_MINIHUB_NET_ETH
+    if (iface == MINIHUB_NET_IF_ETH && !s_eth_up) {
+        return false;
+    }
+#endif
+    return true;
+}
+
+static bool gw_icmp_probe(uint32_t gw_addr)
+{
+    int fd = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+    if (fd < 0) {
+        return false;
+    }
+    struct sockaddr_in dst = {0};
+    dst.sin_family = AF_INET;
+    dst.sin_addr.s_addr = gw_addr;
+
+    uint8_t packet[32] = {0};
+    struct icmp_echo_hdr *echo = (struct icmp_echo_hdr *)packet;
+    echo->type = ICMP_ECHO;
+    echo->code = 0;
+    echo->chksum = 0;
+    echo->id = htons(++s_icmp_id);
+    echo->seqno = htons(1);
+    echo->chksum = inet_chksum(packet, sizeof(packet));
+
+    bool ok = false;
+    if (sendto(fd, packet, sizeof(packet), 0,
+               (struct sockaddr *)&dst, sizeof(dst)) == (int)sizeof(packet)) {
+        while (true) {
+            fd_set readset;
+            FD_ZERO(&readset);
+            FD_SET(fd, &readset);
+            struct timeval tv = {
+                .tv_sec = GW_ICMP_TIMEOUT_MS / 1000,
+                .tv_usec = (GW_ICMP_TIMEOUT_MS % 1000) * 1000,
+            };
+            int ready = select(fd + 1, &readset, NULL, NULL, &tv);
+            if (ready <= 0) {
+                break;
+            }
+            uint8_t reply[64];
+            int len = recv(fd, reply, sizeof(reply), 0);
+            if (len <= 0) {
+                break;
+            }
+            /* lwIP raw IPPROTO_ICMP sockets deliver the whole IPv4 packet,
+             * IP header included, so skip IPH_HL_BYTES before reading ICMP.
+             * Parsing byte 0 as ICMP never matches ICMP_ER (0x45 = IPv4/IHL)
+             * and permanently stalls every outbound HTTP caller. */
+            if (len >= (int)sizeof(struct ip_hdr)) {
+                const struct ip_hdr *iph = (const struct ip_hdr *)reply;
+                const int ip_hlen = IPH_HL_BYTES(iph);
+                if (IPH_V(iph) == 4 && ip_hlen >= (int)sizeof(struct ip_hdr) &&
+                    iph->src.addr == gw_addr &&
+                    len >= ip_hlen + (int)sizeof(struct icmp_echo_hdr)) {
+                    const struct icmp_echo_hdr *rh =
+                        (const struct icmp_echo_hdr *)(reply + ip_hlen);
+                    if (rh->type == ICMP_ER && rh->code == 0 &&
+                        rh->id == echo->id && rh->seqno == echo->seqno) {
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    close(fd);
+    return ok;
+}
+#endif /* CONFIG_MINIHUB_NET_WIFI_STA || CONFIG_MINIHUB_NET_ETH */
+
+static void net_health_task(void *arg)
 {
     (void)arg;
-    uint32_t tick = 0;
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(10000));
-        bool probe_host = (++tick % 3) == 0;
         /* DHCP renew does not always post GOT_IP. IDF owns the lwIP DNS
          * callback slot, so restore custom DNS here if a renew wrote over it. */
 #if CONFIG_MINIHUB_NET_WIFI_STA
@@ -952,27 +1048,67 @@ static void dns_health_task(void *arg)
 #if CONFIG_MINIHUB_NET_ETH
         minihub_net_cfg_reapply_dns(minihub_net_eth_netif());
 #endif
-        dns_health_dump(probe_host);
-#if CONFIG_MINIHUB_NET_WIFI_STA
-        if (!probe_host) {
-            continue;
+        vTaskDelay(pdMS_TO_TICKS(NET_HEALTH_PERIOD_MS));
+#if CONFIG_MINIHUB_NET_WIFI_STA || CONFIG_MINIHUB_NET_ETH
+        if (minihub_http_uplink_stalled() &&
+            (esp_timer_get_time() - s_stall_started_us) >=
+                (int64_t)GW_STALL_HOLD_MS * 1000) {
+            minihub_http_set_uplink_stalled(false);
+            ESP_LOGW(TAG, "net health: stall hold expired, allowing outbound HTTP again");
         }
-        /* Shared probe result from dns_health_dump (avoid a second lookup). */
-        if (s_last_host_gai == 0) {
-            s_dns_fail_streak = 0;
-        } else if (s_last_host_gai > 0) {
-            s_dns_fail_streak++;
+        unsigned active = 0;
+        unsigned stalled = 0;
+        for (int i = 0; i < NET_HEALTH_IFACES; i++) {
+            const minihub_net_iface_t iface = (minihub_net_iface_t)i;
+            esp_netif_t *netif = net_health_netif(iface);
+            if (!net_health_iface_active(iface, netif)) {
+                s_gw_fail_streak[i] = 0;
+                continue;
+            }
+            active++;
+            esp_netif_ip_info_t info = {0};
+            if (esp_netif_get_ip_info(netif, &info) != ESP_OK || info.gw.addr == 0) {
+                continue;
+            }
+            char gw_str[16] = {0};
+            ip4addr_ntoa_r((const ip4_addr_t *)&info.gw, gw_str, sizeof(gw_str));
+            if (gw_icmp_probe(info.gw.addr)) {
+                if (s_gw_fail_streak[i]) {
+                    ESP_LOGI(TAG, "net health: %s gateway %s reachable, clearing streak (%u min)",
+                             net_health_iface_name(iface), gw_str,
+                             (unsigned)s_gw_fail_streak[i]);
+                }
+                s_gw_fail_streak[i] = 0;
+                continue;
+            }
+            s_gw_fail_streak[i]++;
+            ESP_LOGW(TAG, "net health: %s gateway %s ICMP failed (%u/%u min)",
+                     net_health_iface_name(iface), gw_str,
+                     (unsigned)s_gw_fail_streak[i], (unsigned)GW_FAIL_DHCP_MIN);
+            if (s_gw_fail_streak[i] >= GW_FAIL_STALL_MIN) {
+                stalled++;
+            }
+            if (s_gw_fail_streak[i] >= GW_FAIL_DHCP_MIN) {
+                s_gw_fail_streak[i] = 0;
+                esp_err_t err_stop = esp_netif_dhcpc_stop(netif);
+                esp_err_t err_start = esp_netif_dhcpc_start(netif);
+                ESP_LOGW(TAG,
+                         "net health: %s gateway unreachable %u min, restarting DHCP (stop=%s start=%s)",
+                         net_health_iface_name(iface), (unsigned)GW_FAIL_DHCP_MIN,
+                         esp_err_to_name(err_stop), esp_err_to_name(err_start));
+            }
         }
-        if (s_dns_fail_streak >= DNS_STALL_TRIGGER_FAILS &&
-            !s_wifi_hold_reconnect && !s_wifi_sta_disabled &&
-            netif_has_ip(s_sta_netif) &&
-            (esp_timer_get_time() - s_last_wifi_reset_us) >=
-                (int64_t)DNS_STALL_RESET_MIN_MS * 1000) {
-            s_last_wifi_reset_us = esp_timer_get_time();
-            s_dns_fail_streak = 0;
-            ESP_LOGW(TAG, "dns health: Wi-Fi data-plane stall (%u probes failed), forcing reassociation",
-                     (unsigned)DNS_STALL_TRIGGER_FAILS);
-            (void)esp_wifi_disconnect();
+        if (active > 0 && stalled == active) {
+            /* Only arm the hold when entering the stall: refreshing it every
+             * minute would make GW_STALL_HOLD_MS unreachable while the gateway
+             * probe keeps failing, leaving HTTP suppressed indefinitely. */
+            if (!minihub_http_uplink_stalled()) {
+                s_stall_started_us = esp_timer_get_time();
+            }
+            minihub_http_set_uplink_stalled(true);
+        } else if (minihub_http_uplink_stalled()) {
+            minihub_http_set_uplink_stalled(false);
+            ESP_LOGI(TAG, "net health: gateway reachable, clearing uplink stall");
         }
 #endif
     }
@@ -980,7 +1116,6 @@ static void dns_health_task(void *arg)
 
 void minihub_net_dns_probe(const char *hostname)
 {
-    dns_health_dump(false);
     esp_netif_t *netif = minihub_net_get_netif();
     if (!netif) {
         ESP_LOGW(TAG, "dns_probe: no netif with IP (hostname=%s)", hostname ? hostname : "(none)");

@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "minihub_core.h"
 #include "minihub_device_widget.h"
+#include "minihub_http_nb.h"
 #include "minihub_net.h"
 #include "minihub_ota.h"
 #include "minihub_paths.h"
@@ -35,6 +36,7 @@ static const char *FW_STATE_PATH = MINIHUB_CONFIG_DIR "/update_firmware.json";
 
 #define MH_UPDATE_HINT_PERIOD_MS (60 * 60 * 1000)
 #define MH_UPDATE_HINT_WAIT_IP_MS 5000
+#define MH_UPDATE_HINT_STALL_WAIT_MS 10000
 #define MH_UPDATE_NOTE_MAX       8192
 
 static SemaphoreHandle_t s_mu;
@@ -1676,6 +1678,15 @@ static void hint_task(void *arg)
         if (!minihub_net_has_ip()) {
             /* Leave s_hint_refresh_want set: the request is still owed. */
             (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(MH_UPDATE_HINT_WAIT_IP_MS));
+            continue;
+        }
+        if (minihub_http_uplink_stalled()) {
+            /* Gateway ICMP probe detected a dead Wi-Fi data plane. Do not run the 5
+             * update probes / asset sync / catalog refresh against it: they
+             * would fail fast but churn hints and logs until reassociation.
+             * Keep s_hint_refresh_want set so a manual check is served once
+             * the uplink recovers. */
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(MH_UPDATE_HINT_STALL_WAIT_MS));
             continue;
         }
         s_hint_refresh_busy = true;
