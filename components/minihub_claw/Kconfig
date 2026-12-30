@@ -1,0 +1,9 @@
+menu "MiniHub Claw"
+
+if MINIHUB_AGENT
+    rsource "claw_modules/claw_core/Kconfig"
+    rsource "claw_modules/claw_skill/Kconfig"
+    rsource "claw_modules/claw_manager/Kconfig"
+endif
+
+endmenu

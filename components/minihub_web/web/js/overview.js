@@ -1855,7 +1855,11 @@ async function syncModule(id, homeId) {
         const j = r.json;
         if (r.ok && j && j.result === 'need_home') {
             toast(t('ov.choose_home_first'));
-            openHomePicker(mid);
+            /* A home was just picked: never bounce back into the picker. */
+            if (!homeId) {
+                markAuthSyncing(mid, false);
+                openHomePicker(mid);
+            }
             return;
         }
         if (r.ok && j && (j.result === 'pending' || j.syncing)) {
@@ -1875,7 +1879,10 @@ async function syncModule(id, homeId) {
             if (view === 'overview') renderOverview();
             if (last && last.sync === 'need_home') {
                 toast(t('ov.choose_home_first'));
-                openHomePicker(mid);
+                if (!homeId) {
+                    markAuthSyncing(mid, false);
+                    openHomePicker(mid);
+                }
                 return;
             }
             if (last && last.sync === 'ok') {
@@ -1921,6 +1928,10 @@ async function openHomePicker(id) {
         toast(t('ov.module_unspecified'));
         return;
     }
+    if (authModuleSyncing(id)) {
+        toast(t('ov.sync_busy'));
+        return;
+    }
     homePickerModule = id;
     homePickerSelected = '';
     const mod = authModById(homePickerModule) || modules.find(x => x.id === homePickerModule);
@@ -1928,11 +1939,6 @@ async function openHomePicker(id) {
     const hint = document.getElementById('home-picker-hint');
     if (title) title.textContent = lbl(mod, 'home_picker_title', t('ov.choose_home'));
     if (hint) hint.textContent = lbl(mod, 'home_picker_hint', t('ov.home_picker_hint'));
-    const conf = document.getElementById('home-picker-confirm');
-    if (conf) {
-        conf.textContent = lbl(mod, 'home_picker_confirm', t('ov.sync_this_home'));
-        conf.disabled = true;
-    }
     const listEl = document.getElementById('home-picker-list');
     if (listEl) listEl.innerHTML = '<div class="modal-hint">' + t('ov.loading') + '</div>';
     document.getElementById('home-picker-modal').hidden = false;
@@ -1968,7 +1974,6 @@ async function openHomePicker(id) {
         }
         const curHome = String((authStatus(homePickerModule).home_id) || '');
         homePickerSelected = curHome;
-        if (conf) conf.disabled = !homePickerSelected;
         if (listEl) {
             listEl.innerHTML = homes.map(h => {
                 const id = String(h.id);
@@ -1976,47 +1981,33 @@ async function openHomePicker(id) {
                 return '<div class="home-item' + (on ? ' on' : '') + '" data-home-id="' + escAttr(id) + '" role="button" tabindex="0">' +
                     '<div style="flex:1"><div style="font-weight:600">' + esc(h.name || id) + (on ? ' · ' + t('ov.current') : '') + '</div>' +
                     '<div class="meta">' + t('ov.rooms_devices', { rooms: (h.room_count || 0), devices: (h.device_count || 0) }) + '</div></div>' +
-                    '<button type="button" class="btn-sm' + (on ? '' : ' on') + '" data-home-switch="' + escAttr(id) + '">' +
+                    '<button type="button" class="btn-sm' + (on ? '' : ' on') + '">' +
                     (on ? t('ov.resync') : t('ov.switch_to_home')) + '</button></div>';
             }).join('');
+            const pickHome = function(row) {
+                const hid = row.getAttribute('data-home-id');
+                const mid = homePickerModule;
+                if (!hid || !mid) return;
+                homePickerSelected = hid;
+                closeHomePicker();
+                syncModule(mid, hid);
+            };
             listEl.onclick = function(ev) {
-                const sw = ev.target.closest('[data-home-switch]');
-                if (sw) {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    const hid = sw.getAttribute('data-home-switch');
-                    homePickerSelected = hid;
-                    closeHomePicker();
-                    syncModule(homePickerModule, hid);
-                    return;
-                }
+                const row = ev.target.closest('.home-item[data-home-id]');
+                if (row) pickHome(row);
+            };
+            listEl.onkeydown = function(ev) {
+                if (ev.key !== 'Enter' && ev.key !== ' ') return;
                 const row = ev.target.closest('.home-item[data-home-id]');
                 if (!row) return;
-                const hid = row.getAttribute('data-home-id');
-                homePickerSelected = hid;
-                listEl.querySelectorAll('.home-item').forEach(x => x.classList.toggle('on', x === row));
-                if (conf) conf.disabled = !hid;
+                ev.preventDefault();
+                pickHome(row);
             };
         }
     } catch (e) {
         if (listEl) listEl.innerHTML = '<div class="modal-hint">' + t('ov.network_error') + '</div>';
         toast(t('ov.network_error'));
     }
-}
-async function confirmHomePicker() {
-    const checked = document.querySelector('#home-picker-list .home-item.on');
-    const hid = (checked && checked.getAttribute('data-home-id')) || homePickerSelected;
-    if (!hid) {
-        toast(t('ov.pick_one_home'));
-        return;
-    }
-    const mid = homePickerModule;
-    if (!mid) {
-        toast(t('ov.module_unspecified'));
-        return;
-    }
-    closeHomePicker();
-    await syncModule(mid, hid);
 }
 let matterWifiEnabled = false;
 
@@ -2033,8 +2024,7 @@ function matterDiscoveryValue() {
 }
 
 function syncMatterDiscoveryField() {
-    const el = document.getElementById('matter-discovery');
-    if (el) el.value = matterDiscoveryValue();
+    window.mhSetValue(document.getElementById('matter-discovery'), matterDiscoveryValue());
 }
 
 function refreshMatterAddUi() {

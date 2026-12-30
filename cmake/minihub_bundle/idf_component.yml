@@ -1,7 +1,7 @@
 ## One path dependency for products: cmake/minihub_bundle
 ## Managed packages (cjson, network_provisioning, flash dispatcher)
-## live here so products only `path:` this folder. cap_mcp_server is not listed:
-## minihub_import.cmake finds it in the product's esp-claw tree.
+## live here so products only `path:` this folder. claw C sources are
+## components/minihub_claw, not the esp-claw submodule.
 ## esp_flash_dispatcher is the registry package (not a Core source tree).
 ## elf_loader: minihub_module/idf_component.yml when CONFIG_MINIHUB_DYNAMIC_MODULES.
 ## gen_bmgr_codes is product-local (idf.py bmgr → application/<app>/components/).
@@ -57,6 +57,8 @@ dependencies:
     path: ../../components/minihub_ble_gatt
   minihub_mcp_server:
     path: ../../components/minihub_mcp_server
+  minihub_claw:
+    path: ../../components/minihub_claw
   minihub_product_params:
     path: ../../components/minihub_product_params
   adapter_zigbee:

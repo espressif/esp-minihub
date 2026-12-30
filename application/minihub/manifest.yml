@@ -21,6 +21,8 @@ sdkconfig_features:
 - modbus
 - factory_reset_gpio61
 - main_task_stack
+# Declares rainmaker.defaults (claim settings) only; the bridge itself is gated
+# by CONFIG_MINIHUB_RAINMAKER (Kconfig default n).
 - rainmaker
 # No variants.lcd — LCD is application/minihub_lcd only (esp32_s31_korvo1).
 # This product is Ethernet Function CoreBoard (esp32_s31_function_coreboard_1).

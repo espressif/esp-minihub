@@ -52,6 +52,7 @@ idf_dependencies:
   espressif/brookesia_service_display: '0.8.*'
   espressif/brookesia_gui_interface: '0.8.*'
   espressif/esp_lvgl_adapter: '0.6.*'
+  # lvgl/lvgl: '9.6.1'
 # Keep components/minihub_lcd/idf_component.yml empty. Brookesia/LVGL live
 # only in this product's idf_dependencies (main idf_component.yml) so a
 # shared Core yml cannot pull LVGL into ordinary application/minihub.

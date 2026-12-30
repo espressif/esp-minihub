@@ -11,21 +11,27 @@ RainMaker uses its own cloud MQTT connection; it does not use the Hub :doc:`/dev
 Build and startup
 -----------------
 
-``CONFIG_MINIHUB_RAINMAKER`` defaults to ``y``. The build loads ``rainmaker.defaults``
-with self-claim and On-Network account mapping. Default build:
+``CONFIG_MINIHUB_RAINMAKER`` defaults to ``n``. The RainMaker bridge is off by
+default and only a stub is compiled when it is disabled. The ``rainmaker``
+feature in the product profile only declares ``rainmaker.defaults`` (self-claim
+and On-Network account mapping); it does not enable the bridge. To enable
+RainMaker, use either of the following:
+
+1. Enable ``CONFIG_MINIHUB_RAINMAKER=y`` in the product ``sdkconfig`` (for example,
+   through ``menuconfig``).
+2. Set ``MINIHUB_BUILD_RAINMAKER=1`` at build time. The build script writes
+   ``CONFIG_MINIHUB_RAINMAKER=y`` into the saved ``sdkconfig``, then appends
+   ``rainmaker`` and loads ``rainmaker.defaults``.
+
+Once enabled, build and flash:
 
 .. code-block:: bash
 
-   ./tools/build_firmware.py -app minihub build
+   MINIHUB_BUILD_RAINMAKER=1 ./tools/build_firmware.py -app minihub build
 
-The build script may append ``rainmaker`` from public defaults. To disable RainMaker:
-
-1. Remove ``rainmaker`` from ``features`` in ``configs/sdkconfig/app.yml`` if listed.
-2. Turn off ``CONFIG_MINIHUB_RAINMAKER`` in the product ``sdkconfig`` or a higher-priority
-   defaults fragment.
-3. Set ``MINIHUB_BUILD_RAINMAKER=0`` at build time so ``rainmaker.defaults`` is not
-   auto-appended. When unset, the script still honors an explicit off in saved
-   ``sdkconfig``.
+To disable RainMaker, turn off ``CONFIG_MINIHUB_RAINMAKER`` in the saved product
+``sdkconfig``. You can also set ``MINIHUB_BUILD_RAINMAKER=0`` at build time to keep
+``rainmaker`` and ``rainmaker.defaults`` from being auto-appended.
 
 RainMaker starts asynchronously after local Web, adapters, and point registration.
 ``MiniHub ready`` means local services only; the bridge receives point events and
@@ -41,7 +47,7 @@ Account binding (self-test only)
    Proof-of-Possession (PoP) On-Network mapping in production.
 
 These steps require ``CONFIG_ESP_RMAKER_ON_NETWORK_CHAL_RESP_ENABLE`` (enabled by
-default):
+default when RainMaker is enabled):
 
 .. container:: rainmaker-flow-row
 

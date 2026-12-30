@@ -639,20 +639,15 @@ def rainmaker_defaults_files() -> list[Path]:
 def rainmaker_build_enabled() -> bool:
     """Whether to include RainMaker and sync its claim settings.
 
-    MINIHUB_BUILD_RAINMAKER takes precedence. Otherwise respect an explicit
-    opt-out in the saved sdkconfig before applying shared and product defaults.
+    The ``rainmaker`` feature only declares rainmaker.defaults (claim settings);
+    it must not enable the bridge. CONFIG_MINIHUB_RAINMAKER (Kconfig default n)
+    is the only switch. MINIHUB_BUILD_RAINMAKER takes precedence; otherwise an
+    explicitly saved ``=y`` in the product sdkconfig enables it.
     """
     env = os.environ.get("MINIHUB_BUILD_RAINMAKER")
     if env is not None:
         return env.strip().lower() in {"1", "true", "yes"}
-    if sdkconfig_disabled("CONFIG_MINIHUB_RAINMAKER"):
-        return False
-    enabled = False
-    for path in rainmaker_defaults_files():
-        for sym, line in _rainmaker_default_assignments(path.read_text(encoding="utf-8")):
-            if sym == "CONFIG_MINIHUB_RAINMAKER":
-                enabled = line == "CONFIG_MINIHUB_RAINMAKER=y"
-    return enabled
+    return sdkconfig_has("CONFIG_MINIHUB_RAINMAKER")
 
 
 def _rainmaker_default_assignments(text: str) -> list[tuple[str, str]]:
@@ -700,6 +695,33 @@ def _apply_defaults_fragment_to_sdkconfig(sources: list[Path]) -> bool:
     return changed
 
 
+def enable_rainmaker_in_sdkconfig() -> None:
+    """Make MINIHUB_BUILD_RAINMAKER=1 reach Kconfig through the saved sdkconfig.
+
+    rainmaker.defaults no longer sets CONFIG_MINIHUB_RAINMAKER, so appending it
+    to SDKCONFIG_DEFAULTS cannot flip Kconfig's default n. Rewrite or append the
+    symbol when the environment override asked for the bridge. A missing
+    sdkconfig (fresh tree) is created with just this symbol; kconfgen fills the
+    rest from the defaults files and writes the full config back.
+    """
+    if not rainmaker_build_enabled() or sdkconfig_has("CONFIG_MINIHUB_RAINMAKER"):
+        return
+    path = APP_DIR / "sdkconfig"
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    on = "CONFIG_MINIHUB_RAINMAKER=y"
+    new_text, n = re.subn(
+        r"(?m)^(?:#\s*)?CONFIG_MINIHUB_RAINMAKER(?:=.*|\s+is not set)\s*$",
+        on,
+        text,
+    )
+    if n == 0:
+        base = text.rstrip()
+        new_text = (base + "\n" if base else "") + on + "\n"
+    if new_text != text:
+        path.write_text(new_text, encoding="utf-8")
+        print("sdkconfig: enabled CONFIG_MINIHUB_RAINMAKER (MINIHUB_BUILD_RAINMAKER=1)", flush=True)
+
+
 def sync_rainmaker_defaults_in_sdkconfig() -> None:
     """Copy rainmaker.defaults into the product sdkconfig.
 
@@ -707,10 +729,12 @@ def sync_rainmaker_defaults_in_sdkconfig() -> None:
     RainMaker's Kconfig default is assisted claim, so a product sdkconfig
     created before this fragment was on the recipe keeps
     CONFIG_ESP_RMAKER_SELF_CLAIM unset. Rewrite the saved lines from the
-    fragment whenever RainMaker is part of the build.
+    fragment whenever RainMaker is part of the build. The bridge switch itself
+    is not in the fragment (Kconfig default n) and is handled separately.
     """
     if not rainmaker_build_enabled():
         return
+    enable_rainmaker_in_sdkconfig()
     _apply_defaults_fragment_to_sdkconfig(rainmaker_defaults_files())
 
 
@@ -970,6 +994,8 @@ def ensure_zigbee_stack(stacks: list[str]) -> list[str]:
 def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
     # Do not list board_manager.defaults here. esp_board_manager 0.5+ injects it.
     features, _board = app_feature_list(ROOT, APP_NAME)
+    # Declaring the feature is not the enable switch: only load its claim
+    # defaults when the bridge is actually on (Kconfig =y or env override).
     if rainmaker_build_enabled() and "rainmaker" not in features:
         features = list(features) + ["rainmaker"]
     if "zigbee" in stacks:
@@ -1258,10 +1284,11 @@ def run_build(
     ensure_board_manager()
 
     want_fs_usage = any(
-        v in {"build", "flash", "storage-flash", "modstore-flash"} for v in idf_args
+        v in {"build", "flash", "app-flash", "storage-flash", "modstore-flash"}
+        for v in idf_args
     )
-    split_monitor = want_fs_usage and "monitor" in idf_args
-    if split_monitor:
+    mon_cmd = ""
+    if "monitor" in idf_args:
         mon_idx = idf_args.index("monitor")
         pre_args = idf_args[:mon_idx]
         # Preserve leading idf.py global options (e.g. -p <port>, -b <baud>, -B <dir>)
@@ -1279,22 +1306,15 @@ def run_build(
                 i += 1
             else:
                 break
-        mon_args = global_opts + idf_args[mon_idx:]
-        idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in pre_args)
-        mon_cmd = "idf.py " + " ".join(shlex.quote(a) for a in mon_args)
-        fs_usage_cmd = (
-            f"{shlex.quote(sys.executable)} -c "
-            + shlex.quote(
-                f"import sys; from pathlib import Path; "
-                f"sys.path.insert(0, {str(ROOT / 'tools')!r}); "
-                f"import build_firmware; "
-                f"build_firmware.print_fs_partition_usage(Path({str(BUILD_DIR)!r}))"
-            )
-        )
+        has_pre_verb = i < mon_idx
+        if has_pre_verb:
+            mon_args = global_opts + idf_args[mon_idx:]
+            idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in pre_args)
+            mon_cmd = "idf.py " + " ".join(shlex.quote(a) for a in mon_args)
+        else:
+            idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in idf_args)
     else:
         idf_cmd = "idf.py " + " ".join(shlex.quote(a) for a in idf_args)
-        mon_cmd = ""
-        fs_usage_cmd = ""
     patch_cmd = (
         f'export MINIHUB_APP_DIR={shlex.quote(str(APP_DIR))} && '
         f"{shlex.quote(str(ROOT / 'tools/apply_component_patches.sh'))}"
@@ -1333,9 +1353,6 @@ def run_build(
     )
     shell_parts.append(patch_cmd)
     shell_parts.append(idf_cmd)
-    if split_monitor:
-        shell_parts.append(fs_usage_cmd)
-        shell_parts.append(mon_cmd)
 
     # vibe_mode.bin is built by the Host CMake target ``vibe_mode``
     # (components/minihub_vibe/project_include.cmake), same pattern as
@@ -1345,7 +1362,7 @@ def run_build(
 
     script = "\n".join(shell_parts) + "\n"
     rc = subprocess.run(["bash", "-c", script], cwd=str(APP_DIR)).returncode
-    if rc == 0 and want_fs_usage and not split_monitor:
+    if rc == 0 and want_fs_usage:
         print_fs_partition_usage()
     if pack_after:
         rc = maybe_pack_modules_after_build(idf_args, rc)
@@ -1355,6 +1372,15 @@ def run_build(
     if do_lint and rc == 0:
         print()
         rc = run_lint([])
+    if rc == 0 and mon_cmd:
+        mon_script = "\n".join([
+            "set -euo pipefail",
+            f'cd "{APP_DIR}"',
+            f'export IDF_PATH="{idf_path}"',
+            'source "$IDF_PATH/export.sh" >/dev/null',
+            mon_cmd,
+        ]) + "\n"
+        rc = subprocess.run(["bash", "-c", mon_script], cwd=str(APP_DIR)).returncode
     return rc
 
 

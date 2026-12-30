@@ -83,5 +83,5 @@ esp_err_t minihub_update_fetch_device_icon(const char *base_url, const char *typ
     ESP_LOGI(TAG, "device icon -> %s", dest);
     /* No sha/size: a type with no artwork is a 404, which the download helper
      * rejects before it creates any file, so the tree is left untouched. */
-    return mh_update_download_verified(url, dest, NULL, 0);
+    return mh_update_download_verified(url, dest, NULL, 0, NULL);
 }

@@ -13,6 +13,9 @@
 #include "minihub_lcd_keyboard.h"
 #include "minihub_lcd_module_auth.h"
 #include "minihub_lcd_ui_contract.h"
+#if CONFIG_MINIHUB_AGENT
+#include "minihub_agent.h"
+#endif
 #include "lcd_font_stream.h"
 #include "lcd_refresh_policy.hpp"
 #include "lcd_storage_cache.hpp"
@@ -67,12 +70,17 @@ bool minihub_auth_session_active(void);
 #include "minihub_vibe.h"
 #include "minihub_task.h"
 #include "minihub_update.h"
+#include "minihub_usb_msc.h"
 #include "minihub_net_cfg.h"
 extern "C" {
 esp_err_t minihub_net_get_wifi_sta(char *ssid, size_t ssid_len, bool *has_password);
 esp_err_t minihub_net_get_wifi_credentials(char *ssid, size_t ssid_len,
                                            char *password, size_t password_len);
 esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool open_network);
+esp_err_t minihub_net_get_wifi_country(char *country, size_t country_len,
+                                       uint8_t *schan, uint8_t *nchan);
+esp_err_t minihub_net_set_wifi_country(const char *country);
+const char *const *minihub_net_wifi_country_codes(size_t *count);
 }
 #include "minihub_config.h"
 #include "minihub_paths.h"
@@ -693,6 +701,14 @@ std::atomic<bool> s_store_busy{false};
 std::atomic<bool> s_store_refresh_wait{false};
 std::atomic<bool> s_ota_query_busy{false};
 std::atomic<bool> s_ui_query_busy{false};
+std::atomic<bool> s_ota_status_held{false};
+std::atomic<bool> s_ui_status_held{false};
+/* An upgrade finished and now needs a reboot to become active. */
+std::atomic<bool> s_ota_reboot_pending{false};
+std::atomic<bool> s_ui_reboot_pending{false};
+/* Last probe result: true shows "Upgrade now", false shows "Check for update". */
+std::atomic<bool> s_ota_update_available{false};
+std::atomic<bool> s_ui_update_available{false};
 
 enum class StoreOp { Install, Upgrade, Reinstall, Uninstall };
 enum class PendingConfirm {
@@ -4615,28 +4631,35 @@ static void poll_overview_auth_status_unlocked()
     if (!minihub_module_pick_auth_adapter(auth_adapter, sizeof(auth_adapter))) {
         return;
     }
-    s_auth_logged_in = false;
     char logged_out[32] = {};
     snprintf(logged_out, sizeof(logged_out), "%s",
              lcd_tr(LCD_STR_AUTH_NOT_LOGGED_IN));
     (void)minihub_module_ui_label(auth_adapter, "logged_out", logged_out, sizeof(logged_out));
-    strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
     cJSON *result = nullptr;
-    if (minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result) == ESP_OK && result) {
-        const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
-        const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
-        const cJSON *region = cJSON_GetObjectItem(result, "region");
-        if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
-            s_auth_logged_in = true;
-            if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
-                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s",
-                         uid->valuestring, region->valuestring);
-            } else {
-                snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
-            }
-        }
-        cJSON_Delete(result);
+    const esp_err_t err = minihub_module_invoke_rpc(auth_adapter, "status", nullptr, &result);
+    if (err != ESP_OK || !result) {
+        /* Keep the last known state: a transient status RPC failure while the
+         * JS worker is busy syncing must not look like a logout (which would
+         * reset s_auth_auto_sync_done and re-open the home picker after sync). */
+        return;
     }
+    const cJSON *logged = cJSON_GetObjectItem(result, "logged_in");
+    const cJSON *uid = cJSON_GetObjectItem(result, "user_id");
+    const cJSON *region = cJSON_GetObjectItem(result, "region");
+    if (cJSON_IsTrue(logged) && cJSON_IsString(uid) && uid->valuestring[0] != '\0') {
+        s_auth_logged_in = true;
+        if (cJSON_IsString(region) && region->valuestring[0] != '\0') {
+            snprintf(s_auth_acct, sizeof(s_auth_acct), "%s · %s",
+                     uid->valuestring, region->valuestring);
+        } else {
+            snprintf(s_auth_acct, sizeof(s_auth_acct), "%s", uid->valuestring);
+        }
+    } else {
+        s_auth_logged_in = false;
+        strncpy(s_auth_acct, logged_out, sizeof(s_auth_acct) - 1);
+        s_auth_acct[sizeof(s_auth_acct) - 1] = '\0';
+    }
+    cJSON_Delete(result);
 }
 
 static void schedule_overview_auth_poll()
@@ -9466,6 +9489,18 @@ void rule_then_summary(const cJSON *rule, char *out, size_t out_len)
     const cJSON *pid = cJSON_GetObjectItem(action, "point_id");
 
     char act[24] = {};
+    if (cJSON_IsString(type) && strcmp(type->valuestring, "notify") == 0) {
+        const cJSON *msg = cJSON_GetObjectItem(action, "message");
+        if (cJSON_IsString(msg) && msg->valuestring && msg->valuestring[0]) {
+            char tmp[64];
+            const int n = snprintf(tmp, sizeof(tmp), lcd_tr(LCD_STR_RULES_NOTIFY_FMT),
+                                   msg->valuestring);
+            copy_truncated(out, out_len, tmp, n);
+        } else {
+            snprintf(out, out_len, "%s", lcd_tr(LCD_STR_RULES_NOTIFY_EMPTY));
+        }
+        return;
+    }
     if (cJSON_IsString(type) && strcmp(type->valuestring, "delay") == 0) {
         const cJSON *sec = cJSON_GetObjectItem(action, "delay_sec");
         if (!cJSON_IsNumber(sec)) {
@@ -9717,6 +9752,8 @@ struct FormState {
     int then_dev = 0;
     int then_cmd = 0;
     std::string then_value;
+    int then_type = 0; /* 0 = device command, 1 = notify (rules only) */
+    std::string then_msg;
     int when_type = 0; /* 0 = device, 1 = daily, 2 = once */
     std::string when_time;
 };
@@ -9732,6 +9769,7 @@ enum FormField {
     kFormIfDev,
     kFormCond, /* legacy; unused */
     kFormThenDev,
+    kFormThenType,
     kFormCmd,
     kFormWhenType,
     kFormWhenParam,
@@ -10416,6 +10454,29 @@ static void form_refresh_if_fields()
 
 static void form_refresh_then_fields()
 {
+    const bool rule = (s_form.target == FormTarget::Rule);
+    const bool notify = rule && s_form.then_type == 1;
+    s_form.then_type = notify ? 1 : 0;
+    /* Scenes only run device commands; notify is a rules-engine action. */
+    form_hidden(LCD_VIEW_PATTERN_FORM_THEN_TYPE, !rule);
+    if (rule) {
+        form_binding(LCD_VIEW_PATTERN_FORM_THEN_TYPE, "form.index",
+                     notify ? "1" : "0");
+    }
+    form_binding(LCD_VIEW_PATTERN_FORM_THEN_MSG, "form.then_msg", s_form.then_msg);
+    form_hidden(LCD_VIEW_PATTERN_FORM_THEN_MSG, !notify);
+    if (notify) {
+        s_form_then_actions.clear();
+        form_hidden(LCD_VIEW_PATTERN_FORM_THEN_DEV, true);
+        form_hidden(LCD_VIEW_PATTERN_FORM_THEN_CMD_NEST, true);
+        form_apply_value_field(LCD_VIEW_PATTERN_FORM_THEN_VAL,
+                               LCD_VIEW_PATTERN_FORM_THEN_VAL_DD,
+                               "form.then_val_opts", "form.then_val", nullptr, true,
+                               s_form.then_value);
+        return;
+    }
+    form_hidden(LCD_VIEW_PATTERN_FORM_THEN_DEV, false);
+    form_hidden(LCD_VIEW_PATTERN_FORM_THEN_CMD_NEST, false);
     const char *pid = nullptr;
     const char *type = nullptr;
     if (s_form.then_dev >= 0 && s_form.then_dev < (int)s_form_devices.size()) {
@@ -10590,6 +10651,20 @@ static bool form_utc_time(const FormState &f, char *out, size_t out_len)
 
 static cJSON *form_build_then_action(const FormState &f)
 {
+    if (f.target == FormTarget::Rule && f.then_type == 1) {
+        cJSON *act = cJSON_CreateObject();
+        if (!act) {
+            return nullptr;
+        }
+        cJSON_AddStringToObject(act, "type", "notify");
+        const size_t first = f.then_msg.find_first_not_of(" \t");
+        if (first != std::string::npos) {
+            const size_t last = f.then_msg.find_last_not_of(" \t");
+            const std::string msg = f.then_msg.substr(first, last - first + 1);
+            cJSON_AddStringToObject(act, "message", msg.c_str());
+        }
+        return act;
+    }
     if (f.then_dev < 0 || f.then_dev >= (int)s_form_devices.size()) {
         return nullptr;
     }
@@ -10619,9 +10694,6 @@ static cJSON *form_build_then_action(const FormState &f)
 
 static void create_rule(const FormState &f, const char *name)
 {
-    if (s_form_devices.empty()) {
-        return;
-    }
     cJSON *rules_root = minihub_config_get_rules();
     if (!rules_root) {
         return;
@@ -11076,20 +11148,63 @@ static void show_ota_format_confirm()
 
 static void refresh_ota_status();
 static void schedule_ota_status_poll();
+static LcdStorageCache s_storage_cache;
+static std::atomic<bool> s_storage_probe_poll_queued{false};
+static void schedule_storage_probe_poll();
+
+/* Exactly one action button per update card:
+ * busy              -> none (no check/upgrade/reboot while downloading),
+ * done              -> "Reboot now" only,
+ * idle + available  -> "Upgrade now" only,
+ * idle + no update  -> "Check for update" only. */
+static void refresh_update_buttons()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() ||
+        !is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+        return;
+    }
+    const bool ota_busy = s_ota_query_busy.load(std::memory_order_acquire) ||
+                          minihub_ota_is_busy();
+    const bool ota_done = !ota_busy &&
+                          (s_ota_reboot_pending.load(std::memory_order_acquire) ||
+                           minihub_ota_get_state() == MINIHUB_OTA_SUCCESS);
+    const bool ota_upgrade = !ota_busy && !ota_done &&
+                             s_ota_update_available.load(std::memory_order_acquire);
+    const bool ui_busy = s_ui_query_busy.load(std::memory_order_acquire) ||
+                         minihub_update_ui_progress() >= 0;
+    char media[8] = "";
+    const bool ui_done = !ui_busy &&
+                         (s_ui_reboot_pending.load(std::memory_order_acquire) ||
+                          (!s_storage_cache.pending() &&
+                           minihub_update_ui_marker_media(media, sizeof(media))));
+    const bool ui_upgrade = !ui_busy && !ui_done &&
+                            s_ui_update_available.load(std::memory_order_acquire);
+    set_view_hidden(LCD_VIEW_SYSTEM_OTA_CHECK_BTN, ota_busy || ota_done || ota_upgrade);
+    set_view_hidden(LCD_VIEW_SYSTEM_OTA_UPGRADE_BTN, !ota_upgrade);
+    set_view_hidden(LCD_VIEW_SYSTEM_OTA_REBOOT_BTN, !ota_done);
+    set_view_hidden(LCD_VIEW_SYSTEM_UI_CHECK_BTN, ui_busy || ui_done || ui_upgrade);
+    set_view_hidden(LCD_VIEW_SYSTEM_UI_UPGRADE_BTN, !ui_upgrade);
+    set_view_hidden(LCD_VIEW_SYSTEM_UI_REBOOT_BTN, !ui_done);
+}
 
 static void refresh_ota_status()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
+    refresh_update_buttons();
     set_label_text_fmt(LCD_VIEW_SYSTEM_OTA, "v%s", CONFIG_MINIHUB_VERSION);
 #if CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE
     refresh_ota_targets();
 #endif
     const minihub_ota_state_t state = minihub_ota_get_state();
     if (state == MINIHUB_OTA_IN_PROGRESS) {
-        set_label_text_fmt(kOtaStatusPath, lcd_tr(LCD_STR_SYS_OTA_BUSY_FMT),
-                           minihub_ota_get_progress());
+        const int pct = minihub_ota_get_progress();
+        if (pct >= 0) {
+            set_label_text_fmt(kOtaStatusPath, lcd_tr(LCD_STR_SYS_OTA_BUSY_FMT), pct);
+        } else {
+            set_label_text(kOtaStatusPath, lcd_tr(LCD_STR_SYS_OTA_STARTING));
+        }
         schedule_ota_status_poll();
         return;
     }
@@ -11102,6 +11217,10 @@ static void refresh_ota_status()
         return;
     }
 #endif
+    if (s_ota_query_busy.load(std::memory_order_acquire) ||
+        s_ota_status_held.load(std::memory_order_acquire)) {
+        return;
+    }
     const char *err = minihub_ota_get_error();
     if (err && err[0]) {
         set_label_text_fmt(kOtaStatusPath, lcd_tr(LCD_STR_SYS_OTA_LAST_FAIL_FMT), err);
@@ -11128,7 +11247,10 @@ static void post_ota_status(std::string text)
         return;
     }
     s_lcd.scheduler->post([text = std::move(text)]() {
-        with_lvgl_lock([text]() { set_label_text(kOtaStatusPath, text.c_str()); });
+        with_lvgl_lock([text]() {
+            set_label_text(kOtaStatusPath, text.c_str());
+            refresh_update_buttons();
+        });
     });
 }
 
@@ -11141,13 +11263,27 @@ static void ota_query_task(void *arg)
 
     char base[MINIHUB_STORE_BASE_URL_MAX];
     if (!minihub_store_copy_base_url(base, sizeof(base))) {
-        post_ota_status(lcd_tr(LCD_STR_SYS_OTA_NO_URL));
+        s_ota_update_available.store(false, std::memory_order_release);
+        s_ota_status_held.store(true, std::memory_order_release);
         s_ota_query_busy.store(false, std::memory_order_release);
+        post_ota_status(lcd_tr(LCD_STR_SYS_OTA_NO_URL));
         vTaskDelete(nullptr);
         return;
     }
-    const int rc = apply ? minihub_update_apply(MINIHUB_UPDATE_FIRMWARE, base)
-                         : minihub_update_check(MINIHUB_UPDATE_FIRMWARE, base);
+    /* Re-probe the latest version before an upgrade so clicking "Upgrade now"
+     * right after another path installed that version does not re-upgrade. */
+    int rc = minihub_update_check(MINIHUB_UPDATE_FIRMWARE, base);
+    if (apply && rc > 0) {
+        rc = minihub_update_apply(MINIHUB_UPDATE_FIRMWARE, base);
+    }
+    if (apply && rc > 0) {
+        /* URL OTA downloads asynchronously; the reboot button appears once
+         * the download completes (MINIHUB_OTA_SUCCESS). */
+        s_ota_reboot_pending.store(true, std::memory_order_release);
+    }
+    s_ota_update_available.store(!apply && rc > 0, std::memory_order_release);
+    s_ota_status_held.store(true, std::memory_order_release);
+    s_ota_query_busy.store(false, std::memory_order_release);
     std::string text;
     if (rc > 0) {
         text = lcd_tr(apply ? LCD_STR_SYS_OTA_STARTING : LCD_STR_SYS_OTA_AVAILABLE);
@@ -11168,7 +11304,6 @@ static void ota_query_task(void *arg)
             },
             400);
     }
-    s_ota_query_busy.store(false, std::memory_order_release);
     vTaskDelete(nullptr);
 }
 
@@ -11177,14 +11312,20 @@ static void start_ota_query(bool apply)
     if (s_ota_query_busy.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
+    s_ota_status_held.store(false, std::memory_order_release);
+    s_ota_reboot_pending.store(false, std::memory_order_release);
+    ESP_LOGI("minihub_lcd", "system %s firmware update", apply ? "apply" : "check");
     set_label_text(kOtaStatusPath,
                    lcd_tr(apply ? LCD_STR_SYS_OTA_STARTING : LCD_STR_SYS_OTA_CHECKING));
+    refresh_update_buttons();
     auto *flag = new (std::nothrow) bool(apply);
     if (flag == nullptr ||
         minihub_task_create_psram(ota_query_task, "lcd_ota_query", 16384, flag, 5, nullptr) != pdPASS) {
         delete flag;
+        s_ota_status_held.store(true, std::memory_order_release);
         s_ota_query_busy.store(false, std::memory_order_release);
         set_label_text_fmt(kOtaStatusPath, lcd_tr(LCD_STR_SYS_OTA_FAIL_FMT), "no mem");
+        refresh_update_buttons();
     }
 }
 
@@ -11198,45 +11339,76 @@ static void read_local_ui_version(char *out, size_t out_len)
         return;
     }
     out[0] = '\0';
-    FILE *f = fopen(MINIHUB_UI_VERSION_FILE, "r");
-    if (f) {
-        if (fgets(out, static_cast<int>(out_len), f)) {
-            size_t n = strlen(out);
-            while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r' || out[n - 1] == ' ')) {
-                out[--n] = '\0';
-            }
-            if ((out[0] == 'v' || out[0] == 'V') && out[1] >= '0' && out[1] <= '9') {
-                memmove(out, out + 1, n);
-            }
-        }
-        fclose(f);
+    minihub_update_copy_ui_version(out, out_len);
+    size_t n = strlen(out);
+    while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r' || out[n - 1] == ' ')) {
+        out[--n] = '\0';
+    }
+    if ((out[0] == 'v' || out[0] == 'V') && out[1] >= '0' && out[1] <= '9') {
+        memmove(out, out + 1, n);
     }
     if (out[0] == '\0') {
         snprintf(out, out_len, "%s", CONFIG_MINIHUB_LCD_UI_VERSION);
     }
 }
 
-static LcdStorageCache s_storage_cache;
 static char s_local_ui_version[64] = {};
+static std::atomic<bool> s_ui_poll_pending{false};
+static void schedule_ui_status_poll();
 
 static void refresh_ui_update_status()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
         return;
     }
+    refresh_update_buttons();
     /* The probe holds LittleFS's mutex. A quick revisit must not block
      * the LVGL task on fopen while the background walk is still running. */
     if (!s_storage_cache.pending()) {
-        read_local_ui_version(s_local_ui_version, sizeof(s_local_ui_version));
+        if (!s_ui_query_busy.load(std::memory_order_acquire)) {
+            read_local_ui_version(s_local_ui_version, sizeof(s_local_ui_version));
+        }
     }
     if (s_local_ui_version[0] != '\0') {
         set_label_text_fmt(LCD_VIEW_SYSTEM_UI_VER, "v%s", s_local_ui_version);
     } else {
         set_label_text(LCD_VIEW_SYSTEM_UI_VER, "—");
     }
-    if (!s_ui_query_busy.load(std::memory_order_acquire)) {
-        set_label_text(kUiStatusPath, lcd_tr(LCD_STR_SYS_UI_IDLE));
+    if (s_ui_query_busy.load(std::memory_order_acquire)) {
+        const int pct = minihub_update_ui_progress();
+        if (pct >= 100) {
+            set_label_text(kUiStatusPath, lcd_tr(LCD_STR_SYS_UI_INSTALLING));
+        } else if (pct >= 0) {
+            int step = 0, total = 0;
+            minihub_update_ui_phase(&step, &total);
+            if (total == 2 && step > 0) {
+                set_label_text_fmt(kUiStatusPath, lcd_tr(LCD_STR_SYS_UI_BUSY_2STEP_FMT),
+                                   step, pct);
+            } else {
+                set_label_text_fmt(kUiStatusPath, lcd_tr(LCD_STR_SYS_UI_BUSY_FMT), pct);
+            }
+        }
+        schedule_ui_status_poll();
+        return;
     }
+    if (!s_ui_status_held.load(std::memory_order_acquire)) {
+        char ui_err[160] = {};
+        minihub_update_copy_ui_error(ui_err, sizeof(ui_err));
+        set_label_text(kUiStatusPath, ui_err[0] ? ui_err : lcd_tr(LCD_STR_SYS_UI_IDLE));
+    }
+}
+
+static void schedule_ui_status_poll()
+{
+    if (!s_lcd.scheduler || s_ui_poll_pending.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    s_lcd.scheduler->post_delayed(
+        []() {
+            s_ui_poll_pending.store(false, std::memory_order_release);
+            with_lvgl_lock([]() { refresh_ui_update_status(); });
+        },
+        500);
 }
 
 static void post_ui_status(std::string text)
@@ -11245,7 +11417,10 @@ static void post_ui_status(std::string text)
         return;
     }
     s_lcd.scheduler->post([text = std::move(text)]() {
-        with_lvgl_lock([text]() { set_label_text(kUiStatusPath, text.c_str()); });
+        with_lvgl_lock([text]() {
+            set_label_text(kUiStatusPath, text.c_str());
+            refresh_update_buttons();
+        });
     });
 }
 
@@ -11256,11 +11431,16 @@ static void ui_query_task(void *arg)
 
     char base[MINIHUB_STORE_BASE_URL_MAX];
     if (!minihub_store_copy_base_url(base, sizeof(base))) {
-        post_ui_status(lcd_tr(LCD_STR_SYS_OTA_NO_URL));
+        /* Clear busy/held before posting the final text so an in-flight poll
+         * can never repaint the progress percentage over the final status. */
+        s_ui_update_available.store(false, std::memory_order_release);
+        s_ui_status_held.store(true, std::memory_order_release);
         s_ui_query_busy.store(false, std::memory_order_release);
+        post_ui_status(lcd_tr(LCD_STR_SYS_OTA_NO_URL));
         vTaskDelete(nullptr);
         return;
     }
+    bool available = false;
     std::string text;
     if (apply) {
         /* Check first so an empty deploy tree (HTTP 404 → 0 pending) shows
@@ -11277,6 +11457,7 @@ static void ui_query_task(void *arg)
             const int rc = minihub_update_apply(MINIHUB_UPDATE_UI, base);
             if (rc == 0) {
                 text = lcd_tr(LCD_STR_SYS_UI_DONE_REBOOT);
+                s_ui_reboot_pending.store(true, std::memory_order_release);
                 if (s_lcd.scheduler) {
                     char ver[64] = {};
                     read_local_ui_version(ver, sizeof(ver));
@@ -11290,14 +11471,21 @@ static void ui_query_task(void *arg)
                     });
                 }
             } else {
-                char buf[96];
-                snprintf(buf, sizeof(buf), lcd_tr(LCD_STR_SYS_OTA_FAIL_FMT),
-                         esp_err_to_name(static_cast<esp_err_t>(rc)));
-                text = buf;
+                char ui_err[160] = {};
+                minihub_update_copy_ui_error(ui_err, sizeof(ui_err));
+                if (ui_err[0] != '\0') {
+                    text = ui_err;
+                } else {
+                    char buf[96];
+                    snprintf(buf, sizeof(buf), lcd_tr(LCD_STR_SYS_OTA_FAIL_FMT),
+                             esp_err_to_name(static_cast<esp_err_t>(rc)));
+                    text = buf;
+                }
             }
         }
     } else {
         const int rc = minihub_update_check(MINIHUB_UPDATE_UI, base);
+        available = rc > 0;
         if (rc > 0) {
             text = lcd_tr(LCD_STR_SYS_UI_AVAILABLE);
         } else if (rc == 0) {
@@ -11309,8 +11497,10 @@ static void ui_query_task(void *arg)
             text = buf;
         }
     }
-    post_ui_status(std::move(text));
+    s_ui_update_available.store(available, std::memory_order_release);
+    s_ui_status_held.store(true, std::memory_order_release);
     s_ui_query_busy.store(false, std::memory_order_release);
+    post_ui_status(std::move(text));
     vTaskDelete(nullptr);
 }
 
@@ -11319,14 +11509,20 @@ static void start_ui_query(bool apply)
     if (s_ui_query_busy.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
+    s_ui_status_held.store(false, std::memory_order_release);
+    s_ui_reboot_pending.store(false, std::memory_order_release);
+    ESP_LOGI("minihub_lcd", "system %s LCD UI update", apply ? "apply" : "check");
     set_label_text(kUiStatusPath,
                    lcd_tr(apply ? LCD_STR_SYS_UI_STARTING : LCD_STR_SYS_OTA_CHECKING));
+    refresh_update_buttons();
     auto *flag = new (std::nothrow) bool(apply);
     if (flag == nullptr ||
         minihub_task_create_psram(ui_query_task, "lcd_ui_query", 16384, flag, 5, nullptr) != pdPASS) {
         delete flag;
+        s_ui_status_held.store(true, std::memory_order_release);
         s_ui_query_busy.store(false, std::memory_order_release);
         set_label_text_fmt(kUiStatusPath, lcd_tr(LCD_STR_SYS_OTA_FAIL_FMT), "no mem");
+        refresh_update_buttons();
     }
 }
 
@@ -11366,6 +11562,7 @@ static void form_apply_default_selection()
         LCD_VIEW_PATTERN_FORM_IF_OP,
         LCD_VIEW_PATTERN_FORM_THEN_DEV,
         LCD_VIEW_PATTERN_FORM_THEN_CMD,
+        LCD_VIEW_PATTERN_FORM_THEN_TYPE,
         LCD_VIEW_PATTERN_FORM_WHEN_TYPE,
     };
     for (const char *pattern : kDropPatterns) {
@@ -11374,6 +11571,7 @@ static void form_apply_default_selection()
     form_binding(LCD_VIEW_PATTERN_FORM_WHEN_VAL, "form.when_val", "");
     form_binding(LCD_VIEW_PATTERN_FORM_IF_VAL, "form.if_val", "");
     form_binding(LCD_VIEW_PATTERN_FORM_THEN_VAL, "form.then_val", "");
+    form_binding(LCD_VIEW_PATTERN_FORM_THEN_MSG, "form.then_msg", "");
 }
 
 /* Binding updates (and Brookesia scroll_to_view_recursive) can leave form_card
@@ -11489,9 +11687,10 @@ static void form_open(FormTarget target)
                target == FormTarget::Rule ? lcd_tr(LCD_STR_FORM_RULE_TITLE)
                                          : lcd_tr(LCD_STR_FORM_SCENE_TITLE));
     form_label(LCD_VIEW_PATTERN_FORM_HINT,
-               s_form_devices.empty() ? lcd_tr(LCD_STR_FORM_NEED_DEVICE)
-               : (target == FormTarget::Scene ? lcd_tr(LCD_STR_FORM_HINT_SCENE)
-                                             : lcd_tr(LCD_STR_FORM_HINT)));
+               target == FormTarget::Scene && s_form_devices.empty()
+                   ? lcd_tr(LCD_STR_FORM_NEED_DEVICE)
+                   : (target == FormTarget::Scene ? lcd_tr(LCD_STR_FORM_HINT_SCENE)
+                                                 : lcd_tr(LCD_STR_FORM_HINT)));
     form_update_enabled();
     /* Style/arm while still frozen so focus handlers cannot re-scroll yet. */
     configure_dropdown_popups();
@@ -11596,6 +11795,10 @@ static bool form_validate_for_save(FormState &f)
             form_hint_range(ip);
         }
     }
+    if (f.target == FormTarget::Rule && f.then_type == 1) {
+        /* notify needs no target device; message empty → engine default. */
+        return true;
+    }
     std::vector<FormActionDef> actions;
     if (f.then_dev < 0 || f.then_dev >= (int)s_form_devices.size()) {
         form_label(LCD_VIEW_PATTERN_FORM_HINT, lcd_tr(LCD_STR_FORM_ERR_CMD));
@@ -11635,7 +11838,7 @@ static void handle_form_save()
     if (s_form.target == FormTarget::None) {
         return;
     }
-    if (s_form_devices.empty()) {
+    if (s_form_devices.empty() && s_form.target == FormTarget::Scene) {
         handle_form_cancel();
         return;
     }
@@ -11737,6 +11940,16 @@ static void form_pick(int field, int64_t index)
         floating_keyboard_arm_visible_shells();
         request_display_refresh();
         break;
+    case kFormThenType:
+        if (s_form.target == FormTarget::Rule) {
+            s_form.then_type = (value == 1) ? 1 : 0;
+            s_form.then_msg.clear();
+            s_form.then_value.clear();
+        }
+        form_refresh_then_fields();
+        floating_keyboard_arm_visible_shells();
+        request_display_refresh();
+        break;
     case kFormThenVal:
         if (value >= 0 &&
             value < (int)s_form_then_value_opt.choice_values.size()) {
@@ -11799,6 +12012,7 @@ static void wire_form()
         {LCD_ACTION_PATTERN_FORM_IF_OP_PICK, kFormIfOp},
         {LCD_ACTION_PATTERN_FORM_IF_VAL_PICK, kFormIfVal},
         {LCD_ACTION_PATTERN_FORM_THEN_PICK, kFormThenDev},
+        {LCD_ACTION_PATTERN_FORM_THEN_TYPE_PICK, kFormThenType},
         {LCD_ACTION_PATTERN_FORM_CMD_PICK, kFormCmd},
         {LCD_ACTION_PATTERN_FORM_THEN_VAL_PICK, kFormThenVal},
         {LCD_ACTION_PATTERN_FORM_WHEN_TYPE_PICK, kFormWhenType},
@@ -11840,6 +12054,8 @@ static void wire_form()
                        &FormState::if_value);
         wire_form_text(LCD_ACTION_PATTERN_FORM_THEN_VAL_CHANGED, screen,
                        &FormState::then_value);
+        wire_form_text(LCD_ACTION_PATTERN_FORM_THEN_MSG_CHANGED, screen,
+                       &FormState::then_msg);
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_FORM_ENABLED, screen);
         wire_action(action, handle_form_enabled);
         snprintf(action, sizeof(action), LCD_ACTION_PATTERN_FORM_CANCEL, screen);
@@ -11873,20 +12089,36 @@ static void wire_form()
     }
 }
 
+void handle_system_reboot();
+
 static void wire_update_center()
 {
     /* Same deploy root the Web console uses (CONFIG_MINIHUB_STORE_URL, default
      * https://minihub.espressif.com, unless a custom store URL is saved). */
     wire_action(LCD_ACTION_SYSTEM_CHECK_UPDATE, []() { start_ota_query(false); });
     wire_action(LCD_ACTION_SYSTEM_DO_OTA, []() { start_ota_query(true); });
+    wire_action(LCD_ACTION_SYSTEM_OTA_REBOOT, handle_system_reboot);
     wire_action(LCD_ACTION_SYSTEM_CHECK_UI, []() { start_ui_query(false); });
     wire_action(LCD_ACTION_SYSTEM_DO_UI, []() { start_ui_query(true); });
+    wire_action(LCD_ACTION_SYSTEM_UI_REBOOT, handle_system_reboot);
 #if CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE
     wire_action(LCD_ACTION_SYSTEM_OTA_TARGET_SD,
                 []() { toggle_ota_target(MINIHUB_VIBE_DEV_SDMMC_BIT); });
     wire_action(LCD_ACTION_SYSTEM_OTA_TARGET_USB,
                 []() { toggle_ota_target(MINIHUB_VIBE_DEV_USB_BIT); });
 #endif
+}
+
+static void paint_storage_usage();
+
+static void repaint_storage_sample()
+{
+    with_lvgl_lock([]() {
+        const bool got = s_storage_cache.consume();
+        if (got && is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+            paint_storage_usage();
+        }
+    });
 }
 
 static void storage_probe_task(void *)
@@ -11902,6 +12134,11 @@ static void storage_probe_task(void *)
     s_storage_cache.publish(result, end);
     ESP_LOGD(TAG, "storage probe storage_ms=%lld modstore_ms=%lld",
              (long long)((mid - start) / 1000), (long long)((end - mid) / 1000));
+    /* Repaint as soon as the sample lands instead of waiting for the 1 Hz
+     * tick, so the System placeholders are replaced right away. */
+    if (s_lcd.scheduler) {
+        s_lcd.scheduler->post([]() { repaint_storage_sample(); });
+    }
     vTaskDeleteWithCaps(nullptr);
 }
 
@@ -11923,6 +12160,8 @@ static void paint_storage_usage()
 
 static bool s_tz_options_bound = false;
 static bool s_lang_options_bound = false;
+static bool s_wifi_country_options_bound = false;
+static std::vector<std::string> s_wifi_country_codes;
 static bool s_wifi_fields_seeded = false;
 static bool s_wifi_iface_painted = false;
 static minihub_net_iface_status_t s_wifi_iface{};
@@ -12000,6 +12239,7 @@ void refresh_system(bool light)
     s_storage_cache.consume();
     s_storage_cache.request(esp_timer_get_time());
     paint_storage_usage();
+    schedule_storage_probe_poll();
 }
 
 static std::string s_wifi_ssid;
@@ -12089,20 +12329,53 @@ static void refresh_system_wifi(bool light, const WifiCredentials &credentials)
             s_wifi_fields_seeded = true;
         }
     }
+    if (!(light && s_wifi_country_options_bound)) {
+        size_t count = 0;
+        const char *const *codes = minihub_net_wifi_country_codes(&count);
+        if (codes && count > 0) {
+            char current[8] = {};
+            (void)minihub_net_get_wifi_country(current, sizeof(current), nullptr, nullptr);
+            cJSON *options = cJSON_CreateArray();
+            if (options) {
+                int selected = 0;
+                s_wifi_country_codes.clear();
+                for (size_t i = 0; i < count; i++) {
+                    if (current[0] != '\0' && strcmp(current, codes[i]) == 0) {
+                        selected = (int)i;
+                    }
+                    cJSON_AddItemToArray(options, cJSON_CreateString(codes[i]));
+                    s_wifi_country_codes.emplace_back(codes[i]);
+                }
+                char *json = cJSON_PrintUnformatted(options);
+                cJSON_Delete(options);
+                if (json) {
+                    /* Same contract as tz.options/tz.selected: the node declares
+                     * the binding keys, so the values only land through them. */
+                    lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_COUNTRY,
+                                    "wifi_country.options", json);
+                    free(json);
+                    lcd_set_binding(LCD_VIEW_SYSTEM_WIFI_COUNTRY,
+                                    "wifi_country.selected", std::to_string(selected));
+                    s_wifi_country_options_bound = true;
+                }
+            }
+        }
+    }
     minihub_net_iface_status_t st{};
     if (minihub_net_get_iface_status(MINIHUB_NET_IF_WIFI, &st) == ESP_OK) {
         const bool dhcp = st.dhcp;
         const bool same_iface =
             retained && s_wifi_iface_painted && s_wifi_iface.dhcp == dhcp && s_wifi_iface.up == st.up &&
             strcmp(s_wifi_iface.ip, st.ip) == 0 && strcmp(s_wifi_iface.gw, st.gw) == 0 &&
-            strcmp(s_wifi_iface.netmask, st.netmask) == 0 && strcmp(s_wifi_iface.dns_main, st.dns_main) == 0;
+            strcmp(s_wifi_iface.netmask, st.netmask) == 0 && strcmp(s_wifi_iface.dns_main, st.dns_main) == 0 &&
+            strcmp(s_wifi_iface.dns_cfg_main, st.dns_cfg_main) == 0;
         /* Brookesia set_binding_value is ~50ms+ per field even when unchanged. */
         if (!same_iface) {
             s_net_static = !dhcp;
             s_net_ip = st.ip;
             s_net_gw = st.gw;
             s_net_mask = st.netmask;
-            s_net_dns = st.dns_main;
+            s_net_dns = st.dns_cfg_main;
             std::vector<gui::BindingValueUpdate> updates;
             auto append_changed = [&](const char *path, const char *key, const std::string &value) {
                 if (read_text_input(path) != value) {
@@ -12156,11 +12429,12 @@ void apply_wifi_dhcp_field_visibility()
     set_label_text(LCD_VIEW_SYSTEM_NET_MODE,
                    s_net_static ? lcd_tr(LCD_STR_WIFI_MODE_MANUAL)
                                 : lcd_tr(LCD_STR_WIFI_MODE_AUTO));
-    /* Rows stay visible; only the manual TextInputs toggle. */
+    /* Rows stay visible; only the static address TextInputs toggle. DNS is
+     * editable independently of DHCP/static mode. */
     set_view_hidden(LCD_VIEW_SYSTEM_NET_IP, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_NET_GW, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_NET_MASK, hide_input);
-    set_view_hidden(LCD_VIEW_SYSTEM_NET_DNS, hide_input);
+    set_view_hidden(LCD_VIEW_SYSTEM_NET_DNS, false);
     if (!hide_input && !s_wifi_inputs_shown) {
         silence_net_textinputs_deferred();
     }
@@ -12177,7 +12451,7 @@ void apply_eth_dhcp_field_visibility()
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_IP, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_GW, hide_input);
     set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_MASK, hide_input);
-    set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_DNS, hide_input);
+    set_view_hidden(LCD_VIEW_SYSTEM_ETH_NET_DNS, false);
     if (!hide_input && !s_eth_inputs_shown) {
         silence_net_textinputs_deferred();
     }
@@ -12225,7 +12499,7 @@ static void refresh_system_eth(bool light)
     s_eth_ip = eth.ip;
     s_eth_gw = eth.gw;
     s_eth_mask = eth.netmask;
-    s_eth_dns = eth.dns_main;
+    s_eth_dns = eth.dns_cfg_main;
     if (!s_eth_mode_touched) {
         s_eth_static = false; /* 默认自动 */
     }
@@ -12691,6 +12965,12 @@ static void handle_net_save()
     strncpy(cfg.gw, gw.c_str(), sizeof(cfg.gw) - 1);
     strncpy(cfg.netmask, mask.c_str(), sizeof(cfg.netmask) - 1);
     strncpy(cfg.dns_main, dns.c_str(), sizeof(cfg.dns_main) - 1);
+    if (!dns.empty()) {
+        minihub_net_iface_status_t st{};
+        if (minihub_net_get_iface_status(MINIHUB_NET_IF_WIFI, &st) == ESP_OK) {
+            strncpy(cfg.dns_backup, st.dns_cfg_backup, sizeof(cfg.dns_backup) - 1);
+        }
+    }
     const esp_err_t err = minihub_net_set_iface_config(MINIHUB_NET_IF_WIFI, &cfg);
     with_lvgl_lock([err]() {
         show_alert(lcd_tr(LCD_STR_WIFI_NET_SAVE),
@@ -12722,6 +13002,12 @@ static void handle_eth_net_save()
     strncpy(cfg.gw, gw.c_str(), sizeof(cfg.gw) - 1);
     strncpy(cfg.netmask, mask.c_str(), sizeof(cfg.netmask) - 1);
     strncpy(cfg.dns_main, dns.c_str(), sizeof(cfg.dns_main) - 1);
+    if (!dns.empty()) {
+        minihub_net_iface_status_t st{};
+        if (minihub_net_get_iface_status(MINIHUB_NET_IF_ETH, &st) == ESP_OK) {
+            strncpy(cfg.dns_backup, st.dns_cfg_backup, sizeof(cfg.dns_backup) - 1);
+        }
+    }
     const esp_err_t err = minihub_net_set_iface_config(MINIHUB_NET_IF_ETH, &cfg);
     with_lvgl_lock([err]() {
         show_alert(lcd_tr(LCD_STR_WIFI_NET_SAVE),
@@ -13663,6 +13949,20 @@ void refresh_system_tz(bool light)
     }
 }
 
+void handle_system_wifi_country_pick(int64_t index)
+{
+    if (index < 0 || (size_t)index >= s_wifi_country_codes.size()) {
+        ESP_LOGD(TAG, "Wi-Fi country pick outside the offered list");
+        return;
+    }
+    const std::string cc = s_wifi_country_codes[(size_t)index];
+    /* Apply + reconnect outside the LVGL lock: set_wifi_country may wait for
+     * the STA idle bit before reconnecting. */
+    const esp_err_t err = minihub_net_set_wifi_country(cc.c_str());
+    ESP_LOGI(TAG, "Wi-Fi country -> %s: %s", cc.c_str(), esp_err_to_name(err));
+    request_display_refresh();
+}
+
 void handle_system_tz_pick(int64_t index)
 {
     if (index < 0 || (size_t)index >= s_tz_zones.size()) {
@@ -13694,6 +13994,146 @@ void handle_system_lang_pick(int64_t index)
  * that screen needs. AfterNav: same content path, but skip tree-wide dropdown /
  * caret / QR passes (pin_screen_shell_layout already did those on remount). */
 enum class LcdRefreshScope { Full, AfterNav };
+
+#if CONFIG_MINIHUB_AGENT
+static std::atomic<bool> s_agent_status_dirty{false};
+static minihub_agent_status_t s_agent_last_status{};
+
+static void on_agent_status_callback(const minihub_agent_status_t *st, void *ctx)
+{
+    (void)ctx;
+    if (!st) {
+        return;
+    }
+    s_agent_last_status = *st;
+    s_agent_status_dirty.store(true, std::memory_order_release);
+    minihub_lcd_request_refresh();
+}
+
+static void refresh_agent_shortcuts()
+{
+    /* LCD UI mounts before agent init, and system.json starts at "—". Paint
+     * labels on every system refresh so a later visit shows the names without
+     * waiting for a shortcut click to dirty the status snapshot. */
+    for (int i = 0; i < 2; i++) {
+        char lbl[64] = {0};
+        if (minihub_agent_get_shortcut(i, lbl, sizeof(lbl), nullptr, 0) == ESP_OK &&
+            lbl[0] != '\0') {
+            set_label_text(i == 0 ? LCD_VIEW_AGENT_SHORTCUT_0_LBL
+                                  : LCD_VIEW_AGENT_SHORTCUT_1_LBL, lbl);
+        }
+    }
+}
+
+static char s_agent_reply_text[4096];
+
+static void ensure_agent_reply_viewport()
+{
+    auto view = lcd_find_view(LCD_VIEW_AGENT_REPLY);
+    if (!view.valid() || !s_lcd.runtime) {
+        return;
+    }
+    (void)s_lcd.runtime->with_native_object(view, [](void *native) {
+        auto *label = static_cast<lv_obj_t *>(native);
+        if (!label || !lv_obj_is_valid(label)) {
+            return;
+        }
+        lv_obj_t *tx = lv_obj_get_parent(label);
+        if (tx && lv_obj_is_valid(tx)) {
+            lv_obj_set_flex_grow(tx, 1);
+            lv_obj_set_width(tx, 0);
+            lv_obj_update_layout(tx);
+            lv_coord_t w = lv_obj_get_content_width(tx);
+            if (w > 0) {
+                lv_obj_set_width(label, w);
+            } else {
+                lv_obj_set_width(label, lv_pct(100));
+            }
+        } else {
+            lv_obj_set_width(label, lv_pct(100));
+        }
+        lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+        lv_obj_set_height(label, 108);
+        /* Brookesia defaults labels to non-clickable, and LVGL's hit test
+         * skips non-clickable objects entirely. Without CLICKABLE a finger on
+         * the reply text lands on system_main instead of this viewport. */
+        lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(label, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(label, LV_OBJ_FLAG_SCROLL_MOMENTUM);
+        lv_obj_clear_flag(label, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+        lv_obj_set_scroll_dir(label, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(label, LV_SCROLLBAR_MODE_AUTO);
+    });
+}
+
+static void run_lcd_agent_shortcut(size_t index)
+{
+    const esp_err_t err = minihub_agent_run_shortcut(index);
+    if (err == ESP_OK) {
+        return;
+    }
+    ESP_LOGW(TAG, "agent shortcut %u failed: %s", (unsigned)index, esp_err_to_name(err));
+    const bool en = strcmp(lcd_language(), "en") == 0;
+    minihub_agent_status_t st{};
+    const bool llm_ready = minihub_agent_get_status(&st) == ESP_OK && st.llm_configured;
+    set_label_text(LCD_VIEW_AGENT_STATUS,
+                   llm_ready ? (en ? "Agent: error" : "Agent: 执行出错")
+                             : (en ? "Agent: LLM not configured" : "Agent: 未配置 LLM"));
+    set_label_text(LCD_VIEW_AGENT_REPLY,
+                   llm_ready ? (en ? "Agent is busy, try again" : "Agent 正忙，请稍后再试")
+                             : (en ? "Configure LLM in the Web console"
+                                   : "请先在 Web 控制台配置 LLM"));
+}
+
+static void handle_agent_shortcut_0()
+{
+    run_lcd_agent_shortcut(0);
+}
+
+static void handle_agent_shortcut_1()
+{
+    run_lcd_agent_shortcut(1);
+}
+
+static void refresh_agent_card()
+{
+    refresh_agent_shortcuts();
+    /* Always read the live status. A visit to the system page can consume the
+     * dirty bit while a run is still thinking; if that run then ends without
+     * another LCD refresh, a dirty-only paint would keep showing 思考中. */
+    if (minihub_agent_get_status(&s_agent_last_status) != ESP_OK) {
+        return;
+    }
+    s_agent_status_dirty.store(false, std::memory_order_release);
+    const bool en = strcmp(lcd_language(), "en") == 0;
+    const char *phase = en ? "Agent · Scan QR for Web" : "Agent · 扫描二维码查看";
+    switch (s_agent_last_status.phase) {
+    case MINIHUB_AGENT_PHASE_THINKING:
+        phase = en ? "Agent: thinking..." : "Agent: 思考中...";
+        break;
+    case MINIHUB_AGENT_PHASE_CALLING_TOOL:
+        phase = en ? "Agent: calling tool..." : "Agent: 调用工具中...";
+        break;
+    case MINIHUB_AGENT_PHASE_ERROR:
+        phase = en ? "Agent: error" : "Agent: 执行出错";
+        break;
+    default:
+        if (!s_agent_last_status.llm_configured) {
+            phase = en ? "Agent: LLM not configured" : "Agent: 未配置 LLM";
+        }
+        break;
+    }
+    set_label_text(LCD_VIEW_AGENT_STATUS, phase);
+    ensure_agent_reply_viewport();
+    s_agent_reply_text[0] = '\0';
+    (void)minihub_agent_copy_last_reply(s_agent_reply_text, sizeof(s_agent_reply_text));
+    const char *idle_reply = s_agent_last_status.llm_configured
+                                 ? (en ? "Configure or chat in Web console" : "请在 Web 控制台配置或对话")
+                                 : (en ? "Configure LLM in the Web console" : "请先在 Web 控制台配置 LLM");
+    set_label_text(LCD_VIEW_AGENT_REPLY,
+                   s_agent_reply_text[0] ? s_agent_reply_text : idle_reply);
+}
+#endif
 
 void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
 {
@@ -13746,6 +14186,9 @@ void refresh_lcd_data(LcdRefreshScope scope = LcdRefreshScope::Full)
         screen = LCD_SCREEN_SYSTEM;
         const int64_t s0 = esp_timer_get_time();
         refresh_system(scope == LcdRefreshScope::AfterNav);
+#if CONFIG_MINIHUB_AGENT
+        refresh_agent_card();
+#endif
         screen_ms = elapsed_ms_since(s0);
     } else if (is_lcd_screen(LCD_SCREEN_CONFIG)) {
         screen = LCD_SCREEN_CONFIG;
@@ -14553,6 +14996,9 @@ static void nav_frame_event(lv_event_t *event)
     const auto font_end = lcd_font_io_stats();
     const auto frame = std::move(s_nav_frame);
     s_nav_frame = {};
+    /* First frame finished (fonts loaded): a pending storage sample may start
+     * now instead of waiting for the next 1 Hz tick. */
+    schedule_storage_probe_poll();
     /* Serial logging must not stall the display task. */
     if (s_lcd.scheduler) {
         s_lcd.scheduler->post([frame, end, font_end]() {
@@ -15347,6 +15793,23 @@ void wire_system_tz()
         }));
 }
 
+void wire_system_wifi_country()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
+        return;
+    }
+    s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+        s_lcd.document_id, LCD_ACTION_WIFI_COUNTRY_PICK,
+        [](const gui::Event &ev) {
+            const auto index = ev.get_int64("selectedIndex");
+            if (!index || !s_lcd.scheduler) {
+                return;
+            }
+            const int64_t picked = *index;
+            s_lcd.scheduler->post([picked]() { handle_system_wifi_country_pick(picked); });
+        }));
+}
+
 void wire_device_tap()
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
@@ -15980,6 +16443,11 @@ static void standby_poll()
     }
     if (!s_lcd.started || s_overview_cards_pending ||
         s_flash_write.load(std::memory_order_acquire) || minihub_ota_is_busy() ||
+        /* Keep the percentage visible while firmware or LCD UI is downloading
+         * instead of dimming into the standby clock mid-transfer. */
+        s_ota_query_busy.load(std::memory_order_acquire) ||
+        s_ui_query_busy.load(std::memory_order_acquire) ||
+        minihub_update_ui_progress() >= 0 ||
         standby_top_layer_busy(disp) ||
         lv_display_get_inactive_time(disp) < s_shell.standby_idle_ms) {
         standby_set_active(false);
@@ -16252,14 +16720,31 @@ static void poll_storage_probe()
         return;
     }
     auto *disp = lv_display_get_default();
+    /* Wait for the first frame (cold glyphs) and other flash/OTA work, but
+     * not for an inactivity window: the user should see real numbers now. */
     if (!disp || s_nav_frame.posted_us || overview_pointer_pressed() || s_standby_active ||
         s_flash_write.load() || minihub_ota_is_busy() || s_store_busy.load() ||
-        !s_storage_cache.begin_if_idle(esp_timer_get_time(), lv_display_get_inactive_time(disp))) {
+        !s_storage_cache.begin(esp_timer_get_time())) {
         return;
     }
     if (minihub_task_create_psram(storage_probe_task, "lcd_storage", 12288, nullptr, 1, nullptr) != pdPASS) {
         ESP_LOGW(TAG, "Cannot start storage probe");
         s_storage_cache.publish({}, esp_timer_get_time());
+    }
+}
+
+static void schedule_storage_probe_poll()
+{
+    if (!s_lcd.scheduler || !s_storage_cache.waiting() ||
+        s_storage_probe_poll_queued.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    const bool posted = s_lcd.scheduler->post_delayed([]() {
+        s_storage_probe_poll_queued.store(false, std::memory_order_release);
+        with_lvgl_lock([]() { poll_storage_probe(); });
+    }, 50);
+    if (!posted) {
+        s_storage_probe_poll_queued.store(false, std::memory_order_release);
     }
 }
 
@@ -16419,6 +16904,7 @@ static void clock_timer_cb(void *)
 void stop_lcd_point_events()
 {
     minihub_event_bus_unsubscribe("point.updated", on_point_event);
+    minihub_event_bus_unsubscribe("point.online", on_point_event);
     minihub_event_bus_unsubscribe("point.registered", on_point_event);
     minihub_event_bus_unsubscribe("point.unregistered", on_point_event);
     minihub_event_bus_unsubscribe("hub.reloaded", on_point_event);
@@ -16520,6 +17006,20 @@ bool setup_lcd_ui_mount()
     }
 
     lcd_i18n_init();
+    /* Copy a staged LCD UI before Brookesia opens /data/ui. A half-copied tree
+     * must be finished here; the marker lives outside /data/ui. */
+    {
+        char media[8] = {};
+        if (minihub_update_ui_marker_media(media, sizeof(media)) && strcmp(media, "usb") == 0) {
+            (void)minihub_usb_msc_init();
+        }
+        const esp_err_t recovered = minihub_update_recover_ui();
+        if (recovered != ESP_OK) {
+            char ui_err[160] = {};
+            minihub_update_copy_ui_error(ui_err, sizeof(ui_err));
+            ESP_LOGE(TAG, "LCD UI recover failed: %s", ui_err[0] ? ui_err : esp_err_to_name(recovered));
+        }
+    }
     const int64_t setup_t0 = esp_timer_get_time();
     ESP_LOGD(TAG, "setup_lcd_ui_mount on task '%s'", pcTaskGetName(nullptr));
     log_heap_and_stack("ui-begin");
@@ -16553,6 +17053,21 @@ bool setup_lcd_ui_mount()
     ESP_LOGD(TAG, "UI document parse_load_ms=%lld", (long long)elapsed_ms_since(t0));
     if (!loaded) {
         ESP_LOGE(TAG, "load UI failed: %s", loaded.error().c_str());
+        char ui_err[160] = {};
+        minihub_update_copy_ui_error(ui_err, sizeof(ui_err));
+        if (ui_err[0] != '\0') {
+            with_lvgl_lock([&]() {
+                lv_display_t *disp = lv_display_get_default();
+                lv_obj_t *scr = disp ? lv_display_get_screen_active(disp) : nullptr;
+                if (scr == nullptr) {
+                    return;
+                }
+                lv_obj_t *label = lv_label_create(scr);
+                lv_label_set_text(label, ui_err);
+                lv_obj_set_style_text_color(label, lv_color_hex(0xffffff), LV_PART_MAIN);
+                lv_obj_center(label);
+            });
+        }
         return false;
     }
     s_lcd.document_id = *loaded;
@@ -16630,8 +17145,20 @@ bool setup_lcd_ui_mount()
     wire_store_tabs();
     wire_store_rows();
     wire_system_tz();
+    wire_system_wifi_country();
     wire_system_lang();
     wire_system_adapters();
+#if CONFIG_MINIHUB_AGENT
+    wire_action(LCD_ACTION_AGENT_SHORTCUT_0, handle_agent_shortcut_0);
+    wire_action(LCD_ACTION_AGENT_SHORTCUT_1, handle_agent_shortcut_1);
+    minihub_agent_register_status_cb(on_agent_status_callback, nullptr);
+    {
+        minihub_agent_status_t st{};
+        if (minihub_agent_get_status(&st) == ESP_OK) {
+            on_agent_status_callback(&st, nullptr);
+        }
+    }
+#endif
     wire_overview_filters();
     module_auth_lcd::login_overlay_init();
     module_auth_lcd::wire_overview_auth_actions(
@@ -16663,6 +17190,7 @@ bool setup_lcd_ui_mount()
     if (esp_timer_create(&coalesce_args, &s_coalesce_timer) == ESP_OK) {
         bool all = true;
         all &= minihub_event_bus_subscribe("point.updated", on_point_event, nullptr) == ESP_OK;
+        all &= minihub_event_bus_subscribe("point.online", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("point.registered", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("point.unregistered", on_point_event, nullptr) == ESP_OK;
         all &= minihub_event_bus_subscribe("hub.reloaded", on_point_event, nullptr) == ESP_OK;

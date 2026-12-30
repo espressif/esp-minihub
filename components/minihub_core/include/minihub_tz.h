@@ -11,7 +11,7 @@
 
 /**
  * @brief Load the saved timezone and apply it with setenv("TZ") + tzset().
- * Default is UTC. Call once after nvs_flash_init().
+ * Default is UTC+8. Call once after nvs_flash_init().
  */
 void minihub_tz_apply(void);
 

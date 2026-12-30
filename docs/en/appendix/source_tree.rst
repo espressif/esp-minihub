@@ -49,7 +49,8 @@ Top level
 Core and services
     ``minihub_core/`` manages points, commands, and events. ``minihub_net/`` handles
     connectivity, ``minihub_hub/`` coordinates reload, and ``minihub_update/`` handles
-    firmware and asset updates.
+    firmware and asset updates. ``minihub_agent/`` runs the on-device agent.
+    ``minihub_claw/`` holds the C modules that MCP, the agent, and HTTP reuse compile.
 
 Device model and UI
     ``minihub_device_widget/model/`` holds device type and parameter source tables;

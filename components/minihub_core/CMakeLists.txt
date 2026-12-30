@@ -11,7 +11,8 @@ idf_component_register(
         "event_bus.c"
         "command_router.c"
         "http_worker.c"
+        "http_nb.c"
         "minihub_tz.c"
     INCLUDE_DIRS "include"
-    REQUIRES espressif__cjson esp_timer freertos esp_system nvs_flash
+    REQUIRES espressif__cjson esp_timer freertos esp_system nvs_flash esp_http_client
 )

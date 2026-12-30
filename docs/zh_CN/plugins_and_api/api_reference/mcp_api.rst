@@ -136,9 +136,9 @@ points.list
 
    **返回**
 
-   ``{"ok":true,"points":[…]}``。每个点位摘要仅含 ``point_id``、``type``、
-   ``value``、``adapter`` 和 ``online``。需要 ``props.params`` 或 ``updated_ms`` 时，
-   用 :ref:`mcp-hub-api` 调用 ``GET /api/points``。
+   ``{"ok":true,"points":[…]}``。每个点位摘要含 ``name``（显示名称，未命名时回退为
+   ``point_id``）、``point_id``、``type``、``value``、``adapter`` 和 ``online``。
+   需要 ``props.params`` 或 ``updated_ms`` 时，用 :ref:`mcp-hub-api` 调用 ``GET /api/points``。
 
 points.get
 ~~~~~~~~~~

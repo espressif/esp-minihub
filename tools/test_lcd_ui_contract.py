@@ -1058,6 +1058,42 @@ class TimezonePickerTest(unittest.TestCase):
             self.assertTrue(f'"{key}"' in src, f"C++ never writes binding key {key}")
 
 
+class WifiCountryPickerTest(unittest.TestCase):
+    """Country code picker on the Wi-Fi card; options come from minihub_net."""
+
+    def test_contract_declares_the_dropdown_and_action(self):
+        c = load_contract()
+        self.assertIn("SYSTEM_WIFI_COUNTRY", c["views"])
+        self.assertTrue(c["views"]["SYSTEM_WIFI_COUNTRY"].endswith("/wifi_country_val"))
+        self.assertEqual("wifi_country_pick", c["actions"].get("WIFI_COUNTRY_PICK"))
+        node = find_node(screen_asset("config"), "wifi_country_val")
+        self.assertIsNotNone(node, "config.json has no wifi_country_val")
+        self.assertEqual("dropdown", node.get("type"))
+        self.assertEqual([{"type": "valueChanged", "action": "wifi_country_pick"}],
+                         node.get("events") or [])
+        bindings = node.get("bindings") or {}
+        self.assertIn("dropdownProps.options", bindings)
+        self.assertIn("dropdownProps.selectedIndex", bindings)
+        for key in bindings.values():
+            self.assertIn(key, c["binding_keys"],
+                          f"binding key {key} is not declared in the contract")
+
+    def test_options_come_from_the_core_api(self):
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("minihub_net_wifi_country_codes(", src)
+        self.assertIn("minihub_net_get_wifi_country(", src)
+        self.assertIn("minihub_net_set_wifi_country(", src)
+        self.assertIn("LCD_ACTION_WIFI_COUNTRY_PICK", src)
+        self.assertNotIn("k_wifi_country_codes", src,
+                         "the country list belongs to minihub_net.c, not the UI")
+
+    def test_label_is_translated(self):
+        strings = json.loads(
+            (SHARED / "i18n" / "strings.json").read_text(encoding="utf-8"))["strings"]
+        entry = strings.get("wifi_country_label") or {}
+        self.assertTrue(entry.get("zh") and entry.get("en"))
+
+
 class ShellLayoutTest(unittest.TestCase):
     """Shell geometry and the QR slot lookup must follow the selected style."""
 

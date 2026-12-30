@@ -158,7 +158,19 @@ Action types
   Also filters simulated adapters and motion-class devices. Firmware supports this
   action; the editor does not offer it for new rules.
 * ``notify``: pass ``message`` to the product's instant-message callback. When no
-  callback is linked, only a warning is logged.
+  callback is linked, only a warning is logged. With ``CONFIG_MINIHUB_AGENT`` and
+  ``CONFIG_MINIHUB_AGENT_IM`` enabled, the callback sends the text to every enabled
+  Telegram or Feishu channel that has a ``default_chat_id``. QQ and WeChat receive
+  the text at the most recent inbound chat for that channel. A QQ or WeChat channel
+  with no saved inbound session is skipped. If several channels qualify, each
+  receives the same notification. After the WeChat token expires, the user must
+  send another message. After a reboot, QQ sends a proactive message to that chat.
+  If the user has turned off proactive messages, that notification fails.
+* ``agent``: submit ``prompt`` to the on-device Agent. When ``prompt`` is empty,
+  ``message`` is used. Optional fields are ``session_id``, ``target_channel``, and
+  ``target_chat_id``. The same rule is skipped if it fires again within 30 seconds,
+  or if the Agent is already handling another request. ``CONFIG_MINIHUB_AGENT``
+  must be enabled.
 
 Import and execution limits
 ---------------------------

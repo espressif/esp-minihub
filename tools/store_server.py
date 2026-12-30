@@ -16,7 +16,7 @@ Routes:
   GET /api/firmware           walk Firmwares/<chip>/<version>/ and build the array
   GET /api/v1/firmware        alias of /api/firmware (portal-compatible path)
   GET /api/web               walk Webs/<version>/ and build the web manifest
-  GET /api/ui                walk LCD_UI/<version>/ and build the LCD UI manifest
+  GET /api/ui                walk LCD_UI/<style|_shared>/v<version>/ and build the LCD UI manifest
   GET /api/assets            walk Assets/ and build the asset manifest
   GET /api/assets/device/<id> device icon + per-parameter meta (404 if unknown);
                              a type absent from model/devices.csv is served from
@@ -889,7 +889,7 @@ def main() -> int:
     print("  catalog:  GET /api/catalog  (Stores/<chip-or-Common>/<id>/catalog.json)")
     print("  firmware: GET /api/firmware and /api/v1/firmware (Firmwares/<chip>/<version>/)")
     print("  web:      GET /api/web      (Webs/<version>/)")
-    print("  ui:       GET /api/ui       (LCD_UI/<version>/)")
+    print("  ui:       GET /api/ui       (LCD_UI/<style|_shared>/v<version>/)")
     print("  assets:   GET /api/assets   (Assets/)")
     print("            GET /api/assets/device/<id> | /api/assets/parameter/<param>")
     print("  files:    GET /files/<path>")

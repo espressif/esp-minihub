@@ -402,6 +402,163 @@
           "children": [
             {
               "type": "container",
+              "id": "sys_agent_row",
+              "layout": {
+                "type": "flex",
+                "flexFlow": "row",
+                "mainAlign": "start",
+                "crossAlign": "center",
+                "gap": "10dp"
+              },
+              "placement": {
+                "width": "100%",
+                "height": "wrap",
+                "minHeight": "72dp",
+                "flexGrow": 0
+              },
+              "style": {
+                "bgColor": "#131a2b",
+                "borderWidth": "1dp",
+                "borderColor": "#243049",
+                "padding": "10dp",
+                "radius": "8dp"
+              },
+              "children": [
+                {
+                  "type": "container",
+                  "id": "sys_agent_tx",
+                  "layout": {
+                    "type": "flex",
+                    "flexFlow": "column",
+                    "mainAlign": "start",
+                    "crossAlign": "start",
+                    "gap": "2dp"
+                  },
+                  "placement": {
+                    "width": "wrap",
+                    "height": "wrap",
+                    "flexGrow": 1
+                  },
+                  "style": {
+                    "bgColor": "#131a2b",
+                    "padding": "0dp"
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_status",
+                      "labelProps": {
+                        "text": "Agent: idle"
+                      },
+                      "placement": {
+                        "width": "wrap"
+                      },
+                      "style": {
+                        "textColor": "#8b9bb4",
+                        "fontSize": "13sp"
+                      }
+                    },
+                    {
+                      "type": "label",
+                      "id": "sys_agent_reply",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "width": "100%",
+                        "height": "108dp"
+                      },
+                      "commonProps": {
+                        "clickable": true,
+                        "scrollable": true
+                      },
+                      "style": {
+                        "textColor": "#8b9bb4",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "sys_agent_sc0_btn",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "agent_shortcut_0"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#131a2b",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_sc0_lbl",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#8b9bb4",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "sys_agent_sc1_btn",
+                  "events": [
+                    {
+                      "type": "clicked",
+                      "action": "agent_shortcut_1"
+                    }
+                  ],
+                  "style": {
+                    "bgColor": "#131a2b",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "12dp"
+                  },
+                  "placement": {
+                    "width": "90dp",
+                    "height": "36dp",
+                    "flexGrow": 0
+                  },
+                  "children": [
+                    {
+                      "type": "label",
+                      "id": "sys_agent_sc1_lbl",
+                      "labelProps": {
+                        "text": "—"
+                      },
+                      "placement": {
+                        "mode": "relative",
+                        "align": "center"
+                      },
+                      "style": {
+                        "textColor": "#8b9bb4",
+                        "fontSize": "13sp"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "container",
               "id": "sys_card_fw",
               "layout": {
                 "type": "flex",
@@ -1229,7 +1386,10 @@
                         "width": "120dp",
                         "height": "36dp"
                       },
-                      "children": [
+                                            "commonProps": {
+                        "hidden": true
+                      },
+"children": [
                         {
                           "type": "label",
                           "id": "sys_ota_upgrade_lbl",
@@ -1246,6 +1406,46 @@
                           }
                         }
                       ]
+                    },
+{
+                      "type": "button",
+                      "id": "sys_ota_reboot_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_ota_reboot"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#1d4ed8",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ota_reboot_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_reboot_now}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#eef2ff",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ],
+                      "commonProps": {
+                        "hidden": true
+                      }
                     }
                   ]
                 }
@@ -1380,7 +1580,10 @@
                         "width": "120dp",
                         "height": "36dp"
                       },
-                      "children": [
+                                            "commonProps": {
+                        "hidden": true
+                      },
+"children": [
                         {
                           "type": "label",
                           "id": "sys_ui_upgrade_lbl",
@@ -1397,6 +1600,46 @@
                           }
                         }
                       ]
+                    },
+{
+                      "type": "button",
+                      "id": "sys_ui_reboot_btn",
+                      "events": [
+                        {
+                          "type": "clicked",
+                          "action": "system_ui_reboot"
+                        }
+                      ],
+                      "style": {
+                        "bgColor": "#1d4ed8",
+                        "borderWidth": "1dp",
+                        "borderColor": "#243049",
+                        "radius": "8dp"
+                      },
+                      "placement": {
+                        "width": "120dp",
+                        "height": "36dp"
+                      },
+                      "children": [
+                        {
+                          "type": "label",
+                          "id": "sys_ui_reboot_lbl",
+                          "labelProps": {
+                            "text": "${constant.strings.sys_reboot_now}"
+                          },
+                          "placement": {
+                            "mode": "relative",
+                            "align": "center"
+                          },
+                          "style": {
+                            "textColor": "#eef2ff",
+                            "fontSize": "13sp"
+                          }
+                        }
+                      ],
+                      "commonProps": {
+                        "hidden": true
+                      }
                     }
                   ]
                 }

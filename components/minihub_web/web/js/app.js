@@ -575,6 +575,9 @@ function switchView(v) {
             else adaptersCfgLoad();
         }
     }
+    if (v === 'agent' && typeof agentInit === 'function') {
+        agentInit();
+    }
     /* The device list paints from what is already cached — a synchronous render —
      * and only then catches up over the network. Awaiting points here would hold
      * the empty grid on screen for a whole round trip.
@@ -808,6 +811,9 @@ async function loadModulesForAuth() {
     } catch (e) {}
 }
 function renderOverview() {
+    /* Polling/WS refreshes must not rebuild the view while the user is typing
+     * in an inline field (e.g. Matter commissioning panel). */
+    if (window.mhIsTyping && window.mhIsTyping(document.getElementById('content'))) return;
     const q = query.toLowerCase();
 
     if (typeof ensureDwCatalog === 'function' && typeof dwCatalog !== 'undefined' && !dwCatalog) {
@@ -872,7 +878,10 @@ function renderOverview() {
                 if (!ctaBtns) return;
                 html += '<div class="cta"><div style="font-weight:700">' + esc(lbl(mod, 'cta_logged_out_title', t('app.not_logged_in', { adapter: adapterLabel(ad) }))) + '</div>' + '<p style="color:var(--muted);margin:12px 0">' + esc(lbl(mod, 'cta_logged_out_body', '')) + '</p>' + '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center">' + ctaBtns + '</div></div>';
             }
-        } else if (!pts.filter(p => p.adapter === ad).length && hasModAction(mod, 'sync')) {
+        } else if (!pts.filter(p => p.adapter === ad).length && hasModAction(mod, 'sync') &&
+                   st.sync !== 'ok' && st.synced == null) {
+            /* A home was already synced but yielded no points: do not re-prompt
+             * "choose a home" after sync, let the user switch homes from the header. */
             const ctaFn = hasModAction(mod, 'homes') ? 'openHomePicker' : 'syncModule';
             html += '<div class="cta"><div style="font-weight:700">' + esc(fillTpl(lbl(mod, 'cta_empty_title', adapterLabel(ad) + ' · {user}'), {
                 user: st.user_id || '-'

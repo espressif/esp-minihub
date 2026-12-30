@@ -1,5 +1,5 @@
-## MiniHub MCP server. cap_mcp_server is discovered by minihub_import.cmake
-## (product claw checkout). Do not path-depend it here: Host and Mosaic
-## place esp-claw in different trees.
+## MiniHub MCP server. claw C sources live in components/minihub_claw.
 dependencies:
   espressif/cjson: "1.7.19~2"
+  minihub_claw:
+    path: ../minihub_claw

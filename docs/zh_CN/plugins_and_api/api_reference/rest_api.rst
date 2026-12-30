@@ -504,6 +504,7 @@ GET /api/system
      ``psram_total``）、``storage`` 和 ``modstore``。
    * 网络：``web_base``、``net.eth``、``net.wifi`` 和可选的 ``local_ip``。
      读取到 Wi-Fi 凭据时，``net.wifi`` 还含 ``ssid``、``password`` 和 ``has_password``。
+     ``net.wifi`` 另含 ``country``、``schan`` 和 ``nchan`` （Wi-Fi 国家码及 2.4 GHz 起始信道与信道数）。
      **请勿将未脱敏的响应写入日志或公开分享。**
    * 界面：``timezone`` （``id``、``offset_min``、``zones``）和 ``display_name``
      （Web 与 LCD 共用的显示名，空字符串表示使用默认文案）。
@@ -727,7 +728,10 @@ POST /api/net/config
    * ``dhcp`` （必填，布尔值）：``true`` 表示使用 DHCP；``false`` 表示使用静态地址。
    * ``ip``、``netmask``、``gw``：静态 IPv4 地址、子网掩码和网关。
    * ``dns``：字符串数组，前两项分别为主、备用 DNS 服务器地址。
-     不使用数组时，可分别指定 ``dns_main`` 和 ``dns_backup``。
+     不使用数组时，可分别指定 ``dns_main`` 和 ``dns_backup``。DNS 与 ``dhcp`` 相互
+     独立：无论 DHCP 还是静态模式都会保存并生效，优先于其它来源，且在 DHCP
+     续租和重启后保持生效。留空（或省略）会清除自定义 DNS：优先使用 DHCP 下发的 DNS，
+     DHCP 未下发时回退到网关 IP。DHCP 模式下留空时还会触发一次续约，以获取最新 DNS。
 
 .. container:: mh-api-block mh-api-returns
 
@@ -771,6 +775,32 @@ POST /api/net/wifi
 
    当前 STA 连接代码按以空字符结尾的字符串复制凭据，建议 SSID 不超过 31 字节，
    密码不超过 63 字节，以免截断。
+
+POST /api/net/country
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/net/country``
+
+设置 Wi-Fi 国家码，持久化到 NVS 并应用到 Wi-Fi 监管域。默认国家码为 ``CN``
+（2.4 GHz 信道 1~13），可通过 ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` 修改。
+802.11d 关闭，因此配置的监管域不会被连接 AP 的国家码覆盖。Wi-Fi 已启动时，
+STA 会重连以立即使用新信道范围。
+
+.. container:: mh-api-block mh-api-parameters
+
+   **参数（JSON 请求体，最大 512 字节）**
+
+   ``country`` （必填，字符串）
+       ISO 国家码，大小写不敏感，须为 ESP-IDF 支持的两位代码（如 ``CN``、``US``、``JP``、
+       ``DE``）或 ``01`` （全球安全模式）。
+
+.. container:: mh-api-block mh-api-returns
+
+   * **HTTP 200** — ``{"result":"ok"}`` 表示已保存并应用；失败时返回
+     ``{"result":"fail","error":"…"}``
+   * **HTTP 400** — 请求体无效、``country`` 缺失、不是字符串或不受支持
 
 .. _rest-rules:
 
@@ -817,8 +847,8 @@ GET /api/update/notes
    **返回**
 
    * **HTTP 200** —— ``firmware_version``、``firmware_note``、``web_version``、
-     ``web_note``、``ui_version`` 和 ``ui_note``。缺失的发布说明、Web 或 LCD UI
-     版本以空字符串表示。
+     ``web_note``、``ui_version``、``ui_note`` 和 ``ui_update_error``。缺失的发布说明、
+     Web 或 LCD UI 版本以空字符串表示。界面升级成功后 ``ui_update_error`` 为空。
 
 检查与安装更新
 ~~~~~~~~~~~~~~
@@ -839,7 +869,8 @@ GET /api/update/notes
 
 ``apply`` 的可选布尔值 ``force`` 默认为 ``false``。设为 ``true`` 时，固件、Web 和 LCD UI
 优先重装当前版本，找不到时选择最新的适用版本。固件更新在后台执行，进度见 :ref:`rest-ota`。
-资源、Web 和 LCD UI 更新在应答前写完文件。
+资源和 Web 更新在应答前写完文件。LCD UI 在剩余空间够放下最大单文件时原地写入；
+否则先下载到外部 LittleFS，下次启动、加载界面之前再覆盖 ``/data/ui``。
 
 使用 :ref:`登录 <rest-login>` 后取得的 Cookie：
 
@@ -1679,7 +1710,7 @@ GET /api/firmware
 ~~~~~~~~~~~~~~~~~~~
 
 ``store_server.py`` 收到 ``GET /api/assets``、``GET /api/web`` 或 ``GET /api/ui``
-时，分别扫描 ``Assets/``、``Webs/版本号/`` 或 ``LCD_UI/版本号/``，动态生成
+时，分别扫描 ``Assets/``、``Webs/版本号/`` 或 ``LCD_UI`` 下各风格与 ``_shared`` 的版本目录，动态生成
 ``minihub.deploy.index/1`` 清单，无需静态 ``index.json``。
 
 ``python3 tools/gen_deploy_index.py --deploy ROOT`` 根据 ``model/*.csv`` 和图标文件生成两份查找表：
@@ -1698,7 +1729,8 @@ GET /api/firmware
    ROOT/Assets/model/*.csv
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/<version>/...   （清单由 GET /api/web 提供）
-   ROOT/LCD_UI/<version>/...    （清单由 GET /api/ui 提供）
+   ROOT/LCD_UI/_shared/<version>/...
+   ROOT/LCD_UI/<ui style>/<version>/...    （清单由 GET /api/ui 提供）
 
 .. code-block:: bash
 
@@ -1723,6 +1755,58 @@ Hub 每小时检查设备图标。若缺少 ``/data/images/devices/TYPE.svg``，
 批量更新时，Hub 在替换文件前校验清单提供的 ``sha256``。模型文件写入 ``/data/config/model``，
 其中 ``devices.csv`` 和 ``parameters.csv`` 会触发源表合并和目录重载。Web 文件写入
 ``/data/web``，LCD UI 文件写入 ``/data/ui``。更新 LCD UI 后需重启设备。
+内部剩余空间不足时，LCD UI 可先下载到外部 LittleFS，重启后再覆盖 ``/data/ui``。
+``GET /api/update/notes`` 的 ``ui_update_error`` 在上次界面升级失败时给出原因，成功后为空字符串。
+
+.. _rest-agent-api:
+
+Agent 接口
+~~~~~~~~~~
+
+启用 ``CONFIG_MINIHUB_AGENT`` 后可用（依赖 ``CONFIG_MINIHUB_MCP_SERVER``）。
+所有接口均需会话认证。Agent 基于 esp-claw 轻量核心与进程内 MiniHub MCP 工具运行；
+``api_key``、``bot_token``、``app_secret`` 等密钥不会以明文返回。
+
+* ``GET /api/v1/agent/status`` —— 返回 ``phase``（``idle`` / ``thinking`` / ``calling_tool`` /
+  ``error``）、``llm_configured``、``active_request_id``、``last_tool``、``last_reply_preview``。
+* ``GET /api/v1/agent/config`` —— 读取 ``/data/config/agent.json``；密钥字段脱敏为
+  ``***`` 并附带 ``configured`` 布尔值。
+* ``PUT /api/v1/agent/config`` —— 合并请求体并原子写入 ``agent.json``，随即热更新
+  LLM、IM 与工具可见性。空字符串或掩码占位符表示保留已存储的密钥。
+* ``POST /api/v1/agent/chat`` —— 请求体 ``{"session_id":"web_default","message":"..."}``，
+  立即返回 **202 Accepted** 与 ``{"request_id": N, "status": "queued"}``；
+  Agent 异步执行，避免阻塞 httpd 工作线程。
+* ``GET /api/v1/agent/runs`` 与 ``GET /api/v1/agent/runs/<id>`` —— 最近 16 条运行记录
+  （``request_id``、``session_id``、``status``、``phase``、``tool_calls``、``user_text``、``reply``、``error``、``ts_ms``）。
+* ``GET /api/v1/agent/skills`` —— 已注册 Skills 列表（``id``、``summary``、``cap_groups``、``manage_mode``）。
+* ``POST /api/v1/agent/skills`` —— 请求体 ``{"id":"...","content":"---...\\n---..."}``；
+  校验 id 后写入 ``/data/agent/skills/<id>/SKILL.md`` 并发布。
+* ``DELETE /api/v1/agent/skills/<id>`` —— 删除运行时 Skill。
+
+``lcd_shortcuts`` 最多 4 条。每条含 ``id``、``label`` 和 ``prompt``；``id`` 或
+``prompt`` 为空的条目会被丢弃。带屏产品在启用 ``CONFIG_MINIHUB_AGENT`` 后，
+系统页 Agent 卡片用前两条的 ``label`` 作为按钮文字，点击后提交对应
+``prompt``。卡片显示最近一次完整回复，回复区域可上下滑动查看全文。
+``GET /api/v1/agent/status`` 的 ``last_reply_preview`` 仍只返回前 159 字节。
+文件缺失或 JSON 无效时，默认两条为 ``晚安检查`` 和 ``全屋概览``。
+Web 控制台的 **Agent** 页可编辑该列表。
+
+规则动作的 ``type`` 可为 ``agent`` 或 ``notify``，字段与执行限制见
+:doc:`/local_automation/rules_engine`。
+
+启用 ``CONFIG_MINIHUB_AGENT_IM`` 后，Web 控制台 **Agent** 页可绑定 Telegram、飞书、
+QQ 和微信。凭证保存在 ``/data/config/agent.json``。设备取得 IP 后按已保存配置重新
+连接，重启后不必重新填写密钥或再次扫码。
+
+用户在某个已启用渠道发来消息时，Agent 回复回到该会话，不会转发到其他已绑定渠道。
+LCD 快捷指令、Web 对话和未指定 IM 目标的规则运行，在微信已有最近一次入站会话时，
+也会把成功回复发到该微信会话。
+微信 ClawBot 须等用户先发一条消息，固件才能拿到回复所需的会话令牌。令牌过期后，
+须用户再发一条。QQ 单聊和群内 @ 同样须等用户先发一条消息，固件才能拿到该会话。
+
+``notify`` 发给已启用、且填写了 ``default_chat_id`` 的 Telegram 与飞书。QQ 和微信
+发给各自最近一次入站会话，尚未收到过入站时，该渠道跳过。多个渠道都可发送时，各发一条相同通知。
+QQ 重启后向该会话发送主动消息。用户若关闭了「允许主动发送」，这次通知会失败。
 
 .. _rest-http-errors:
 

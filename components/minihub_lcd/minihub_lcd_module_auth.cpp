@@ -1761,6 +1761,17 @@ void wire_overview_auth_actions(
 
 void open_home_picker()
 {
+    /* Never re-open the home picker while a sync is running or the picker is
+     * already on screen (e.g. a late overview refresh after sync ends). */
+    bool skip = false;
+    with_lvgl_lock([&]() {
+        const bool overlay_visible = s_ui.root && lv_obj_is_valid(s_ui.root) &&
+                                     !lv_obj_has_flag(s_ui.root, LV_OBJ_FLAG_HIDDEN);
+        skip = s_ui.busy || (overlay_visible && s_ui.step == Step::Homes);
+    });
+    if (skip) {
+        return;
+    }
     if (!s_ui.inited) {
         login_overlay_init();
     }

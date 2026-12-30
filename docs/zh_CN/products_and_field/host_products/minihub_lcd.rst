@@ -17,8 +17,7 @@ minihub_lcd
   **商店** 中安装 JSON 配置包和 JavaScript 插件。出厂不预装插件。
 * **消息通信与外部访问**：与 :ref:`minihub <minihub-default-features>` 一样，默认提供
   :doc:`MQTT Broker </device_connectivity/mqtt>` （TCP 端口 1883，允许匿名连接）、:doc:`REST API </plugins_and_api/api_reference/rest_api>`、
-  WebSocket 事件流和 :doc:`设备端 MCP 服务 </plugins_and_api/api_reference/mcp_api>`。绑定 :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>`
-  账号后可远程控制设备。
+  WebSocket 事件流和 :doc:`设备端 MCP 服务 </plugins_and_api/api_reference/mcp_api>`。
 * **固件与界面升级**：默认通过外部介质暂存 :doc:`固件镜像 </products_and_field/hub_firmware_upgrade>`。
   在 **系统** → **LCD UI 更新** 中可单独更新 ``/data/ui/`` 下的
   :doc:`界面资源 </products_and_field/versions>`，重启后生效。
@@ -43,7 +42,8 @@ minihub_lcd
   烧录后还需启用对应适配器。
 * **录像**：RTSP 录像（``CONFIG_MINIHUB_RTSP_CAM``）依赖 ``CONFIG_MINIHUB_USB_MSC``。
   使用前请确认开发板支持 USB 主机模式并接入 U 盘。
-* **远程访问**：将 Hub 加入 :doc:`Tailscale 私有网络 </networking_and_remote_access/tailscale>`。
+* **远程访问**：将 Hub 加入 :doc:`Tailscale 私有网络 </networking_and_remote_access/tailscale>`，或启用默认关闭的
+  :doc:`ESP RainMaker </networking_and_remote_access/rainmaker>` 桥（``CONFIG_MINIHUB_RAINMAKER=y``），绑定账号后远程控制设备。
 
 带屏产品的 ``lcd.defaults`` 关闭以太网和 Thread。启用 ``CONFIG_MINIHUB_LCD_UI``
 时须关闭 ``CONFIG_MINIHUB_NET_ETH``。如需使用 Thread 边界路由器，请选用 :doc:`/products_and_field/host_products/minihub`。

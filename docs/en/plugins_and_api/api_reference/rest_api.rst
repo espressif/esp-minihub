@@ -510,7 +510,8 @@ Hub runtime summary for Web UI and ops scripts.
      ``psram_total``), ``storage``, ``modstore``.
    * Network: ``web_base``, ``net.eth``, ``net.wifi``, optional ``local_ip``. When Wi-Fi credentials
      are readable, ``net.wifi`` also has ``ssid``, ``password``, and ``has_password``.
-     **Do not log or share unsanitized responses.**
+     ``net.wifi`` also carries ``country``, ``schan``, and ``nchan`` (Wi-Fi country code and the
+     starting 2.4 GHz channel plus channel count). **Do not log or share unsanitized responses.**
    * UI: ``timezone`` (``id``, ``offset_min``, ``zones``) and ``display_name`` (shared Web/LCD label;
      empty string uses default text).
 
@@ -738,7 +739,11 @@ Configure Ethernet or Wi-Fi IPv4 and DNS. Details: :doc:`/networking_and_remote_
    * ``dhcp`` (required, boolean): ``true`` for DHCP; ``false`` for static.
    * ``ip``, ``netmask``, ``gw``: static IPv4, mask, gateway.
    * ``dns``: string array; first two entries are primary and backup DNS. Or use ``dns_main`` and
-     ``dns_backup`` instead of an array.
+     ``dns_backup`` instead of an array. DNS is independent of ``dhcp``: it is saved and
+     applied in both DHCP and static modes, takes precedence over every other source,
+     and survives DHCP renewals and reboots. Leave empty (or omit) to clear the override
+     and use DHCP-provided DNS, falling back to the gateway IP when DHCP supplies none.
+     In DHCP mode, leaving DNS empty also triggers a renew so the latest DNS is installed.
 
 .. container:: mh-api-block mh-api-returns
 
@@ -782,6 +787,32 @@ provisioning is busy, credentials apply on next boot.
 
    Current STA code copies null-terminated strings; keep SSID within 31 bytes and password within
    63 bytes to avoid truncation.
+
+POST /api/net/country
+~~~~~~~~~~~~~~~~~~~~~
+
+.. container:: mh-api-block mh-api-command
+
+   ``POST /api/net/country``
+
+Sets the Wi-Fi country code, persists it in NVS, and applies it to the Wi-Fi regulatory domain.
+The default is ``CN`` (2.4 GHz channels 1-13); ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` changes the
+default. 802.11d is disabled, so the configured regulatory domain is not overridden by the AP's
+country IE. When Wi-Fi is already running, STA reconnects to use the new channel range immediately.
+
+.. container:: mh-api-block mh-api-parameters
+
+   **Parameters (JSON body, max 512 bytes)**
+
+   ``country`` (required, string)
+       Case-insensitive ISO country code supported by ESP-IDF (for example ``CN``, ``US``, ``JP``,
+       ``DE``), or ``01`` for world safe mode.
+
+.. container:: mh-api-block mh-api-returns
+
+   * **HTTP 200** — ``{"result":"ok"}`` when saved and applied; on failure
+     ``{"result":"fail","error":"…"}``
+   * **HTTP 400** — Invalid body, missing/non-string ``country``, or unsupported code
 
 .. _rest-rules:
 
@@ -829,7 +860,8 @@ Local firmware, Web console, and LCD UI versions and release notes; does not con
    **Returns**
 
    * **HTTP 200** — ``firmware_version``, ``firmware_note``, ``web_version``, ``web_note``,
-     ``ui_version``, ``ui_note``. Missing notes or Web/LCD versions are empty strings.
+     ``ui_version``, ``ui_note``, ``ui_update_error``. Missing notes or Web/LCD versions are
+     empty strings. ``ui_update_error`` is empty after a successful LCD UI upgrade.
 
 Check and install updates
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -850,7 +882,9 @@ Check and install updates
 
 Optional boolean ``force`` defaults ``false``. When ``true``, firmware, Web, and LCD UI prefer
 reinstalling current version, else newest applicable. Firmware update runs in background; progress:
-:ref:`rest-ota`. Asset, Web, and LCD UI writes finish before response.
+:ref:`rest-ota`. Asset and Web writes finish before response. An LCD UI apply writes
+``/data/ui`` in place when free space can hold the largest file; otherwise it stages the
+pack on external LittleFS and replaces ``/data/ui`` on the next boot, before the panel loads.
 
 With cookies from :ref:`rest-login`:
 
@@ -1677,7 +1711,7 @@ Assets, Web, and LCD UI
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 ``store_server.py`` on ``GET /api/assets``, ``GET /api/web``, or ``GET /api/ui`` scans ``Assets/``,
-``Webs/`` version directories, or ``LCD_UI/`` version directories and builds
+``Webs/`` version directories, or ``LCD_UI`` style and ``_shared`` version directories and builds
 ``minihub.deploy.index/1`` manifests dynamically; no static ``index.json``.
 
 ``python3 tools/gen_deploy_index.py --deploy ROOT`` from ``model/*.csv`` and icons:
@@ -1696,7 +1730,8 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    ROOT/Assets/model/*.csv
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/.../   (manifest at GET /api/web; one directory per published version)
-   ROOT/LCD_UI/.../    (manifest at GET /api/ui; one directory per published version)
+   ROOT/LCD_UI/_shared/<version>/...
+   ROOT/LCD_UI/<ui style>/<version>/...    (manifest at GET /api/ui)
 
 .. code-block:: bash
 
@@ -1720,6 +1755,68 @@ icons are not overwritten. Hub does not download parameter icons.
 On bulk update, Hub verifies manifest ``sha256`` before replacing files. Model files go to ``/data/config/model``;
 ``devices.csv`` and ``parameters.csv`` trigger source merge and catalog reload. Web to ``/data/web``; LCD UI to
 ``/data/ui``. LCD UI update requires device restart.
+When internal free space is too small for an in-place write, the LCD UI can stage on external
+LittleFS and replace ``/data/ui`` after reboot. ``GET /api/update/notes`` reports
+``ui_update_error`` when the last UI upgrade failed, or an empty string after success.
+
+.. _rest-agent-api:
+
+Agent API
+~~~~~~~~~
+
+Available when ``CONFIG_MINIHUB_AGENT`` is enabled (requires ``CONFIG_MINIHUB_MCP_SERVER``).
+All routes require session authentication. The Agent uses the esp-claw light core and the
+in-process MiniHub MCP tools; no LLM key or IM secret is ever returned in plaintext.
+
+* ``GET /api/v1/agent/status`` — returns ``phase`` (``idle`` / ``thinking`` / ``calling_tool`` /
+  ``error``), ``llm_configured``, ``active_request_id``, ``last_tool``, ``last_reply_preview``.
+* ``GET /api/v1/agent/config`` — reads ``/data/config/agent.json``. Secret fields are
+  masked as ``***`` and include a ``configured`` boolean.
+* ``PUT /api/v1/agent/config`` — merges the body into ``agent.json`` (atomic write) and hot-reloads
+  LLM, IM and tool visibility. Empty strings or masked placeholders keep the stored secret.
+* ``POST /api/v1/agent/chat`` — body ``{"session_id":"web_default","message":"..."}``.
+  Returns **202 Accepted** with ``{"request_id": N, "status": "queued"}`` immediately; the
+  Agent runs asynchronously so httpd workers never block on the LLM.
+* ``GET /api/v1/agent/runs`` and ``GET /api/v1/agent/runs/<id>`` — recent 16 run records
+  (``request_id``, ``session_id``, ``status``, ``phase``, ``tool_calls``, ``user_text``, ``reply``, ``error``, ``ts_ms``).
+* ``GET /api/v1/agent/skills`` — catalog entries (``id``, ``summary``, ``cap_groups``, ``manage_mode``).
+* ``POST /api/v1/agent/skills`` — body ``{"id":"...","content":"---...\\n---..."}``; validates
+  ``claw_skill_id_is_valid``, writes ``/data/agent/skills/<id>/SKILL.md`` and publishes it.
+* ``DELETE /api/v1/agent/skills/<id>`` — removes a runtime Skill.
+
+``lcd_shortcuts`` holds at most 4 entries. Each entry has ``id``, ``label``, and
+``prompt``. An entry with an empty ``id`` or ``prompt`` is dropped. On a display
+product with ``CONFIG_MINIHUB_AGENT`` enabled, the System page Agent card uses the
+first two ``label`` values as button text and submits the matching ``prompt`` on
+tap. The card shows the full last reply, and the reply area scrolls vertically.
+``GET /api/v1/agent/status`` ``last_reply_preview`` still returns only the first
+159 bytes. When the file is missing or the JSON is invalid, the two defaults are
+``晚安检查`` and ``全屋概览``. The Web console **Agent** page can edit this list.
+
+Rule actions may use ``type`` ``agent`` or ``notify``. Fields and limits are in
+:doc:`/local_automation/rules_engine`.
+
+When ``CONFIG_MINIHUB_AGENT_IM`` is enabled, the Web console **Agent** page can bind Telegram,
+Feishu, QQ and WeChat. Credentials are stored in ``/data/config/agent.json``. After the device
+has an IP address, the saved configuration reconnects those channels, so a reboot does not
+require re-entering keys or scanning the WeChat QR code again. The WeChat token is written to
+that file when the Web console reads the login status after a successful scan.
+
+When a user messages an enabled channel, the Agent reply returns to that same chat and is not
+copied to other bound channels. LCD shortcuts, Web chat, and rule runs with no IM target
+also send a successful reply to the most recent WeChat inbound chat when one is saved. WeChat ClawBot can reply only after the user sends a message,
+because the reply needs the session token from that inbound message. The firmware stores
+``chat_id`` and ``context_token`` in ``/data/agent/wechat_im_session.json``, so a reboot
+can still reply with that session. After the token expires, the user must send another
+message. QQ private chats and group @ messages store the ``c2c:`` or ``group:`` chat id in
+``/data/agent/qq_im_session.json`` after the first inbound message.
+
+``notify`` sends to every enabled Telegram or Feishu channel that has a
+``default_chat_id``. QQ and WeChat receive the text at the most recent inbound
+chat for that channel. A channel with no saved inbound session is skipped. If
+several channels qualify, each receives the same notification. After a reboot,
+QQ sends a proactive message to that chat. If the user has turned off proactive
+messages, that notification fails.
 
 .. _rest-http-errors:
 

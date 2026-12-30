@@ -19,6 +19,10 @@ static const char *TAG = "minihub_tz";
 static const char *NVS_NS = "minihub";
 static const char *NVS_KEY = "tz";
 
+/* Fresh devices start in UTC+8 (East 8); the saved NVS value still wins. */
+#define TZ_DEFAULT_ID "UTC+8"
+#define TZ_DEFAULT_OFF (8 * 60)
+
 /* One fixed offset, in minutes east of UTC: whole hours from -12 to +14, plus
  * the half and quarter hours that places actually run on. No place names and no
  * daylight saving, so a log line and a schedule agree on what the number means.
@@ -40,7 +44,7 @@ static const int TZ_PART_HOURS[] = {
      765, /*  Chatham +12:45 */
 };
 
-static char s_id[16] = "UTC";
+static char s_id[16] = TZ_DEFAULT_ID;
 static bool s_ready;
 
 /* "UTC", "UTC+8", "UTC-8", "UTC+5:30" -> minutes east. The minute field is
@@ -142,9 +146,9 @@ void minihub_tz_apply(void)
         }
         nvs_close(handle);
     }
-    int off = 0;
+    int off = TZ_DEFAULT_OFF;
     if (!off_from_id(stored, &off)) {
-        off = 0;
+        off = TZ_DEFAULT_OFF;
     }
     apply_off(off);
 }

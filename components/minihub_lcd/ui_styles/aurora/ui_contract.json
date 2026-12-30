@@ -103,13 +103,19 @@
     "SYSTEM_MAIN": "/system/system_main",
     "SYSTEM_FW": "/system/system_main/sys_metrics_1/sys_card_fw/sys_fw_val",
     "SYSTEM_WIFI": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/sys_wifi_val",
-    "SYSTEM_OTA": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_tx/sys_ota_val",
-    "SYSTEM_OTA_STATUS": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_tx/sys_ota_status",
+    "SYSTEM_OTA": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_head/sys_card_ota_tx/sys_ota_val",
+    "SYSTEM_OTA_STATUS": "/system/system_main/sys_row_update/sys_card_ota/sys_ota_status",
+    "SYSTEM_OTA_CHECK_BTN": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_head/sys_ota_btn_row/sys_ota_check_btn",
+    "SYSTEM_OTA_UPGRADE_BTN": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_head/sys_ota_btn_row/sys_ota_upgrade_btn",
+    "SYSTEM_OTA_REBOOT_BTN": "/system/system_main/sys_row_update/sys_card_ota/sys_card_ota_head/sys_ota_btn_row/sys_ota_reboot_btn",
     "SYSTEM_OTA_SEL_SD": "/system/system_main/sys_row_update/sys_card_ota/sys_ota_target_row/sys_ota_sel_sd/sys_ota_sel_sd_lbl",
     "SYSTEM_OTA_SEL_USB": "/system/system_main/sys_row_update/sys_card_ota/sys_ota_target_row/sys_ota_sel_usb/sys_ota_sel_usb_lbl",
     "SYSTEM_OTA_TARGET_HINT": "/system/system_main/sys_row_update/sys_card_ota/sys_ota_target_hint",
-    "SYSTEM_UI_VER": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_tx/sys_ui_val",
-    "SYSTEM_UI_STATUS": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_tx/sys_ui_status",
+    "SYSTEM_UI_VER": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_head/sys_card_ui_tx/sys_ui_val",
+    "SYSTEM_UI_STATUS": "/system/system_main/sys_row_update/sys_card_ui/sys_ui_status",
+    "SYSTEM_UI_CHECK_BTN": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_head/sys_ui_btn_row/sys_ui_check_btn",
+    "SYSTEM_UI_UPGRADE_BTN": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_head/sys_ui_btn_row/sys_ui_upgrade_btn",
+    "SYSTEM_UI_REBOOT_BTN": "/system/system_main/sys_row_update/sys_card_ui/sys_card_ui_head/sys_ui_btn_row/sys_ui_reboot_btn",
     "SYSTEM_UPTIME": "/system/system_main/sys_metrics_1/sys_card_uptime/sys_uptime_val",
     "SYSTEM_RAM": "/system/system_main/sys_metrics_1/sys_card_ram/sys_ram_val",
     "SYSTEM_PSRAM": "/system/system_main/sys_metrics_2/sys_card_psram/sys_psram_val",
@@ -155,6 +161,7 @@
     "RENAME_HINT": "/overview/name_modal/name_card/name_hint",
     "RENAME_TITLE": "/overview/name_modal/name_card/name_title",
     "SYSTEM_WIFI_SSID": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_ssid_input",
+    "SYSTEM_WIFI_COUNTRY": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_country_val",
     "SYSTEM_WIFI_PASS": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_pass_row/wifi_pass_input",
     "SYSTEM_WIFI_PASS_SHOW": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_pass_row/wifi_pass_show_btn/wifi_pass_show_btn_lbl",
     "SYSTEM_WIFI_OPEN": "/config/config_main/sys_grid/sys_wifi_row/sys_card_wifi/wifi_open_btn/wifi_open_btn_lbl",
@@ -246,7 +253,11 @@
     "STANDBY_ETH": "/standby/standby_net/standby_eth_cap/standby_eth",
     "STANDBY_WIFI_CAP": "/standby/standby_net/standby_wifi_cap",
     "STANDBY_ETH_CAP": "/standby/standby_net/standby_eth_cap",
-    "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl"
+    "PAIR_CLOUD_LOGIN_LBL": "/map/map_main/pair_section/pair_cloud/pair_cloud_login/pair_cloud_login_lbl",
+    "AGENT_STATUS": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_status",
+    "AGENT_REPLY": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_reply",
+    "AGENT_SHORTCUT_0_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc0_btn/sys_agent_sc0_lbl",
+    "AGENT_SHORTCUT_1_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc1_btn/sys_agent_sc1_lbl"
   },
   "view_patterns": {
     "FILTER_CHIP": {
@@ -457,6 +468,24 @@
     },
     "FORM_THEN_VAL_DD": {
       "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest/form_then_val_dd",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_TYPE": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_type",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_CMD_NEST": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_row/form_then_cmd_nest",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_MSG": {
+      "format": "/%s/form_modal/form_card/form_then_section/form_then_msg",
       "args": [
         "form_screens"
       ]
@@ -807,6 +836,8 @@
     "SYSTEM_DO_OTA": "system_do_ota",
     "SYSTEM_CHECK_UI": "system_check_ui",
     "SYSTEM_DO_UI": "system_do_ui",
+    "SYSTEM_OTA_REBOOT": "system_ota_reboot",
+    "SYSTEM_UI_REBOOT": "system_ui_reboot",
     "SYSTEM_ADAPTER_WIFI": "system_adapter_wifi",
     "SYSTEM_ADAPTER_MQTT_BROKER": "system_adapter_mqtt_broker",
     "SYSTEM_ADAPTER_THREAD": "system_adapter_thread",
@@ -855,6 +886,7 @@
     "WIFI_PASS_CHANGED": "wifi_pass_changed",
     "WIFI_PASS_SHOW_TOGGLE": "wifi_pass_show_toggle",
     "WIFI_OPEN_TOGGLE": "wifi_open_toggle",
+    "WIFI_COUNTRY_PICK": "wifi_country_pick",
     "WIFI_SAVE": "wifi_save",
     "NET_IP_CHANGED": "net_ip_changed",
     "NET_MASK_CHANGED": "net_mask_changed",
@@ -897,7 +929,9 @@
     "ETH_NET_DNS_CHANGED": "eth_net_dns_changed",
     "ETH_NET_MODE_TOGGLE": "eth_net_mode_toggle",
     "ETH_NET_SAVE": "eth_net_save",
-    "STANDBY_WAKE": "standby_wake"
+    "STANDBY_WAKE": "standby_wake",
+    "AGENT_SHORTCUT_0": "agent_shortcut_0",
+    "AGENT_SHORTCUT_1": "agent_shortcut_1"
   },
   "action_patterns": {
     "CONFIRM_OK": {
@@ -1016,6 +1050,18 @@
     },
     "FORM_CMD_PICK": {
       "format": "form_%s_cmd_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_TYPE_PICK": {
+      "format": "form_%s_then_type_pick",
+      "args": [
+        "form_screens"
+      ]
+    },
+    "FORM_THEN_MSG_CHANGED": {
+      "format": "form_%s_then_msg_changed",
       "args": [
         "form_screens"
       ]
@@ -1144,6 +1190,7 @@
     "form.name",
     "form.ops",
     "form.then_cmds",
+    "form.then_msg",
     "form.then_val",
     "form.then_val_opts",
     "form.when_params",
@@ -1175,7 +1222,9 @@
     "tz.selected",
     "wifi.pass_masked",
     "wifi.password",
-    "wifi.ssid"
+    "wifi.ssid",
+    "wifi_country.options",
+    "wifi_country.selected"
   ],
   "templates": {
     "FILTER_ADAPTER_CHIP": {

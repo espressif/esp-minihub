@@ -1,5 +1,5 @@
 # When MCP is off, register a stub so IDF can scan this directory without
-# REQUIRES cap_mcp_server (esp-claw submodule). Default is on.
+# REQUIRES minihub_claw MCP sources. Default is on.
 if(NOT CONFIG_MINIHUB_MCP_SERVER)
     idf_component_register()
     return()
@@ -8,7 +8,7 @@ endif()
 set(_MCP_REQUIRES
     minihub_core minihub_hub minihub_rules minihub_scenes minihub_config minihub_store
     minihub_module minihub_ota minihub_update minihub_net json app_update
-    cap_mcp_server mcp_mdns
+    minihub_claw
 )
 
 if(CONFIG_MINIHUB_ZIGBEE_SDK)
@@ -42,8 +42,7 @@ target_link_libraries(${COMPONENT_LIB} PUBLIC
     idf::minihub_net
     idf::json
     idf::app_update
-    idf::cap_mcp_server
-    idf::mcp_mdns)
+    idf::minihub_claw)
 if(CONFIG_MINIHUB_ZIGBEE_SDK)
     target_link_libraries(${COMPONENT_LIB} PUBLIC idf::minihub_zigbee)
 endif()

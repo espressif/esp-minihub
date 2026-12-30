@@ -21,6 +21,8 @@ Kconfig
   provisioning SoftAP.
 * ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — declares SoftAP use outside ``minihub_net``; does
   not control the provisioning SoftAP above.
+* ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` — Wi-Fi country code, default ``CN`` (2.4 GHz
+  channels 1-13).
 
 Credentials and provisioning
 ----------------------------
@@ -40,6 +42,19 @@ means unset. An existing Ethernet connection does not block Wi-Fi startup.
    the console at the new address. After reboot, the Hub uses saved credentials and
    does not reopen the provisioning hotspot.
 
+Country code and channels
+-------------------------
+
+The Wi-Fi regulatory domain defaults to country code ``CN``, which enables 2.4 GHz
+channels 1-13. 802.11d is disabled so the configured country is not overridden by the
+AP's country IE; ESP-IDF selects the allowed channels and transmit power from the code.
+
+Under **Config** → **Network** → **Wi-Fi**, select a country code and choose **Apply
+country**, or call ``POST /api/net/country``. The setting is saved to NVS; if Wi-Fi is
+already running, STA reconnects to use the new channel list. ``GET /api/system`` returns
+the active ``country``, starting channel ``schan``, and channel count ``nchan`` under
+``net.wifi``.
+
 Default route
 -------------
 
@@ -58,12 +73,21 @@ REST: network configuration
 ---------------------------
 
 Under **Config** → **Network**, choose **Ethernet** or **Wi-Fi** and set **DHCP mode**
-to **Auto** or **Manual**. For manual mode, enter IPv4 address, mask, and gateway. The
-Hub saves per-interface settings and restores them after reboot. After changing the
+to **Auto** or **Manual**. For manual mode, enter IPv4 address, mask, and gateway. DNS
+servers are configured independently of the IP mode: you can set primary and backup DNS
+in either mode, and they take precedence over every other source. The resolved order is
+custom DNS, then DHCP-provided DNS, then the gateway IP: with both DNS fields empty, the
+Hub uses the DHCP-provided servers, falling back to the gateway IP when DHCP supplies none.
+In Auto mode, saving both fields empty also triggers a DHCP renew for the latest DNS.
+The Hub saves per-interface settings and restores them after reboot. After changing the
 active interface address, reconnect at the new address.
 
+Click **Save network config** to save DHCP mode, IPv4 addresses, and DNS. In the Wi-Fi
+section, **Save Wi-Fi** saves only the SSID/password, and **Apply country** applies the
+Wi-Fi country code.
+
 Automation uses ``POST /api/net/wifi`` for Wi-Fi credentials and ``POST /api/net/config``
-for addresses. Example static Ethernet:
+for addresses and DNS. Example static Ethernet:
 
 .. code-block:: JSON
 
@@ -76,8 +100,12 @@ for addresses. Example static Ethernet:
      "dns": ["8.8.8.8", "1.1.1.1"]
    }
 
-To switch Wi-Fi to DHCP, POST ``{"iface":"wifi","dhcp":true}``. Parameters and responses
-are in :ref:`rest-net-config`.
+To switch Wi-Fi to DHCP, POST ``{"iface":"wifi","dhcp":true}``. DNS can be set in the
+same way with DHCP enabled, for example
+``{"iface":"wifi","dhcp":true,"dns":["223.5.5.5","1.1.1.1"]}``; send an empty ``dns``
+array (or empty ``dns_main``/``dns_backup``) to clear the custom override. In DHCP
+mode that also triggers a renew so the latest DNS is installed. Parameters and
+responses are in :ref:`rest-net-config`.
 
 Expected log lines
 ------------------

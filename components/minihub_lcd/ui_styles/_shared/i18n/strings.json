@@ -434,6 +434,10 @@
       "zh": "立即升级",
       "en": "Upgrade"
     },
+    "sys_reboot_now": {
+      "zh": "立即重启",
+      "en": "Reboot now"
+    },
     "sys_reboot_device": {
       "zh": "重启设备",
       "en": "Reboot"
@@ -470,9 +474,33 @@
       "zh": "正在下载界面…",
       "en": "Downloading LCD UI…"
     },
+    "sys_ui_busy_fmt": {
+      "zh": "下载界面 %d%%",
+      "en": "Downloading UI %d%%"
+    },
+    "sys_ui_busy_2step_fmt": {
+      "zh": "共2步，第%d步 %d%%",
+      "en": "Step %d/2 %d%%"
+    },
+    "sys_ui_installing": {
+      "zh": "正在安装界面…",
+      "en": "Installing UI…"
+    },
     "sys_ui_done_reboot": {
       "zh": "界面已更新，请重启",
       "en": "LCD UI updated — reboot"
+    },
+    "sys_ui_fail_media_fmt": {
+      "zh": "UI 升级失败，读取存储%s失败",
+      "en": "UI upgrade failed, cannot read storage %s"
+    },
+    "sys_ui_fail_corrupt_fmt": {
+      "zh": "UI 升级失败，文件损坏：%s",
+      "en": "UI upgrade failed, damaged file: %s"
+    },
+    "sys_ui_fail_space": {
+      "zh": "UI 升级失败，内部存储空间不足",
+      "en": "UI upgrade failed, not enough internal storage"
     },
     "sys_timezone": {
       "zh": "时区",
@@ -1326,6 +1354,10 @@
       "zh": "Wi-Fi 密码",
       "en": "Wi-Fi password"
     },
+    "wifi_country_label": {
+      "zh": "国家码（2.4 GHz 信道）",
+      "en": "Country code (2.4 GHz channels)"
+    },
     "net_cfg_label": {
       "zh": "静态 IP（关闭 DHCP 后生效）",
       "en": "Static IP (when DHCP is off)"
@@ -1681,6 +1713,26 @@
     "fav_save_fail": {
       "zh": "收藏保存失败",
       "en": "Could not save favorite"
+    },
+    "form_then_type_device": {
+      "zh": "设备动作",
+      "en": "Device action"
+    },
+    "form_then_type_notify": {
+      "zh": "发送通知",
+      "en": "Send notification"
+    },
+    "form_notify_placeholder": {
+      "zh": "通知内容（留空用默认）",
+      "en": "Message (blank = default)"
+    },
+    "rules_notify_fmt": {
+      "zh": "则：通知 %.16s",
+      "en": "Then: notify %.16s"
+    },
+    "rules_notify_empty": {
+      "zh": "则：发送通知",
+      "en": "Then: send notification"
     }
   }
 }

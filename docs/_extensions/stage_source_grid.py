@@ -31,6 +31,7 @@ LANES = [
         "minihub_core", "minihub_config", "minihub_hub", "minihub_auth",
         "minihub_adapter", "minihub_provision", "minihub_net", "minihub_tailscale",
         "minihub_ota", "minihub_vibe", "minihub_update", "minihub_mqtt_broker",
+        "minihub_agent", "minihub_claw",
     ]),
     ("Device model and UI", "设备模型与界面", [
         "minihub_device_widget", "minihub_rules", "minihub_scenes",

@@ -7,6 +7,7 @@
 #include "minihub_net.h"
 #include "minihub_net_cfg.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <netdb.h>
 #include <stdio.h>
@@ -17,8 +18,12 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 #include "sdkconfig.h"
@@ -64,6 +69,10 @@ static EventGroupHandle_t s_wifi_idle_eg;
 /* When true, STA stays disconnected and never auto-reconnects (set by an empty
  * SSID in minihub_net_set_wifi_sta). */
 static bool s_wifi_sta_disabled;
+/* Wi-Fi country code applied to the driver (false until esp_wifi_init + apply). */
+static bool s_wifi_country_applied;
+#define WIFI_COUNTRY_NVS_NS "mh_net"
+#define WIFI_COUNTRY_NVS_KEY "country"
 #endif
 
 /* Optional hooks — weak so RainMaker / web / LCD / MCP can override when linked. */
@@ -81,6 +90,10 @@ __attribute__((weak)) void minihub_lcd_request_refresh(void)
 }
 
 __attribute__((weak)) void minihub_mcp_notify_got_ip(void)
+{
+}
+
+__attribute__((weak)) void minihub_agent_notify_got_ip(void)
 {
 }
 
@@ -178,29 +191,6 @@ void minihub_net_refresh_default_netif(void)
     refresh_default_netif();
 }
 
-/** If DHCP only gave one DNS (often the router), add a public backup for resolve failures. */
-static void ensure_dns_backup(esp_netif_t *netif)
-{
-    if (!netif) {
-        return;
-    }
-    esp_netif_dns_info_t backup = {0};
-    if (esp_netif_get_dns_info(netif, ESP_NETIF_DNS_BACKUP, &backup) == ESP_OK &&
-        backup.ip.type == ESP_IPADDR_TYPE_V4 && backup.ip.u_addr.ip4.addr != 0) {
-        return;
-    }
-    /* AliDNS — better reachability than 8.8.8.8 on many CN networks. */
-    esp_netif_dns_info_t dns = {0};
-    dns.ip.type = ESP_IPADDR_TYPE_V4;
-    dns.ip.u_addr.ip4.addr = ESP_IP4TOADDR(223, 5, 5, 5);
-    esp_err_t err = esp_netif_set_dns_info(netif, ESP_NETIF_DNS_BACKUP, &dns);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "set DNS backup 223.5.5.5 failed: %s", esp_err_to_name(err));
-        return;
-    }
-    ESP_LOGI(TAG, "DNS backup set to 223.5.5.5");
-}
-
 static void on_got_ip(const char *ifname, esp_netif_t *netif)
 {
     if (s_net_eg) {
@@ -209,12 +199,14 @@ static void on_got_ip(const char *ifname, esp_netif_t *netif)
 
     refresh_default_netif();
 
-    ensure_dns_backup(netif);
+    minihub_net_cfg_reapply_dns(netif);
+    minihub_net_cfg_ensure_dns_fallback(netif);
     ESP_LOGI(TAG, "%s got IP", ifname ? ifname : "netif");
     log_netif_dns(ifname ? ifname : "netif", netif);
     minihub_rainmaker_notify_got_ip();
     (void)minihub_web_refresh_geo_async();
     minihub_mcp_notify_got_ip();
+    minihub_agent_notify_got_ip();
     minihub_tailscale_notify_got_ip();
     minihub_sntp_notify_got_ip();
     minihub_lcd_request_refresh();
@@ -260,16 +252,109 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     }
 }
 
+/* Country codes accepted by esp_wifi_set_country_code() in IDF 6.2. */
+static const char *const k_wifi_country_codes[] = {
+    "01", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CN", "CY", "CZ",
+    "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HK", "HR", "HU",
+    "IE", "IN", "IS", "IT", "JP", "KR", "LI", "LT", "LU", "LV", "MT",
+    "MX", "NL", "NO", "NZ", "PL", "PT", "RO", "SE", "SI", "SK", "TW", "US",
+};
+
+static bool wifi_country_normalize(const char *in, char out[3])
+{
+    if (!in || strlen(in) != 2) {
+        return false;
+    }
+    char cc[3] = {
+        (char)toupper((unsigned char)in[0]),
+        (char)toupper((unsigned char)in[1]),
+        '\0',
+    };
+    bool supported = false;
+    for (size_t i = 0; i < sizeof(k_wifi_country_codes) / sizeof(k_wifi_country_codes[0]); i++) {
+        if (strcmp(cc, k_wifi_country_codes[i]) == 0) {
+            supported = true;
+            break;
+        }
+    }
+    if (!supported) {
+        return false;
+    }
+    memcpy(out, cc, sizeof(cc));
+    return true;
+}
+
+static void wifi_country_load(char out[3])
+{
+    /* Kconfig default (CN, channels 1-13) unless NVS has a saved override. */
+    if (!wifi_country_normalize(CONFIG_MINIHUB_WIFI_COUNTRY_CODE, out)) {
+        memcpy(out, "CN", 3);
+    }
+    nvs_handle_t h;
+    if (nvs_open(WIFI_COUNTRY_NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    char saved[3] = {0};
+    size_t len = sizeof(saved);
+    if (nvs_get_str(h, WIFI_COUNTRY_NVS_KEY, saved, &len) == ESP_OK) {
+        char cc[3] = {0};
+        if (wifi_country_normalize(saved, cc)) {
+            memcpy(out, cc, sizeof(cc));
+        }
+    }
+    nvs_close(h);
+}
+
+static esp_err_t wifi_country_apply(const char *cc)
+{
+    wifi_country_t cur = {0};
+    if (esp_wifi_get_country(&cur) == ESP_OK &&
+        strncmp(cur.cc, cc, 2) == 0 && cur.policy == WIFI_COUNTRY_POLICY_MANUAL) {
+        s_wifi_country_applied = true;
+        ESP_LOGI(TAG, "Wi-Fi country cc=%.2s channels=%u-%u max_tx_power=%d dBm",
+                 cur.cc, (unsigned)cur.schan,
+                 (unsigned)(cur.schan + cur.nchan - 1), (int)cur.max_tx_power);
+        return ESP_OK;
+    }
+    /* 802.11d disabled => manual policy, the configured country is always used
+     * instead of being overridden by the AP's country IE. IDF's regulatory DB
+     * maps CN to channels 1-13 (SRRC). */
+    esp_err_t err = esp_wifi_set_country_code(cc, false);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_wifi_set_country_code(%.2s): %s", cc, esp_err_to_name(err));
+        return err;
+    }
+    s_wifi_country_applied = true;
+    if (esp_wifi_get_country(&cur) == ESP_OK) {
+        ESP_LOGI(TAG, "Wi-Fi country cc=%.2s channels=%u-%u max_tx_power=%d dBm",
+                 cur.cc, (unsigned)cur.schan,
+                 (unsigned)(cur.schan + cur.nchan - 1), (int)cur.max_tx_power);
+    }
+    return ESP_OK;
+}
+
 static esp_err_t ensure_wifi_driver_init(void)
 {
     wifi_mode_t mode = WIFI_MODE_NULL;
 
     if (esp_wifi_get_mode(&mode) != ESP_ERR_WIFI_NOT_INIT) {
+        if (!s_wifi_country_applied) {
+            char cc[3] = {0};
+            wifi_country_load(cc);
+            (void)wifi_country_apply(cc);
+        }
         return ESP_OK;
     }
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    return esp_wifi_init(&cfg);
+    esp_err_t err = esp_wifi_init(&cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    char cc[3] = {0};
+    wifi_country_load(cc);
+    (void)wifi_country_apply(cc);
+    return ESP_OK;
 }
 
 static esp_err_t prepare_wifi(void)
@@ -584,6 +669,8 @@ fail:
 }
 #endif /* ETH */
 
+static void dns_health_task(void *arg);
+
 esp_err_t minihub_net_init(void)
 {
     if (s_started) {
@@ -650,6 +737,9 @@ esp_err_t minihub_net_init(void)
              0
 #endif
     );
+    if (xTaskCreate(dns_health_task, "dns_health", 4096, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGW(TAG, "dns health task create failed");
+    }
     return ESP_OK;
 }
 
@@ -812,15 +902,93 @@ esp_netif_t *minihub_net_wifi_netif(void)
 #endif
 }
 
+/* Every third health tick, resolve a real hostname so a connected-but-dead
+ * Wi-Fi data plane can be detected. getaddrinfo() is the probe the stall
+ * watchdog consumes; the periodic DNS slot dump is gone. */
+static int s_last_host_gai = -1; /* -1 = no real hostname probe this tick */
+
+static void dns_health_dump(bool probe_host)
+{
+    s_last_host_gai = -1;
+    if (!probe_host) {
+        return;
+    }
+    struct addrinfo hints = {0};
+    struct addrinfo *res = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    int host_gai = getaddrinfo("minihub.espressif.com", "443", &hints, &res);
+    if (host_gai == 0 && res) {
+        freeaddrinfo(res);
+    }
+    s_last_host_gai = host_gai;
+}
+
+#if CONFIG_MINIHUB_NET_WIFI_STA
+/* Connected-but-dead Wi-Fi data plane: the STA stays associated (beacons and
+ * RSSI look fine, no STA_DISCONNECTED event) but unicast RX/TX stops, so DNS
+ * queries to both primary and fallback servers time out and TCP connects hit
+ * ETIMEDOUT. The existing event handler only reconnects on STA_DISCONNECTED,
+ * so force one when real hostname resolution fails twice in a row (~60 s).
+ * Reconnecting resets both the AP's per-station state and driver BA/RX state. */
+#define DNS_STALL_TRIGGER_FAILS 2
+#define DNS_STALL_RESET_MIN_MS  90000
+static uint8_t s_dns_fail_streak;
+static int64_t s_last_wifi_reset_us = -(int64_t)DNS_STALL_RESET_MIN_MS * 1000;
+#endif
+
+static void dns_health_task(void *arg)
+{
+    (void)arg;
+    uint32_t tick = 0;
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(10000));
+        bool probe_host = (++tick % 3) == 0;
+        /* DHCP renew does not always post GOT_IP. IDF owns the lwIP DNS
+         * callback slot, so restore custom DNS here if a renew wrote over it. */
+#if CONFIG_MINIHUB_NET_WIFI_STA
+        minihub_net_cfg_reapply_dns(s_sta_netif);
+#endif
+#if CONFIG_MINIHUB_NET_ETH
+        minihub_net_cfg_reapply_dns(minihub_net_eth_netif());
+#endif
+        dns_health_dump(probe_host);
+#if CONFIG_MINIHUB_NET_WIFI_STA
+        if (!probe_host) {
+            continue;
+        }
+        /* Shared probe result from dns_health_dump (avoid a second lookup). */
+        if (s_last_host_gai == 0) {
+            s_dns_fail_streak = 0;
+        } else if (s_last_host_gai > 0) {
+            s_dns_fail_streak++;
+        }
+        if (s_dns_fail_streak >= DNS_STALL_TRIGGER_FAILS &&
+            !s_wifi_hold_reconnect && !s_wifi_sta_disabled &&
+            netif_has_ip(s_sta_netif) &&
+            (esp_timer_get_time() - s_last_wifi_reset_us) >=
+                (int64_t)DNS_STALL_RESET_MIN_MS * 1000) {
+            s_last_wifi_reset_us = esp_timer_get_time();
+            s_dns_fail_streak = 0;
+            ESP_LOGW(TAG, "dns health: Wi-Fi data-plane stall (%u probes failed), forcing reassociation",
+                     (unsigned)DNS_STALL_TRIGGER_FAILS);
+            (void)esp_wifi_disconnect();
+        }
+#endif
+    }
+}
+
 void minihub_net_dns_probe(const char *hostname)
 {
+    dns_health_dump(false);
     esp_netif_t *netif = minihub_net_get_netif();
     if (!netif) {
         ESP_LOGW(TAG, "dns_probe: no netif with IP (hostname=%s)", hostname ? hostname : "(none)");
         return;
     }
     /* Without SET_DNS_PER_DEFAULT_NETIF, get_dns_info reads lwIP dns_getserver(). */
-    ensure_dns_backup(netif);
+    minihub_net_cfg_reapply_dns(netif);
+    minihub_net_cfg_ensure_dns_fallback(netif);
     const char *ifkey = esp_netif_get_ifkey(netif);
     log_netif_dns(ifkey ? ifkey : "netif", netif);
 
@@ -1026,7 +1194,7 @@ esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool 
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Wi-Fi set_config: %s (saved for next start)", esp_err_to_name(err));
         (void)esp_wifi_connect();
-        return ESP_OK;
+        return err;
     }
     err = esp_wifi_connect();
     if (err != ESP_OK && err != ESP_ERR_WIFI_CONN) {
@@ -1035,6 +1203,118 @@ esp_err_t minihub_net_set_wifi_sta(const char *ssid, const char *password, bool 
         ESP_LOGI(TAG, "Wi-Fi STA reconnecting to %s", ssid);
     }
     return ESP_OK;
+#endif
+}
+
+esp_err_t minihub_net_get_wifi_country(char *country, size_t country_len,
+                                       uint8_t *schan, uint8_t *nchan)
+{
+#if !CONFIG_MINIHUB_NET_WIFI_STA
+    (void)country;
+    (void)country_len;
+    (void)schan;
+    (void)nchan;
+    return ESP_ERR_NOT_SUPPORTED;
+#else
+    if (!country || country_len < 3) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    char cc[3] = {0};
+    wifi_country_load(cc);
+    uint8_t start = 1;
+    uint8_t count = 0;
+    wifi_country_t cur = {0};
+    if (s_wifi_country_applied && esp_wifi_get_country(&cur) == ESP_OK &&
+        cur.schan > 0 && cur.nchan > 0) {
+        memcpy(cc, cur.cc, 2);
+        cc[2] = '\0';
+        start = cur.schan;
+        count = cur.nchan;
+    } else if (strcmp(cc, "CN") == 0) {
+        /* Driver not started yet: CN regulatory domain is channels 1-13. */
+        count = 13;
+    }
+    strncpy(country, cc, country_len - 1);
+    country[country_len - 1] = '\0';
+    if (schan) {
+        *schan = start;
+    }
+    if (nchan) {
+        *nchan = count;
+    }
+    return ESP_OK;
+#endif
+}
+
+esp_err_t minihub_net_set_wifi_country(const char *country)
+{
+#if !CONFIG_MINIHUB_NET_WIFI_STA
+    (void)country;
+    return ESP_ERR_NOT_SUPPORTED;
+#else
+    char cc[3] = {0};
+    if (!wifi_country_normalize(country, cc)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(WIFI_COUNTRY_NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(h, WIFI_COUNTRY_NVS_KEY, cc);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    if (esp_wifi_get_mode(&mode) == ESP_ERR_WIFI_NOT_INIT) {
+        ESP_LOGI(TAG, "Wi-Fi country %s saved; applied on next start", cc);
+        return ESP_OK;
+    }
+    err = wifi_country_apply(cc);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    /* Reconnect STA so the new regulatory channel list is used immediately. */
+    if (s_wifi_started && !s_wifi_sta_disabled && !minihub_provision_busy() &&
+        (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA)) {
+        if (!s_wifi_idle_eg) {
+            s_wifi_idle_eg = xEventGroupCreate();
+        }
+        s_wifi_hold_reconnect = true;
+        if (s_wifi_idle_eg) {
+            xEventGroupClearBits(s_wifi_idle_eg, WIFI_STA_IDLE_BIT);
+        }
+        if (esp_wifi_disconnect() == ESP_OK && s_wifi_idle_eg) {
+            (void)xEventGroupWaitBits(s_wifi_idle_eg, WIFI_STA_IDLE_BIT, pdTRUE, pdTRUE,
+                                      pdMS_TO_TICKS(2000));
+        }
+        s_wifi_hold_reconnect = false;
+        (void)esp_wifi_connect();
+    }
+    ESP_LOGI(TAG, "Wi-Fi country %s applied", cc);
+    return ESP_OK;
+#endif
+}
+
+const char *const *minihub_net_wifi_country_codes(size_t *count)
+{
+#if !CONFIG_MINIHUB_NET_WIFI_STA
+    if (count) {
+        *count = 0;
+    }
+    return NULL;
+#else
+    if (count) {
+        *count = sizeof(k_wifi_country_codes) / sizeof(k_wifi_country_codes[0]);
+    }
+    return k_wifi_country_codes;
 #endif
 }
 

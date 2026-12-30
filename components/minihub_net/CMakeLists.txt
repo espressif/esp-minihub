@@ -9,3 +9,17 @@ idf_component_register(
     INCLUDE_DIRS "include"
     REQUIRES ${REQ}
 )
+
+# lwIP defaults to DNS_TABLE_SIZE=4 (also caps DNS_MAX_REQUESTS and
+# DNS_MAX_SOURCE_PORTS). Boot launches 6+ cloud clients concurrently; on a slow
+# WAN 4 pending queries saturate the table and dns_enqueue() returns ERR_MEM,
+# which netdb.c maps to EAI_FAIL(202) for every subsequent hostname. 32 slots
+# cost ~9 KB static BSS and absorb normal boot bursts.
+idf_component_get_property(_lwip_lib lwip COMPONENT_LIB)
+if(_lwip_lib AND TARGET ${_lwip_lib})
+    target_compile_definitions(${_lwip_lib} PRIVATE DNS_TABLE_SIZE=32)
+    # lwIP default is 8 in-flight tcpip input messages. Boot and IM/LLM TLS
+    # bursts enqueue more RX packets than that; 32 matches DNS_TABLE_SIZE and
+    # has no Kconfig knob.
+    target_compile_definitions(${_lwip_lib} PRIVATE MEMP_NUM_TCPIP_MSG_INPKT=32)
+endif()

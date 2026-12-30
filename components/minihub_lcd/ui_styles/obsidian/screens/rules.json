@@ -1447,6 +1447,39 @@
                   }
                 },
                 {
+                  "type": "dropdown",
+                  "id": "form_then_type",
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "form_rules_then_type_pick"
+                    }
+                  ],
+                  "placement": {
+                    "width": "100%",
+                    "height": "48dp"
+                  },
+                  "style": {
+                    "bgColor": "#0d1117",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "18dp",
+                    "padding": "6dp",
+                    "textColor": "#f2f5fa",
+                    "fontSize": "14sp"
+                  },
+                  "dropdownProps": {
+                    "selectedIndex": 0,
+                    "options": [
+                      "${constant.strings.form_then_type_device}",
+                      "${constant.strings.form_then_type_notify}"
+                    ]
+                  },
+                  "bindings": {
+                    "dropdownProps.selectedIndex": "form.index"
+                  }
+                },
+                {
                   "type": "container",
                   "id": "form_then_row",
                   "layout": {
@@ -1621,6 +1654,42 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "type": "textInput",
+                  "id": "form_then_msg",
+                  "textInputProps": {
+                    "text": "",
+                    "placeholder": "${constant.strings.form_notify_placeholder}",
+                    "maxLength": 120
+                  },
+                  "bindings": {
+                    "textInputProps.text": "form.then_msg"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "form_rules_then_msg_changed"
+                    }
+                  ],
+                  "placement": {
+                    "mode": "flow",
+                    "width": "100%",
+                    "height": "48dp",
+                    "alignSelf": "stretch"
+                  },
+                  "style": {
+                    "bgColor": "#0d1117",
+                    "borderWidth": "1dp",
+                    "borderColor": "#2c3848",
+                    "radius": "18dp",
+                    "padding": "6dp",
+                    "textColor": "#f2f5fa",
+                    "fontSize": "14sp"
+                  },
+                  "commonProps": {
+                    "hidden": true
+                  }
                 }
               ]
             },

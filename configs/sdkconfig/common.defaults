@@ -2,6 +2,10 @@
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 # CONFIG_ESP_HTTP_CLIENT_SAVE_RESPONSE_HEADERS is not set
+# Reuse persistent HTTP/TLS connections for repeated same-host clients.
+# Callers opt in with keep_alive_enable. Clients that close() before cleanup
+# stay out of the idle pool.
+CONFIG_HTTP_REUSE_ENABLE=y
 CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y
@@ -16,5 +20,22 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y
 CONFIG_LWIP_MAX_SOCKETS=50
 CONFIG_LWIP_MAX_ACTIVE_TCP=32
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=16
+# WAN TLS throughput: 5760 (4x MSS) caps in-flight bytes to ~10 KB/s on lossy
+# Wi-Fi, so 40+ KB cloud responses (miot Spec HTML) exceed short HTTP timeouts.
+# Kconfig recommends WND/MSS + 2 for the receive mailbox. TCPIP mailbox is the
+# Kconfig maximum while window scaling is on; Wi-Fi DMA RX stays at 3/6 in
+# memory.defaults because 16/32 OOMs under XIP + Zigbee + BTDM.
+CONFIG_LWIP_WND_SCALE=y
+CONFIG_LWIP_TCP_WND_DEFAULT=14360
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=12
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=14360
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=1024
+# Standby resolver installed in the last DNS slot; only used after the primary
+# (custom > DHCP > gateway) fails to answer, and preserved across DHCP renewal.
+CONFIG_LWIP_FALLBACK_DNS_SERVER_SUPPORT=y
+CONFIG_LWIP_FALLBACK_DNS_SERVER_ADDRESS="8.8.8.8"
+# Keep DNS servers per default netif (Wi-Fi STA / Ethernet); switching the
+# default netif copies that interface's servers into the global lwIP slots.
+CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y
 # Match application/minihub/sdkconfig: -Os. IDF default is DEBUG.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y

@@ -133,11 +133,21 @@ class RainMakerRecipeTest(unittest.TestCase):
                     with patch.object(firmware, "_sdkconfig_path_for_app", side_effect=str):
                         self.assertNotIn("rainmaker.defaults", firmware.sdkconfig_defaults([]))
 
-    def test_first_build_and_enabled_bridge_keep_self_claim_defaults(self):
-        self.assertTrue(firmware.rainmaker_build_enabled())
+    def test_default_off_and_enabled_bridge_keep_self_claim_defaults(self):
+        self.assertFalse(firmware.rainmaker_build_enabled())
         self.config.write_text("CONFIG_MINIHUB_RAINMAKER=y\n", encoding="utf-8")
+        self.assertTrue(firmware.rainmaker_build_enabled())
         firmware.sync_rainmaker_defaults_in_sdkconfig()
         self.assertTrue(firmware.sdkconfig_has("CONFIG_ESP_RMAKER_SELF_CLAIM"))
+
+    def test_feature_only_supplies_claim_defaults(self):
+        fragment = (
+            ROOT / "configs" / "sdkconfig" / "feature" / "rainmaker.defaults"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("CONFIG_MINIHUB_RAINMAKER=y", fragment)
+        self.assertIn("CONFIG_ESP_RMAKER_SELF_CLAIM=y", fragment)
+        with patch.object(firmware, "app_has_feature", return_value=True):
+            self.assertFalse(firmware.rainmaker_build_enabled())
 
     def test_explicit_environment_override_still_wins(self):
         self.config.write_text("CONFIG_MINIHUB_RAINMAKER=n\n", encoding="utf-8")
@@ -146,6 +156,13 @@ class RainMakerRecipeTest(unittest.TestCase):
         self.assertTrue(firmware.sdkconfig_has("CONFIG_MINIHUB_RAINMAKER"))
         os.environ["MINIHUB_BUILD_RAINMAKER"] = "0"
         self.assertFalse(firmware.rainmaker_build_enabled())
+
+    def test_environment_override_enables_fresh_tree(self):
+        self.config.unlink(missing_ok=True)
+        os.environ["MINIHUB_BUILD_RAINMAKER"] = "1"
+        firmware.sync_rainmaker_defaults_in_sdkconfig()
+        self.assertTrue(firmware.sdkconfig_has("CONFIG_MINIHUB_RAINMAKER"))
+        self.assertTrue(firmware.sdkconfig_has("CONFIG_ESP_RMAKER_SELF_CLAIM"))
 
 
 class RainMakerBootTest(unittest.TestCase):

@@ -599,6 +599,55 @@
                   ]
                 },
                 {
+                  "type": "label",
+                  "id": "wifi_country_lbl",
+                  "labelProps": {
+                    "text": "${constant.strings.wifi_country_label}"
+                  },
+                  "placement": {
+                    "width": "wrap"
+                  },
+                  "style": {
+                    "textColor": "#8b9bb4",
+                    "fontSize": "12sp"
+                  }
+                },
+                {
+                  "type": "dropdown",
+                  "id": "wifi_country_val",
+                  "bindings": {
+                    "dropdownProps.options": "wifi_country.options",
+                    "dropdownProps.selectedIndex": "wifi_country.selected"
+                  },
+                  "events": [
+                    {
+                      "type": "valueChanged",
+                      "action": "wifi_country_pick"
+                    }
+                  ],
+                  "dropdownProps": {
+                    "options": [
+                      "CN"
+                    ],
+                    "selectedIndex": 0
+                  },
+                  "placement": {
+                    "mode": "flow",
+                    "width": "100%",
+                    "height": "40dp",
+                    "alignSelf": "stretch"
+                  },
+                  "style": {
+                    "bgColor": "#0b0f1a",
+                    "borderWidth": "1dp",
+                    "borderColor": "#243049",
+                    "radius": "8dp",
+                    "padding": "6dp",
+                    "textColor": "#eef2ff",
+                    "fontSize": "14sp"
+                  }
+                },
+                {
                   "type": "container",
                   "id": "wifi_btn_row",
                   "layout": {

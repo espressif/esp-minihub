@@ -82,23 +82,10 @@ if(NOT MINIHUB_IMPORT_STORE_MODULES_DISABLED)
     endif()
 endif()
 
-# cap_mcp_server lives in esp-claw, not this repo. Do not put it in bundle yml:
-# the claw tree is a product checkout (Host submodule vs Mosaic third-party).
-# Import only cap_mcp_server (and mcp_mdns): the whole claw_capabilities tree
-# would register every cap (cap_agent_mgr → claw_cap, …) and break Host CMake.
-foreach(_mh_claw IN ITEMS
-        "${MINIHUB_CLAW_CAPABILITIES_DIR}"
-        "${CMAKE_SOURCE_DIR}/third-party/esp-claw/components/claw_capabilities"
-        "${MINIHUB_IMPORT_ROOT}/components/esp-claw/components/claw_capabilities"
-        "${MINIHUB_IMPORT_ROOT}/application/minihub/components/esp-claw/components/claw_capabilities")
-    if(_mh_claw AND EXISTS "${_mh_claw}/cap_mcp_server/CMakeLists.txt")
-        list(APPEND EXTRA_COMPONENT_DIRS "${_mh_claw}/cap_mcp_server")
-        if(EXISTS "${_mh_claw}/../common/mcp_mdns/CMakeLists.txt")
-            list(APPEND EXTRA_COMPONENT_DIRS "${_mh_claw}/../common/mcp_mdns")
-        endif()
-        break()
-    endif()
-endforeach()
+# MiniHub claw compatibility lives in components/minihub_claw (one IDF
+# component). Latest esp-claw is a clean submodule: do not import its Lua
+# MCP / agent trees, and do not add Host-only modules back into that repo.
+# components/ is already on EXTRA_COMPONENT_DIRS above.
 
 # Same gate as minihub_matter: ESP_MATTER_PATH and MINIHUB_BUILD_MATTER != 0.
 # Product opt-out: set(MINIHUB_BUILD_MATTER OFF) before this include, or env=0.
@@ -267,6 +254,23 @@ endfunction()
 
 # CONFIG_* and BUILD_COMPONENTS exist only after project().
 function(minihub_after_project)
+    # ESP32-S31 in IDF 6.2 enables Zcmp (cm.push/cm.pop) by default, unlike
+    # chips defining SOC_CPU_ZCMP_WORKAROUND. With PSRAM XIP on, this caused
+    # intermittent "Load address misaligned" (MCAUSE=4, MTVAL=0x1d, MEPC=RA in
+    # QuickJS js_parse_logical_and_or) while parsing large L2 scripts.
+    # GCC 16.1.0 has no -mno-zcmp; drop _zcmp from -march in the toolchain
+    # response files (C/C++/ASM) instead.
+    if(EXISTS "${CMAKE_BINARY_DIR}/toolchain/cflags")
+        file(STRINGS "${CMAKE_BINARY_DIR}/toolchain/cflags" _minihub_toolchain_flags)
+        foreach(_flag IN LISTS _minihub_toolchain_flags)
+            if(_flag MATCHES "^-march=.*_zcmp")
+                string(REPLACE "_zcmp" "" _flag_no_zcmp "${_flag}")
+                idf_toolchain_remove_flags(COMPILE_OPTIONS "${_flag}")
+                idf_toolchain_add_flags(COMPILE_OPTIONS "${_flag_no_zcmp}")
+            endif()
+        endforeach()
+    endif()
+
     if(NOT MINIHUB_IMPORT_STORE_MODULES_DISABLED AND CONFIG_MINIHUB_DYNAMIC_MODULES)
         include("${MINIHUB_IMPORT_ROOT}/cmake/minihub_module_so.cmake")
         minihub_register_module_sos()

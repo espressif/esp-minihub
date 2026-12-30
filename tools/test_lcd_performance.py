@@ -336,13 +336,8 @@ int main() {
     deferred.request(100);
     deferred.request(2000000); // another refresh must not postpone the probe
     assert(deferred.waiting() && !deferred.pending());
-    assert(!deferred.begin_if_idle(3000099, 5000));
-    assert(!deferred.begin_if_idle(3000100, 2999));
-    deferred.cancel_request();
-    assert(!deferred.waiting() && !deferred.begin_if_idle(4000000, 4000));
-    deferred.request(5000000);
-    deferred.request(6000000);
-    assert(deferred.begin_if_idle(8000000, 3000));
+    assert(deferred.begin(100));
+    assert(deferred.pending() && !deferred.waiting());
     deferred.cancel_request(); // leaving must not discard an in-flight result
     assert(deferred.pending() && !deferred.waiting());
     deferred.publish({{100, 40, true}, {}}, 9000000);
@@ -351,6 +346,8 @@ int main() {
     assert(!deferred.waiting());
     deferred.request(19000000);
     assert(deferred.waiting());
+    deferred.cancel_request();
+    assert(!deferred.waiting());
 }
 """
         with tempfile.TemporaryDirectory() as temp:
@@ -364,17 +361,22 @@ int main() {
         self.assertNotIn("partition_usage_cached(", system)
         self.assertNotIn("minihub_task_create_psram(", system)
         self.assertIn("s_storage_cache.request(", system)
+        self.assertIn("schedule_storage_probe_poll();", system)
         worker = body("static void storage_probe_task(void *)")
         self.assertIn("minihub_store_partition_usage(", worker)
         self.assertNotIn("with_lvgl_lock", worker)
+        self.assertIn("repaint_storage_sample();", worker)
+        repaint = body("static void repaint_storage_sample()")
+        self.assertIn("s_storage_cache.consume()", repaint)
+        self.assertIn("paint_storage_usage();", repaint)
         tick = body("static void on_second_tick()")
         self.assertIn("s_storage_cache.consume() && is_lcd_screen(LCD_SCREEN_SYSTEM)", tick)
         self.assertIn("poll_storage_probe(", tick)
         poll = body("static void poll_storage_probe()")
         self.assertIn("is_lcd_screen(LCD_SCREEN_SYSTEM)", poll)
         self.assertIn("s_storage_cache.cancel_request()", poll)
-        self.assertIn("lv_display_get_inactive_time", poll)
-        self.assertLess(poll.index("begin_if_idle("), poll.index("minihub_task_create_psram("))
+        self.assertNotIn("lv_display_get_inactive_time", poll)
+        self.assertLess(poll.index("s_storage_cache.begin("), poll.index("minihub_task_create_psram("))
 
     def test_revisit_does_not_wait_on_the_scanned_filesystem(self):
         status = body("static void refresh_ui_update_status()")

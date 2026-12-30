@@ -17,6 +17,7 @@ Kconfig
 * ``CONFIG_MINIHUB_NET_WIFI_STA`` — 编入 Wi-Fi STA 支持。运行时还需启用 ``adapters.wifi.enabled``。
 * ``CONFIG_MINIHUB_WIFI_PROVISIONING`` — Wi-Fi 启动时若找不到凭据，开启配网热点。
 * ``CONFIG_MINIHUB_NET_WIFI_SOFTAP`` — 声明产品在 ``minihub_net`` 之外使用 SoftAP，不控制上述配网热点。
+* ``CONFIG_MINIHUB_WIFI_COUNTRY_CODE`` — Wi-Fi 国家码，默认 ``CN`` （2.4 GHz 信道 1~13）。
 
 凭据与配网
 ----------
@@ -31,6 +32,16 @@ Wi-Fi 适配器优先使用 NVS 的 ``minihub_wifi`` 命名空间中保存的凭
    Hub 将凭据写入 NVS。通过配网热点保存时，Hub 会保留热点并尝试连接目标网络。
 3. 确认 STA 获得 IPv4 地址后，将电脑或手机接入目标网络，用新地址打开控制台。
    重启后，Hub 使用已保存的凭据，不再开启配网热点。
+
+国家码与信道
+------------
+
+Wi-Fi 监管域默认使用国家码 ``CN``，对应 2.4 GHz 信道 1~13。802.11d 关闭，
+因此该设置不会被所连接 AP 的国家码覆盖。
+
+在 **配置** → **网络** → **Wi-Fi** 中选择国家码并点击 **应用国家码**，或调用
+``POST /api/net/country``。设置会保存到 NVS，若 Wi-Fi 已启动则 STA 会重连以应用新的信道列表。
+``GET /api/system`` 的 ``net.wifi`` 返回当前 ``country``、起始信道 ``schan`` 和信道数 ``nchan``。
 
 默认路由
 --------
@@ -48,11 +59,15 @@ REST：网络配置
 --------------
 
 在 **配置** → **网络** 中选择 **以太网** 或 **Wi-Fi**，将 **DHCP 模式** 设为
-**自动** 或 **手动**。手动设置时填写 IPv4 地址、掩码和网关。Hub 按接口保存配置，
-重启后恢复。修改当前接口的地址后，需用新地址重新连接。
+**自动** 或 **手动**。手动设置时填写 IPv4 地址、掩码和网关。DNS 可独立于 IP 模式
+单独设置：自动和手动模式下都可以填写首选、备用 DNS，设置后优先于其它来源。
+DNS 取值顺序为：自定义 DNS > DHCP 下发的 DNS > 网关 IP，主、备 DNS 都留空时使用
+DHCP 下发的 DNS，DHCP 未下发任何 DNS 时使用网关 IP；自动模式留空时还会触发一次
+DHCP 续约以获取最新 DNS。Hub 按接口保存配置，重启后恢复。修改当前接口
+的地址后，需用新地址重新连接。
 
 自动化程序使用 ``POST /api/net/wifi`` 设置 Wi-Fi 凭据，使用 ``POST /api/net/config``
-设置地址。例如，为以太网设置静态地址：
+设置地址和 DNS。例如，为以太网设置静态地址：
 
 .. code-block:: JSON
 
@@ -65,8 +80,12 @@ REST：网络配置
      "dns": ["8.8.8.8", "1.1.1.1"]
    }
 
-要将 Wi-Fi 改为 DHCP，只需提交 ``{"iface":"wifi","dhcp":true}``。
-接口参数和返回值见 :ref:`rest-net-config`。
+要将 Wi-Fi 改为 DHCP，只需提交 ``{"iface":"wifi","dhcp":true}``。在 DHCP 模式下也
+可通过同一接口单独设置 DNS，例如
+``{"iface":"wifi","dhcp":true,"dns":["223.5.5.5","1.1.1.1"]}``；提交空 ``dns`` 数组
+（或将 ``dns_main``、``dns_backup`` 置空）可清除自定义 DNS 覆盖，并在 DHCP 模式下
+触发一次续约以获取最新 DNS。接口参数和返回值见
+:ref:`rest-net-config`。
 
 预期日志
 --------

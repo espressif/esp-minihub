@@ -12,6 +12,7 @@
 #include "cJSON.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -37,6 +38,132 @@ static const char *FW_STATE_PATH = MINIHUB_CONFIG_DIR "/update_firmware.json";
 #define MH_UPDATE_NOTE_MAX       8192
 
 static SemaphoreHandle_t s_mu;
+
+/* Byte-level LCD UI download progress, read by the LCD refresh loop. The
+ * downloader is serialized by s_mu, so only one run updates these at a time.
+ * Phase 1 = non-font files, phase 2 = font files (only when a font changed).
+ * Each phase has its own denominator so the percentage never runs ahead of
+ * the actual files being fetched.
+ * 0..99 = downloading current phase, 100 = all phases done, installing. */
+static volatile int s_ui_progress = -1;
+static volatile int s_ui_phase_cur = 0;
+static volatile int s_ui_phase_total = 0;
+static size_t s_ui_total = 0;
+static size_t s_ui_done_base = 0;
+static size_t s_ui_file_bytes = 0;
+static size_t s_ui_files_total = 0;
+static size_t s_ui_files_done = 0;
+static int s_ui_logged_pct = -1;
+static mh_update_download_progress_fn s_ui_progress_cb = NULL;
+static void ui_download_progress(size_t file_done, size_t file_total);
+
+mh_update_download_progress_fn mh_update_ui_progress_cb(void)
+{
+    return s_ui_progress_cb;
+}
+
+void mh_update_ui_progress_init(const mh_ui_plan_t *plan)
+{
+    s_ui_phase_total = plan->phase_total;
+    s_ui_phase_cur = 1;
+    s_ui_total = plan->phase1_bytes;
+    s_ui_files_total = plan->phase1_files;
+    s_ui_done_base = 0;
+    s_ui_file_bytes = 0;
+    s_ui_files_done = 0;
+    s_ui_logged_pct = -1;
+    s_ui_progress = (s_ui_total > 0) ? 0 : -1;
+    s_ui_progress_cb = ui_download_progress;
+    ESP_LOGI(TAG, "LCD UI plan: %d step(s), font changed=%d, "
+             "step1=%u B/%u file(s), step2=%u B/%u file(s)",
+             plan->phase_total, plan->font_changed ? 1 : 0,
+             (unsigned)plan->phase1_bytes, (unsigned)plan->phase1_files,
+             (unsigned)plan->phase2_bytes, (unsigned)plan->phase2_files);
+}
+
+void mh_update_ui_phase_begin(int phase, int total, size_t bytes, size_t files)
+{
+    s_ui_phase_cur = phase;
+    s_ui_phase_total = total;
+    s_ui_total = bytes;
+    s_ui_files_total = files;
+    s_ui_done_base = 0;
+    s_ui_file_bytes = 0;
+    s_ui_files_done = 0;
+    s_ui_logged_pct = -1;
+    s_ui_progress = (bytes > 0) ? 0 : 99;
+    ESP_LOGI(TAG, "LCD UI step %d/%d start (%u B, %u file(s))",
+             phase, total, (unsigned)bytes, (unsigned)files);
+}
+
+static void ui_download_progress(size_t file_done, size_t file_total)
+{
+    (void)file_total;
+    s_ui_file_bytes = file_done;
+    size_t total = s_ui_total;
+    if (total == 0) {
+        s_ui_progress = -1;
+        return;
+    }
+    size_t done = s_ui_done_base + file_done;
+    if (done > total) {
+        done = total;
+    }
+    /* 99 is the ceiling while a file is still in flight; 100 is set only
+     * after every phase passed SHA/size verification and was renamed. */
+    int pct = (int)((done * 99) / total);
+    if (pct > 99) {
+        pct = 99;
+    }
+    s_ui_progress = pct;
+    if (pct >= s_ui_logged_pct + 10) {
+        s_ui_logged_pct = pct;
+        ESP_LOGI(TAG, "LCD UI step %d/%d download %d%% (%u/%u B, file %u/%u)",
+                 s_ui_phase_cur, s_ui_phase_total, pct,
+                 (unsigned)done, (unsigned)total,
+                 (unsigned)s_ui_files_done, (unsigned)s_ui_files_total);
+    }
+}
+
+int minihub_update_ui_progress(void)
+{
+    return s_ui_progress;
+}
+
+void minihub_update_ui_phase(int *step, int *total)
+{
+    if (step) {
+        *step = (s_ui_progress < 0) ? 0 : s_ui_phase_cur;
+    }
+    if (total) {
+        *total = (s_ui_progress < 0) ? 0 : s_ui_phase_total;
+    }
+}
+
+void mh_update_ui_progress_file_done(size_t file_size)
+{
+    /* Downloaded bytes (or the file size for a local/stage reuse) complete
+     * this file within the current phase. */
+    s_ui_done_base += (s_ui_file_bytes > 0) ? s_ui_file_bytes : file_size;
+    if (s_ui_done_base > s_ui_total) {
+        s_ui_done_base = s_ui_total;
+    }
+    s_ui_file_bytes = 0;
+    s_ui_files_done++;
+    if (s_ui_files_total > 0 && s_ui_files_done >= s_ui_files_total) {
+        if (s_ui_phase_cur >= s_ui_phase_total) {
+            s_ui_progress = 100;
+            ESP_LOGI(TAG, "LCD UI step %d/%d complete (%u B), installing",
+                     s_ui_phase_cur, s_ui_phase_total, (unsigned)s_ui_done_base);
+        } else {
+            s_ui_progress = 99;
+            ESP_LOGI(TAG, "LCD UI step %d/%d complete (%u B), next step pending",
+                     s_ui_phase_cur, s_ui_phase_total, (unsigned)s_ui_done_base);
+        }
+    } else {
+        ui_download_progress(0, 0);
+    }
+}
 
 /* Strong definition of the weak symbol declared in minihub_device_widget.h: it pulls
  * the icon for a device type missing from the local registry from the deploy root.
@@ -81,6 +208,22 @@ static int err_rc(esp_err_t err)
         return (int)err;
     }
     return -((int)err);
+}
+
+static const char *kind_name(minihub_update_kind_t kind)
+{
+    switch (kind) {
+    case MINIHUB_UPDATE_FIRMWARE:
+        return "firmware";
+    case MINIHUB_UPDATE_ASSET:
+        return "asset";
+    case MINIHUB_UPDATE_WEB:
+        return "web";
+    case MINIHUB_UPDATE_UI:
+        return "ui";
+    default:
+        return "unknown";
+    }
 }
 
 static bool lock_take(void)
@@ -360,8 +503,18 @@ static esp_err_t dest_for(minihub_update_kind_t kind, const mh_update_item_t *it
         } else {
             root = MINIHUB_DW_MODEL_DIR;
         }
-    } else if (kind == MINIHUB_UPDATE_WEB || kind == MINIHUB_UPDATE_UI) {
-        root = (kind == MINIHUB_UPDATE_WEB) ? MINIHUB_WEB_DIR : MINIHUB_UI_DIR;
+    } else if (kind == MINIHUB_UPDATE_UI) {
+        char relbuf[MH_UPDATE_URL_MAX];
+        if (mh_update_ui_device_rel(item, relbuf, sizeof(relbuf)) != ESP_OK) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        int wrote_ui = snprintf(out, n, "%s/%s", MINIHUB_UI_DIR, relbuf);
+        if (wrote_ui < 0 || (size_t)wrote_ui >= n) {
+            return ESP_ERR_INVALID_SIZE;
+        }
+        return ESP_OK;
+    } else if (kind == MINIHUB_UPDATE_WEB) {
+        root = MINIHUB_WEB_DIR;
         if (item->version && item->version[0]) {
             size_t vl = strlen(item->version);
             if (strncmp(url, item->version, vl) == 0 && url[vl] == '/') {
@@ -479,7 +632,11 @@ static bool item_selected(minihub_update_kind_t kind, const mh_update_index_t *i
     if (!item->url || !item->url[0] || !mh_update_target_match(item, chip)) {
         return false;
     }
-    if (kind == MINIHUB_UPDATE_WEB || kind == MINIHUB_UPDATE_UI) {
+    if (kind == MINIHUB_UPDATE_UI) {
+        if (!mh_update_ui_item_wanted(idx, item, chip)) {
+            return false;
+        }
+    } else if (kind == MINIHUB_UPDATE_WEB) {
         if (!web_ver || !item->version || strcmp(item->version, web_ver) != 0) {
             return false;
         }
@@ -602,11 +759,72 @@ static esp_err_t apply_model_reload(const char *dest)
     return err;
 }
 
-static esp_err_t apply_files(minihub_update_kind_t kind, const char *base, const mh_update_index_t *idx,
-                             const char *chip, bool force)
+static esp_err_t apply_files_ui(const char *base, const mh_update_index_t *idx,
+                                const char *chip, bool force, const mh_ui_plan_t *plan)
 {
+    for (int phase = 1; phase <= plan->phase_total; phase++) {
+        size_t pbytes = (phase == 1) ? plan->phase1_bytes : plan->phase2_bytes;
+        size_t pfiles = (phase == 1) ? plan->phase1_files : plan->phase2_files;
+        mh_update_ui_phase_begin(phase, plan->phase_total, pbytes, pfiles);
+        for (size_t i = 0; i < idx->nitems; i++) {
+            const mh_update_item_t *item = &idx->items[i];
+            if (!mh_update_ui_item_wanted(idx, item, chip)) {
+                continue;
+            }
+            char rel[MH_UPDATE_URL_MAX];
+            esp_err_t err = mh_update_ui_device_rel(item, rel, sizeof(rel));
+            if (err != ESP_OK) {
+                return err;
+            }
+            if (plan->phase_total == 2 &&
+                mh_update_ui_is_font(rel) != (phase == 2)) {
+                continue;
+            }
+            char dest[MH_UPDATE_URL_MAX];
+            err = dest_for(MINIHUB_UPDATE_UI, item, dest, sizeof(dest));
+            if (err != ESP_OK) {
+                return err;
+            }
+            if (file_matches(dest, item) && !force) {
+                mh_update_ui_progress_file_done(item->size);
+                continue;
+            }
+            char url[MH_UPDATE_URL_MAX];
+            err = mh_update_join_url(url, sizeof(url), base, idx->base_url, item->url);
+            if (err != ESP_OK) {
+                return err;
+            }
+            char *full = minihub_net_url_with_device_queries(url, running_version());
+            if (!full) {
+                return ESP_ERR_NO_MEM;
+            }
+            ESP_LOGI(TAG, "update ui step %d/%d file %u: %s -> %s (%u B)",
+                     phase, plan->phase_total, (unsigned)(i + 1), item->url, dest,
+                     (unsigned)item->size);
+            err = mh_update_download_verified(full, dest, item->sha256, item->size,
+                                              ui_download_progress);
+            free(full);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "update ui step %d/%d file %u failed: %s",
+                         phase, plan->phase_total, (unsigned)(i + 1), esp_err_to_name(err));
+                return err;
+            }
+            mh_update_ui_progress_file_done(item->size);
+        }
+    }
+    ESP_LOGW(TAG, "LCD UI files updated under %s — reboot to reload Brookesia",
+             MINIHUB_UI_DIR);
+    return ESP_OK;
+}
+
+static esp_err_t apply_files(minihub_update_kind_t kind, const char *base, const mh_update_index_t *idx,
+                             const char *chip, bool force, const mh_ui_plan_t *plan)
+{
+    if (kind == MINIHUB_UPDATE_UI) {
+        return apply_files_ui(base, idx, chip, force, plan);
+    }
     const char *bundle_ver =
-        (kind == MINIHUB_UPDATE_WEB || kind == MINIHUB_UPDATE_UI)
+        (kind == MINIHUB_UPDATE_WEB)
             ? bundle_version_target(kind, idx, chip, force)
             : NULL;
     for (size_t i = 0; i < idx->nitems; i++) {
@@ -631,9 +849,13 @@ static esp_err_t apply_files(minihub_update_kind_t kind, const char *base, const
         if (!full) {
             return ESP_ERR_NO_MEM;
         }
-        err = mh_update_download_verified(full, dest, item->sha256, item->size);
+        ESP_LOGI(TAG, "update %s file %u: %s -> %s (%u B)",
+                 kind_name(kind), (unsigned)(i + 1), item->url, dest, (unsigned)item->size);
+        err = mh_update_download_verified(full, dest, item->sha256, item->size, NULL);
         free(full);
         if (err != ESP_OK) {
+            ESP_LOGE(TAG, "update %s file %u failed: %s",
+                     kind_name(kind), (unsigned)(i + 1), esp_err_to_name(err));
             return err;
         }
         if (kind == MINIHUB_UPDATE_ASSET) {
@@ -642,10 +864,6 @@ static esp_err_t apply_files(minihub_update_kind_t kind, const char *base, const
                 return err;
             }
         }
-    }
-    if (kind == MINIHUB_UPDATE_UI) {
-        ESP_LOGW(TAG, "LCD UI files updated under %s — reboot to reload Brookesia",
-                 MINIHUB_UI_DIR);
     }
     return ESP_OK;
 }
@@ -684,12 +902,33 @@ static int run(minihub_update_kind_t kind, const char *base_url, bool apply, boo
     if (!lock_take()) {
         return err_rc(ESP_ERR_NO_MEM);
     }
+    const int64_t t0 = esp_timer_get_time();
+    if (apply) {
+        mh_update_deadline_begin();
+        ESP_LOGI(TAG, "update %s apply start (budget %d ms)", kind_name(kind),
+                 MH_UPDATE_TOTAL_TIMEOUT_MS);
+    }
     char chip[16];
     local_chip(chip, sizeof(chip));
     mh_update_index_t idx;
     memset(&idx, 0, sizeof(idx));
     esp_err_t err = fetch_index(kind, base_url, &idx);
     int rc = 0;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "update %s index failed: %s (%d ms)", kind_name(kind),
+                 esp_err_to_name(err), (int)((esp_timer_get_time() - t0) / 1000));
+    } else {
+        ESP_LOGI(TAG, "update %s index ok: %u item(s)", kind_name(kind),
+                 (unsigned)idx.nitems);
+    }
+    mh_ui_plan_t plan;
+    memset(&plan, 0, sizeof(plan));
+    if (err == ESP_OK && apply && kind == MINIHUB_UPDATE_UI) {
+        err = mh_update_ui_plan(&idx, chip, &plan);
+        if (err == ESP_OK) {
+            mh_update_ui_progress_init(&plan);
+        }
+    }
     if (err == ESP_OK && kind == MINIHUB_UPDATE_FIRMWARE) {
         cache_running_firmware_note(&idx, chip);
     }
@@ -710,8 +949,17 @@ static int run(minihub_update_kind_t kind, const char *base_url, bool apply, boo
         }
         err = (best ? apply_firmware(base_url, best, force) : ESP_OK);
         rc = err_rc(err);
+    } else if (kind == MINIHUB_UPDATE_UI) {
+        err = mh_update_ui_apply(base_url, &idx, chip, force, &plan);
+        if (err == ESP_ERR_NOT_FINISHED) {
+            err = apply_files(kind, base_url, &idx, chip, force, &plan);
+            if (err == ESP_OK) {
+                err = mh_update_ui_sync_active();
+            }
+        }
+        rc = err_rc(err);
     } else {
-        err = apply_files(kind, base_url, &idx, chip, force);
+        err = apply_files(kind, base_url, &idx, chip, force, &plan);
         rc = err_rc(err);
         /* Icons and per-parameter styles are excluded from the bulk pass, so an
          * asset apply must fetch them per in-use device type -- otherwise the
@@ -721,6 +969,27 @@ static int run(minihub_update_kind_t kind, const char *base_url, bool apply, boo
         }
     }
     mh_update_index_free(&idx);
+    if (apply && kind == MINIHUB_UPDATE_UI) {
+        s_ui_progress_cb = NULL;
+        s_ui_progress = -1;
+        s_ui_phase_cur = 0;
+        s_ui_phase_total = 0;
+        s_ui_total = 0;
+        s_ui_done_base = 0;
+        s_ui_file_bytes = 0;
+        s_ui_files_total = 0;
+        s_ui_files_done = 0;
+        s_ui_logged_pct = -1;
+    }
+    if (apply) {
+        mh_update_deadline_end();
+        if (rc == err_rc(ESP_ERR_TIMEOUT) && kind == MINIHUB_UPDATE_UI) {
+            mh_update_ui_set_error("UI 升级失败，下载超时（5 分钟）");
+        }
+        ESP_LOGI(TAG, "update %s apply end rc=%d (%s) elapsed=%d ms", kind_name(kind),
+                 rc, (rc >= 0) ? "ok" : esp_err_to_name((esp_err_t)(-rc)),
+                 (int)((esp_timer_get_time() - t0) / 1000));
+    }
     lock_give();
     return rc;
 }
@@ -1024,6 +1293,86 @@ static char *read_web_named(const char *name, size_t cap, bool first_line)
     return read_bundle_named(MINIHUB_UPDATE_WEB, name, cap, first_line);
 }
 
+static bool ui_style_id_ok(const char *id)
+{
+    if (!id || !id[0]) {
+        return false;
+    }
+    for (size_t i = 0; id[i]; i++) {
+        char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            return false;
+        }
+        if (i >= 31) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Current packs keep the version in active.json / styles/<id>/version.txt.
+ * /data/ui/version.txt remains a fallback for older flat packs. */
+static char *read_ui_version_text(void)
+{
+    char *raw = read_text_capped(MINIHUB_UI_DIR "/active.json", 256, false);
+    if (raw) {
+        cJSON *root = cJSON_Parse(raw);
+        free(raw);
+        if (root) {
+            char *out = NULL;
+            const cJSON *ver = cJSON_GetObjectItemCaseSensitive(root, "version");
+            if (cJSON_IsString(ver) && ver->valuestring && ver->valuestring[0]) {
+                out = strdup(ver->valuestring);
+            }
+            if (!out) {
+                const cJSON *style = cJSON_GetObjectItemCaseSensitive(root, "style");
+                if (cJSON_IsString(style) && ui_style_id_ok(style->valuestring)) {
+                    char path[96];
+                    int wrote = snprintf(path, sizeof(path), MINIHUB_UI_DIR "/styles/%s/version.txt",
+                                         style->valuestring);
+                    if (wrote > 0 && (size_t)wrote < sizeof(path)) {
+                        out = read_text_capped(path, 64, true);
+                    }
+                }
+            }
+            cJSON_Delete(root);
+            if (out) {
+                return out;
+            }
+        }
+    }
+    return read_text_capped(MINIHUB_UI_VERSION_FILE, 64, true);
+}
+
+esp_err_t minihub_update_recover_ui(void)
+{
+    return mh_update_ui_recover();
+}
+
+void minihub_update_copy_ui_error(char *out, size_t n)
+{
+    mh_update_ui_copy_error(out, n);
+}
+
+bool minihub_update_ui_marker_media(char *out, size_t n)
+{
+    return mh_update_ui_marker_media(out, n);
+}
+
+void minihub_update_copy_ui_version(char *out, size_t n)
+{
+    if (!out || n == 0) {
+        return;
+    }
+    out[0] = '\0';
+    char *ver = read_ui_version_text();
+    if (!ver) {
+        return;
+    }
+    snprintf(out, n, "%s", ver);
+    free(ver);
+}
+
 static esp_err_t probe_firmware_hint(const char *base, cJSON **out)
 {
     *out = NULL;
@@ -1079,7 +1428,8 @@ static const char *bundle_version_target(minihub_update_kind_t kind, const mh_up
     if (!force || !latest) {
         return latest;
     }
-    char *cur = read_bundle_named(kind, "version.txt", 64, true);
+    char *cur = (kind == MINIHUB_UPDATE_UI) ? read_ui_version_text()
+                                           : read_bundle_named(kind, "version.txt", 64, true);
     if (!cur) {
         return latest;
     }
@@ -1113,7 +1463,8 @@ static void probe_bundle_hint(minihub_update_kind_t kind, const char *base, cJSO
     esp_err_t err = fetch_index(kind, base, &idx);
     if (err == ESP_OK) {
         const char *latest = web_version_max(&idx, chip);
-        char *cur = read_bundle_named(kind, "version.txt", 64, true);
+        char *cur = (kind == MINIHUB_UPDATE_UI) ? read_ui_version_text()
+                                               : read_bundle_named(kind, "version.txt", 64, true);
         if (latest && strcmp(ver_norm(latest), ver_norm(cur)) != 0) {
             cJSON *obj = cJSON_CreateObject();
             if (obj) {
@@ -1435,10 +1786,33 @@ cJSON *minihub_update_notes_json(void)
     free(web_ver);
     free(web_note);
 
-    char *ui_ver = read_bundle_named(MINIHUB_UPDATE_UI, "version.txt", 64, true);
+    char *ui_ver = read_ui_version_text();
     char *ui_note = read_bundle_named(MINIHUB_UPDATE_UI, "release_notes.txt", MH_UPDATE_NOTE_MAX, false);
+    if (!ui_note) {
+        char *raw = read_text_capped(MINIHUB_UI_DIR "/active.json", 256, false);
+        if (raw) {
+            cJSON *active = cJSON_Parse(raw);
+            free(raw);
+            if (active) {
+                const cJSON *style = cJSON_GetObjectItemCaseSensitive(active, "style");
+                if (cJSON_IsString(style) && ui_style_id_ok(style->valuestring)) {
+                    char path[96];
+                    int wrote = snprintf(path, sizeof(path),
+                                         MINIHUB_UI_DIR "/styles/%s/release_notes.txt",
+                                         style->valuestring);
+                    if (wrote > 0 && (size_t)wrote < sizeof(path)) {
+                        ui_note = read_text_capped(path, MH_UPDATE_NOTE_MAX, false);
+                    }
+                }
+                cJSON_Delete(active);
+            }
+        }
+    }
     cJSON_AddStringToObject(root, "ui_version", ui_ver ? ui_ver : "");
     cJSON_AddStringToObject(root, "ui_note", ui_note ? ui_note : "");
+    char ui_err[160];
+    mh_update_ui_copy_error(ui_err, sizeof(ui_err));
+    cJSON_AddStringToObject(root, "ui_update_error", ui_err);
     free(ui_ver);
     free(ui_note);
     return root;

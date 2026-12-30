@@ -1,5 +1,7 @@
-# RainMaker bridge
-CONFIG_MINIHUB_RAINMAKER=y
+# Claim settings for the RainMaker bridge. Listing the `rainmaker` feature only
+# supplies these defaults; CONFIG_MINIHUB_RAINMAKER (Kconfig default n) decides
+# whether the bridge is built. Enable it via menuconfig / saved sdkconfig or
+# MINIHUB_BUILD_RAINMAKER=1.
 CONFIG_ESP_RMAKER_SELF_CLAIM=y
 # CONFIG_ESP_RMAKER_ASSISTED_CLAIM is not set
 CONFIG_ESP_RMAKER_CLAIM_TYPE=1

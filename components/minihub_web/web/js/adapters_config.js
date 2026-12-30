@@ -190,6 +190,7 @@ function adaptersCfgRowHtml(key) {
 function adaptersCfgRender() {
     const host = document.getElementById('sys-adapters-list');
     if (!host || !adaptersCfg) return;
+    if (window.mhIsTyping && window.mhIsTyping(host)) return;
     const keys = [...new Set([...Object.keys(adaptersCfg.adapters), ...Object.keys(adaptersRuntime)])];
     keys.sort(function (a, b) {
         const ia = ADAPTER_CFG_ORDER.indexOf(a);

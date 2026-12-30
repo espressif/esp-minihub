@@ -1,6 +1,6 @@
 ---
 name: minihub-host
-description: Develop MiniHub Host firmware products (application folder, Kconfig, JSON seeds, radio stacks, OEM copy). Use when the user changes Host, app_main, partitions, sdkconfig features, adapters.json, or copies a new product from minihub; also when the console web assets do not update after app-flash, a serial port is busy during a flash, a Matter-stub build is needed, web console sessions appear to evict each other, or LCD UI styles / ui_styles packs / shell layout / active.json need editing.
+description: Develop MiniHub Host firmware products (application folder, Kconfig, JSON seeds, radio stacks, OEM copy). Use when the user changes Host, app_main, partitions, sdkconfig features, adapters.json, outbound HTTP/TLS clients, or copies a new product from minihub; also when serial logs show `Connection failed, sock < 0` or `Failed to open a new connection`, console web assets do not update after app-flash, a serial port is busy during a flash, a Matter-stub build is needed, web console sessions appear to evict each other, or LCD UI styles / ui_styles packs / shell layout / active.json need editing.
 ---
 
 # MiniHub Host
@@ -283,6 +283,52 @@ the reboot-delay root cause was `update/check`):
 
 Convert these to the async pattern when touched. Never add new blocking I/O to a
 URI handler.
+
+## Outbound HTTP/TLS clients are non-blocking
+
+Every Host (and hub-run claw) `esp_http_client` uses **non-blocking** sockets:
+`is_async = true`. Do not leave a client on the IDF default (`is_async = false`).
+
+Sync connect is the path that logs
+`HTTP_CLIENT: Connection failed, sock < 0` and
+`transport_base: Failed to open a new connection` after
+`esp-tls: Failed to open new connection in specified timeout`.
+The caller then sits in `esp_http_client_perform()` / `open()` until the TLS
+timeout. Async failure logs `Connection failed` with no `sock < 0`.
+
+Use the wait helpers in `components/minihub_core/include/minihub_http_nb.h`
+(`minihub_http_cfg_async`, `minihub_http_perform` / `open` / `fetch_headers` /
+`read` / `write` / `read_response`). They retry `ESP_ERR_HTTP_EAGAIN` and
+`-ESP_ERR_HTTP_EAGAIN` until the caller timeout. Arm each poll with the
+**remaining** deadline, not a 20 ms select. IDF async TLS copies
+`timeout_ms` at connect start and does not re-arm the CONNECTING `fd_set`
+after a timed-out `select()`. A 20 ms poll is shorter than typical WAN
+SYN-ACK RTT, so TLS never starts and ClientHello never leaves the device.
+Do **not** call `esp_http_client_read_response()` on an async client: it
+treats any `read <= 0` as end of body, and async `read` returns
+`-ESP_ERR_HTTP_EAGAIN` while data is not ready.
+
+`host.http.request` may still return a finished result to JS. The socket mode
+is still async; only the API stays synchronous. `host.http.requestAsync` already
+runs off the JS worker and must use the same async client.
+
+DNS (`getaddrinfo`) inside the first connect attempt is still synchronous.
+Claw HTTP used by this hub follows the same rule with local EAGAIN retries;
+claw must not depend on `minihub_core`. Do not patch vendored ESP-IDF for this.
+Never add a new blocking `esp_http_client_perform` / `open` / `read` / `write`.
+
+Repeated requests to the same host (JS cloud poll, IM, LLM, Store, update
+checks) set `keep_alive_enable = true` so `CONFIG_HTTP_REUSE_ENABLE` can keep
+the TLS session. After a successful complete body, `cleanup` without `close`
+so the idle pool can reuse the socket. Call `close` only on failure or when
+the body was not fully read. One-shot weather / geo / rules import stay
+short-lived. `keep_alive_enable` is also TCP keepalive; connection reuse is
+the pool, and it only keeps a handle when the server leaves the connection
+persistent. A pool hit wipes every request header, then restores `Host` and
+the default `User-Agent` the same way a fresh `esp_http_client_init` would.
+Callers may still override `User-Agent` after init. Do not leave a reused
+request without `Host`: Xiaomi Tengine answers HTML `400`, and WeChat iLink
+answers `404 page not found`.
 
 The JS worker is single-threaded too: `js_call_on_worker()` blocks its caller
 (`portMAX_DELAY` on `s_js_done`) until the job runs, and `js_async_drain()` runs

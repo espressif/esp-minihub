@@ -51,6 +51,9 @@
 #include "cap_mcp_server.h"
 #include "minihub_mcp_server.h"
 #endif
+#if CONFIG_MINIHUB_AGENT
+#include "minihub_agent.h"
+#endif
 #if CONFIG_MINIHUB_TAILSCALE
 #include "minihub_tailscale.h"
 #endif
@@ -348,6 +351,12 @@ void app_main(void)
         }
     }
 #endif
+#if CONFIG_MINIHUB_AGENT
+    err = minihub_agent_register_http(minihub_web_httpd());
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Agent HTTP register failed: %s", esp_err_to_name(err));
+    }
+#endif
 
     err = minihub_adapter_start_poll_task();
     if (err != ESP_OK) {
@@ -372,6 +381,17 @@ void app_main(void)
     minihub_mcp_set_hub_ready(true);
     if (minihub_net_has_ip()) {
         minihub_mcp_notify_got_ip();
+    }
+#endif
+#if CONFIG_MINIHUB_AGENT
+    err = minihub_agent_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Agent init failed: %s", esp_err_to_name(err));
+    } else {
+        err = minihub_agent_start();
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Agent start failed: %s", esp_err_to_name(err));
+        }
     }
 #endif
 #if CONFIG_MINIHUB_TAILSCALE

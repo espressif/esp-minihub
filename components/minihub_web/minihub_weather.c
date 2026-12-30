@@ -19,6 +19,7 @@
 #include "freertos/semphr.h"
 
 #include "minihub_geo.h"
+#include "minihub_http_nb.h"
 #include "minihub_http_worker.h"
 
 extern void minihub_lcd_request_refresh(void);
@@ -170,6 +171,7 @@ static esp_err_t weather_fetch_open_meteo(double lat, double lon, minihub_weathe
     esp_http_client_config_t cfg = {
         .url = url,
         .timeout_ms = 10000,
+        .is_async = true,
         .buffer_size = 1024,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -178,18 +180,18 @@ static esp_err_t weather_fetch_open_meteo(double lat, double lon, minihub_weathe
         return ESP_FAIL;
     }
 
-    esp_err_t err = esp_http_client_open(client, 0);
+    esp_err_t err = minihub_http_open(client, 0, cfg.timeout_ms);
     if (err == ESP_ERR_HTTP_CONNECT) {
         esp_http_client_close(client);
         vTaskDelay(pdMS_TO_TICKS(2000));
-        err = esp_http_client_open(client, 0);
+        err = minihub_http_open(client, 0, cfg.timeout_ms);
     }
     if (err != ESP_OK) {
         esp_http_client_cleanup(client);
         return err;
     }
 
-    (void)esp_http_client_fetch_headers(client);
+    (void)minihub_http_fetch_headers(client, cfg.timeout_ms);
     const int status = esp_http_client_get_status_code(client);
 
     char *body = calloc(1, WEATHER_HTTP_BUF_MAX);
@@ -201,7 +203,7 @@ static esp_err_t weather_fetch_open_meteo(double lat, double lon, minihub_weathe
 
     size_t total = 0;
     while (total < WEATHER_HTTP_BUF_MAX - 1) {
-        int r = esp_http_client_read(client, body + total, WEATHER_HTTP_BUF_MAX - 1 - total);
+        int r = minihub_http_read(client, body + total, WEATHER_HTTP_BUF_MAX - 1 - total, cfg.timeout_ms);
         if (r < 0) {
             err = ESP_FAIL;
             break;

@@ -109,6 +109,7 @@
       "sys_link": "连接状态",
       "sys_check_update": "检查更新",
       "sys_upgrade_now": "立即升级",
+      "sys_reboot_now": "立即重启",
       "sys_reboot_device": "重启设备",
       "sys_factory_device": "恢复出厂设置",
       "sys_ip": "网络地址",
@@ -118,7 +119,13 @@
       "sys_ui_idle": "点检查更新，从商店获取界面",
       "sys_ui_available": "商店有新界面",
       "sys_ui_starting": "正在下载界面…",
+      "sys_ui_busy_fmt": "下载界面 %d%%",
+      "sys_ui_busy_2step_fmt": "共2步，第%d步 %d%%",
+      "sys_ui_installing": "正在安装界面…",
       "sys_ui_done_reboot": "界面已更新，请重启",
+      "sys_ui_fail_media_fmt": "UI 升级失败，读取存储%s失败",
+      "sys_ui_fail_corrupt_fmt": "UI 升级失败，文件损坏：%s",
+      "sys_ui_fail_space": "UI 升级失败，内部存储空间不足",
       "sys_timezone": "时区",
       "sys_reboot": "重启",
       "sys_factory_reset": "恢复出厂",
@@ -332,6 +339,7 @@
       "floating_kb_close": "收起",
       "wifi_ssid_label": "Wi-Fi 名称（SSID）",
       "wifi_pass_label": "Wi-Fi 密码",
+      "wifi_country_label": "国家码（2.4 GHz 信道）",
       "net_cfg_label": "静态 IP（关闭 DHCP 后生效）",
       "sys_tz_cur_fmt": "当前 %s · %s",
       "sys_tz_cur_no_clock_fmt": "当前 %s · 时间未同步",
@@ -420,7 +428,12 @@
       "sys_sec_local_qr": "本地访问二维码",
       "sys_local_qr_hint": "手机扫码打开本地 Web 控制台",
       "fav_max": "最多收藏 4 个",
-      "fav_save_fail": "收藏保存失败"
+      "fav_save_fail": "收藏保存失败",
+      "form_then_type_device": "设备动作",
+      "form_then_type_notify": "发送通知",
+      "form_notify_placeholder": "通知内容（留空用默认）",
+      "rules_notify_fmt": "则：通知 %.16s",
+      "rules_notify_empty": "则：发送通知"
     }
   }
 }

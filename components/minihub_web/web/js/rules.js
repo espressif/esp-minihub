@@ -1719,6 +1719,8 @@ function rulesEditValidate(r) {
                 if (!th.cmd) return t('rules.err_action_fields');
             } else if (th.type === 'notify') {
                 /* message is optional */
+            } else if (th.type === 'agent') {
+                /* prompt / session_id / target_channel / target_chat_id are optional */
             } else if (th.type === 'delay') {
                 /* wait inside a step: kept while editing, stripped before saving */
             } else return t('rules.err_action_type');

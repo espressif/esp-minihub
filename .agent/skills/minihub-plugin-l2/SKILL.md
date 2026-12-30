@@ -134,11 +134,15 @@ single long job never yielded.
 
 - You **cannot** give sync its own thread: `s_ctx` is a shared singleton, so JS
   must yield cooperatively inside the same worker.
-- `host.http.request` is still **blocking** at the C layer for synchronous callers.
+- `host.http.request` still returns a finished result to the JS caller, so a
+  synchronous call waits for that one round-trip. The underlying
+  `esp_http_client` sockets are **non-blocking** (`is_async`); Host retries
+  `ESP_ERR_HTTP_EAGAIN`. Do not add a plugin path that calls blocking
+  `esp_http_client_perform` / `open` / `read`.
   The plugin-facing `host.http.requestAsync` (returns a Promise) exists so a caller
   can `await` without blocking the worker — but it only resumes because the worker
   loop drains QuickJS pending jobs (`js_jobs_drain`); see the job-queue pitfall
-  below. Each phase therefore still blocks for ~one HTTP round-trip at the C layer;
+  below. Each sync phase therefore still waits for ~one HTTP round-trip;
   the cooperative split only shrinks the monopoly from "whole sync" to "single phase".
 - Validate any such change on a real device (DUT) before merging — the worker is
   shared by all L2 modules, so a hang here freezes every JS plugin.
