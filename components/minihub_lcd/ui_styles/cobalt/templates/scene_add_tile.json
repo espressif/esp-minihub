@@ -1,0 +1,43 @@
+{
+  "type": "viewTemplate",
+  "id": "scene_add_tile",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "row",
+      "mainAlign": "center",
+      "crossAlign": "center"
+    },
+    "placement": {
+      "width": "320dp",
+      "height": "56dp"
+    },
+    "style": {
+      "bgColor": "#131a2b",
+      "borderWidth": "1dp",
+      "borderColor": "#22c55e",
+      "padding": "10dp",
+      "radius": "8dp"
+    },
+    "children": [
+      {
+        "type": "label",
+        "id": "lbl",
+        "labelProps": {
+          "text": "${constant.strings.form_scene_title}"
+        },
+        "style": {
+          "textColor": "#22c55e",
+          "fontSize": "15sp"
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "clicked",
+        "action": "scene_add_open"
+      }
+    ]
+  }
+}

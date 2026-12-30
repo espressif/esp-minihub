@@ -422,14 +422,11 @@
               ]
             },
             {
+              "commonProps": {
+                "hidden": true
+              },
               "type": "button",
               "id": "rules_add_btn",
-              "events": [
-                {
-                  "type": "clicked",
-                  "action": "rule_add_open"
-                }
-              ],
               "style": {
                 "bgColor": "#274c9e",
                 "borderWidth": "0dp",

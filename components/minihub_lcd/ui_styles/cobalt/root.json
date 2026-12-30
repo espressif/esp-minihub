@@ -7,6 +7,8 @@
     "templates/filter_chip.json",
     "templates/device_card.json",
     "templates/device_param_row.json",
+    "templates/rule_add_tile.json",
+    "templates/scene_add_tile.json",
     "templates/rule_row.json",
     "templates/scene_step.json",
     "templates/scene_action_row.json",

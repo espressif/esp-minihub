@@ -422,14 +422,11 @@
               ]
             },
             {
+              "commonProps": {
+                "hidden": true
+              },
               "type": "button",
               "id": "scenes_add_btn",
-              "events": [
-                {
-                  "type": "clicked",
-                  "action": "scene_add_open"
-                }
-              ],
               "style": {
                 "bgColor": "#274c9e",
                 "borderWidth": "0dp",
