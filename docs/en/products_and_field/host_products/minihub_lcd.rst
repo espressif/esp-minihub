@@ -3,8 +3,26 @@ minihub_lcd
 
 :link_to_translation:`zh_CN:[中文]`
 
-``application/minihub_lcd/`` is the display Host product for ESP32-S31-Korvo-1
-(``esp32_s31_korvo1``), with an 800 × 480 RGB panel and a GT1151 touch controller.
+``application/minihub_lcd/`` is the display Host product. It carries multiple
+board definitions and switches the build target with the recipes under
+``configs/sdkconfig/variants/``:
+
+* Default recipe (``variants/esp32_s31_korvo1.yml``): ESP32-S31-Korvo-1
+  (``esp32_s31_korvo1``), with an 800 × 480 RGB panel, a GT1151 touch controller,
+  and the ``halo`` UI style by default.
+* ``zx7`` recipe (``variants/zx7d00ce30s_102460.yml``): ZX7D00CE30S-102460
+  (``zx7d00ce30s_102460``), with a 1024 × 600 RGB888 panel, a GT911 touch
+  controller, LEDC backlight, and the ``obsidian`` style expanded for its
+  1024 × 600 panel.
+
+Both board definitions live under :file:`application/minihub_lcd/boards/`. The
+build script runs ``esp_board_manager`` for the ``board`` named in the active
+``manifest.yml`` and generates ``components/gen_bmgr_codes/``. Delete the old
+``sdkconfig`` automatically when switching recipes so the previous board's
+config is not reused; ``--list`` shows the board and hardware parameters of
+each recipe. To select a board for a single build without editing
+``manifest.yml``, set ``MINIHUB_BOARD=<board>``; the build also removes a saved
+``sdkconfig`` that belongs to another board.
 
 Enabled by default
 ------------------
@@ -13,7 +31,9 @@ Enabled by default
   :doc:`provisioning SoftAP </networking_and_remote_access/networking_and_routing>`. Ethernet shares pins with the RGB panel
   and cannot run at the same time.
 * **Touch UI:** The Brookesia shell shows device state, controls, rules, and scenes.
-  Under **System** → **Adapters**, view versions and toggle adapters that expose switches.
+  The default style follows the board recipe (``halo`` on Korvo-1,
+  ``obsidian`` on ZX7). Under **System** → **Adapters**, view versions and
+  toggle adapters that expose switches.
 * **Plugins:** Install JSON config packs and JavaScript plugins from the touchscreen or
   from **MiniHub Store** on the :doc:`Web console </quick_start/web_console>`. No plugins are
   preinstalled at the factory.
@@ -57,15 +77,42 @@ router, use :doc:`/products_and_field/host_products/minihub`.
 Build and flash
 ---------------
 
-The build recipe is in :file:`application/minihub_lcd/configs/sdkconfig/app.yml`.
-Do not share ``sdkconfig`` with ``minihub``.
+The build recipe (``board`` and ``features``) is in
+:file:`application/minihub_lcd/manifest.yml`. The manifest only lists the shared
+``- lcd``; the build auto-selects ``feature/lcd_<board>.defaults`` from ``board:``
+(``feature/lcd_esp32_s31_korvo1.defaults`` for Korvo-1 and
+``feature/lcd_zx7d00ce30s_102460.defaults`` for ZX7) for panel size, colour
+depth, backlight and default UI style. The
+``configs/sdkconfig/variants/esp32_s31_korvo1.yml`` and
+``configs/sdkconfig/variants/zx7d00ce30s_102460.yml`` files provide the
+per-board ``board``/``features`` overlays. Do not share ``sdkconfig`` with
+``minihub``.
 
 From the repository root, replace ``/dev/ttyUSB0`` with the board serial port, then
-build and flash a blank board:
+build and flash a blank board.
+
+Korvo-1 (default recipe):
 
 .. code-block:: bash
 
    ./tools/build_firmware.py -app minihub_lcd -p /dev/ttyUSB0 build flash monitor
+
+ZX7 (switch to the ``zx7`` recipe — the script clears the old ``sdkconfig``
+automatically — then build; restore the default recipe afterwards):
+
+.. code-block:: bash
+
+   MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --list
+   MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+   ./tools/build_firmware.py -app minihub_lcd -p /dev/ttyUSB0 build flash monitor
+   MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --restore
+
+Or select ZX7 for one build with ``MINIHUB_BOARD`` without editing
+``manifest.yml``:
+
+.. code-block:: bash
+
+   MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd -p /dev/ttyUSB0 build flash monitor
 
 Connect the Hub to Wi-Fi per :doc:`/networking_and_remote_access/networking_and_routing`, then open the Web console at the IP
 printed in the serial log.

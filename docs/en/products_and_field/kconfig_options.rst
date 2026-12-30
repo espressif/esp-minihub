@@ -13,7 +13,7 @@ Config sources and precedence
 ``tools/build_firmware.py`` assembles ``SDKCONFIG_DEFAULTS`` in this order. When the
 same symbol appears in multiple fragments, later defaults win.
 
-1. Expand ``features`` from ``application/APP/configs/sdkconfig/app.yml``. For each
+1. Expand ``features`` from ``application/APP/manifest.yml``. For each
    fragment name, load the repo file under ``configs/sdkconfig/`` first, then the
    product copy if present.
 2. Append stack, radio mode, memory, and release fragments as needed, then load

@@ -45,10 +45,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from lcd_ui_style import resolve  # noqa: E402
+from lcd_ui_style import resolve, resolve_source  # noqa: E402
 
-STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve()
-STYLE_ID = STYLE_MANIFEST["id"]
+
+def _bind_style(style: str | None = None):
+    """Split editable source (relative units) from expanded runtime manifest."""
+    source_dir, shared_dir, source_manifest = resolve_source(style)
+    _, _, expanded_manifest = resolve(style)
+    return source_dir, shared_dir, expanded_manifest, source_manifest
+
+
+STYLE_DIR, SHARED_DIR, STYLE_MANIFEST, SOURCE_MANIFEST = _bind_style()
+STYLE_ID = SOURCE_MANIFEST["id"]
 UI_DIR = STYLE_DIR
 CONTRACT = UI_DIR / "ui_contract.json"
 CPP_APP = ROOT / "components" / "minihub_lcd" / "minihub_lcd_app.cpp"
@@ -261,26 +269,31 @@ def screen_profile() -> dict:
         return float(m.group(1)) if m else default
 
     # Shell geometry now comes from the selected style manifest (the firmware
-    # generates lcd_shell_layout.gen.h from it). Fall back to the classic rail
-    # geometry for older style manifests that have no `shell` block.
+    # generates lcd_shell_layout.gen.h from it). The full panel box comes from
+    # the style's standby.panel; no resolution is repeated in this tool.
     shell = STYLE_MANIFEST.get("shell") or {}
     sidebar_box = shell.get("sidebar") or {}
     main_box = shell.get("main") or {}
+    panel = (STYLE_MANIFEST.get("standby") or {}).get("panel") or {}
     sidebar_x = int(sidebar_box.get("x", 0))
-    sidebar = int(sidebar_box.get("w", number("kShellSidebarW", 112)))
-    main_x = int(main_box.get("x", sidebar if main_box else number("kShellSidebarW", 112)))
+    sidebar = int(sidebar_box.get("w", 0))
+    main_x = int(main_box.get("x", sidebar))
     main_y = int(main_box.get("y", 0))
-    main = int(main_box.get("w", number("kShellMainW", 688)))
-    height = int(main_box.get("h", number("kShellScreenH", 480)))
+    main = int(main_box.get("w", 0))
+    height = int(main_box.get("h", 0))
     layout = shell.get("layout") or "sidebar"
-    # Grid styles draw a top channel bar in C (kChannelBarH); preview mirrors it.
+    # Grid styles draw a top channel bar in C; preview mirrors it.
     channel_h = int(number("kChannelBarH", 52)) if layout == "grid" else 0
-    # Full panel: Halo 16+768+16 × 16+448+16 → 800×480.
-    base_w = max(800, main_x + main, sidebar_x + sidebar + main)
-    base_h = max(480, main_y + height)
+    base_w = max(main_x + main, sidebar_x + sidebar, int(panel.get("w", 0)))
+    base_h = max(main_y + height, int(panel.get("h", 0)))
+    design = SOURCE_MANIFEST.get("design") or {}
+    design_w = int(design.get("w", base_w)) or int(base_w)
+    design_h = int(design.get("h", base_h)) or int(base_h)
     return {
         "base_width": int(base_w),
         "base_height": int(base_h),
+        "design_width": design_w,
+        "design_height": design_h,
         "sidebar_width": int(sidebar),
         "main_x": int(main_x),
         "main_y": int(main_y),
@@ -491,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    global STYLE_DIR, SHARED_DIR, STYLE_MANIFEST, STYLE_ID, UI_DIR, CONTRACT
+    global STYLE_DIR, SHARED_DIR, STYLE_MANIFEST, SOURCE_MANIFEST, STYLE_ID, UI_DIR, CONTRACT
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--style", help="LCD UI style id (default: MINIHUB_LCD_UI_STYLE or cobalt)")
@@ -502,8 +515,8 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.style:
-        STYLE_DIR, SHARED_DIR, STYLE_MANIFEST = resolve(args.style)
-        STYLE_ID = STYLE_MANIFEST["id"]
+        STYLE_DIR, SHARED_DIR, STYLE_MANIFEST, SOURCE_MANIFEST = _bind_style(args.style)
+        STYLE_ID = SOURCE_MANIFEST["id"]
         UI_DIR = STYLE_DIR
         CONTRACT = UI_DIR / "ui_contract.json"
 

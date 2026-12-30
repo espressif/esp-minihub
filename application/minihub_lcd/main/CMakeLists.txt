@@ -177,17 +177,14 @@ if(CONFIG_MINIHUB_LCD_UI)
     set(_MINIHUB_LCD_STYLES_ROOT "${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui_styles")
     set(_MINIHUB_LCD_SHARED_DIR "${_MINIHUB_LCD_STYLES_ROOT}/_shared")
     set(_MINIHUB_LCD_UI_VERSION "${CONFIG_MINIHUB_LCD_UI_VERSION}")
-    set(_minihub_ui_src "")
     foreach(_sid IN LISTS _MINIHUB_LCD_PACK)
         set(_sdir "${_MINIHUB_LCD_STYLES_ROOT}/${_sid}")
-        if(NOT EXISTS "${_sdir}/root.json")
-            message(FATAL_ERROR "LCD UI PACK style '${_sid}' missing root.json at ${_sdir}.")
+        if(NOT EXISTS "${_sdir}/root.json" AND NOT EXISTS "${_sdir}/variant.json")
+            message(FATAL_ERROR "LCD UI PACK style '${_sid}' missing root.json/variant.json at ${_sdir}.")
         endif()
-        file(GLOB_RECURSE _sid_src CONFIGURE_DEPENDS ${_sdir}/*)
-        list(APPEND _minihub_ui_src ${_sid_src})
     endforeach()
-    file(GLOB_RECURSE _shared_src CONFIGURE_DEPENDS ${_MINIHUB_LCD_SHARED_DIR}/*)
-    list(APPEND _minihub_ui_src ${_shared_src})
+    # Relative/variant styles expand from the whole source tree (incl. base style).
+    file(GLOB_RECURSE _minihub_ui_src CONFIGURE_DEPENDS "${_MINIHUB_LCD_STYLES_ROOT}/*")
     # Multi-pack: shared/ + styles/<id>/… + active.json=DEFAULT. Optional
     # --ui-version overrides every packed style's version.txt when set.
     set(_minify_ui_args
@@ -196,6 +193,8 @@ if(CONFIG_MINIHUB_LCD_UI)
         --shared ${_MINIHUB_LCD_SHARED_DIR}
         --dst ${MINIHUB_FS_DIR}/ui
         --default-style ${_MINIHUB_LCD_STYLE}
+        --panel-w ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES}
+        --panel-h ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES}
         -q)
     if(_MINIHUB_LCD_UI_VERSION)
         list(APPEND _minify_ui_args --ui-version "${_MINIHUB_LCD_UI_VERSION}")
@@ -210,6 +209,7 @@ if(CONFIG_MINIHUB_LCD_UI)
         COMMAND ${CMAKE_COMMAND} -E touch ${MINIHUB_FS_DIR}/ui/.stamp
         DEPENDS ${_minihub_ui_src} ${MINIHUB_REPO_ROOT}/tools/minify_lcd_ui_assets.py
                 ${MINIHUB_REPO_ROOT}/tools/lcd_ui_style.py
+                ${MINIHUB_REPO_ROOT}/tools/expand_lcd_ui_style.py
                 ${MINIHUB_REPO_ROOT}/tools/check_lcd_ui_capabilities.py
                 ${MINIHUB_REPO_ROOT}/components/minihub_lcd/ui_styles/capabilities.json
         COMMENT "Minify LCD UI packs (${_MINIHUB_LCD_PACK_CSV}; default=${_MINIHUB_LCD_STYLE})"

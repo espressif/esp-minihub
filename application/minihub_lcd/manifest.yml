@@ -3,18 +3,35 @@
 #
 # Standalone LCD-only product, NOT a variant of application/minihub:
 # MINIHUB_LCD_UI depends on !MINIHUB_NET_ETH because EMAC and the RGB LCD share
-# pin groups on esp32_s31_korvo1. Keeping the recipe here (instead of switching
-# application/minihub/configs/sdkconfig/app.yml via apply_sdkconfig_variant.sh)
-# gives the LCD build its own sdkconfig and leaves the Ethernet product intact.
+# pin groups. Keeping the recipe here gives the LCD build its own sdkconfig and
+# leaves the Ethernet product intact.
+#
+# The product serves multiple boards under boards/. `board:` selects the
+# board_manager definition and, via the feature/<name>_<board>.defaults naming
+# convention, the matching board LCD defaults (e.g. lcd_zx7d00ce30s_102460).
+# Switch panels with
+#   MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+# or for one build without editing this file:
+#   MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build
+# (variants/*.yml only hold board/features and update these two keys in place;
+# features are shared, so a manual `board:` edit alone also switches panels).
+# Touch driver dependencies belong to each board's board_devices.yaml so the
+# generated gen_bmgr_codes/idf_component.yml pulls only the selected panel's
+# driver (GT1151 for Korvo-1, GT911 for ZX7).
+#
+# MINIHUB_LCD_UI depends on !MINIHUB_NET_ETH because EMAC and the RGB LCD share
+# pin groups. Keep `eth` out of features; feature/lcd.defaults pins
+# CONFIG_MINIHUB_NET_ETH=n explicitly (the symbol defaults to y on S31).
+# Same fragment also forbids Thread (Wi-Fi + Matter vs OT BR lwip_hook clash).
 #
 # Do NOT add a `variants: lcd` section here: sync_host_manifest.py selects the
-# `_<app>_lcd` overlay whenever app.yml has the `lcd` feature, which would stack
-# an overlay on top of this already-LCD main profile.
+# `_<app>_lcd` overlay whenever `features:` includes `lcd`, which would stack an
+# overlay on top of this already-LCD main profile.
 extends: _host_base
 store_preinstall: []
 partition_table: partitions.csv
-board: esp32_s31_korvo1
-sdkconfig_features:
+board: zx7d00ce30s_102460
+features:
 - common
 - memory
 - board
@@ -30,7 +47,8 @@ components:
   require:
   - minihub_lcd
 idf_dependencies:
-  espressif/esp_lcd_touch_gt1151: '*'
+  # Touch drivers (GT1151/GT911) are declared by each board's board_devices.yaml
+  # and generated into components/gen_bmgr_codes/idf_component.yml.
   # Only gui_lvgl reaches 0.8.6. The rest of the 0.8 family resolves to
   # 0.8.2 (lib_utils, service_manager, service_display), 0.8.3
   # (gui_interface) and 0.8.5 (hal_adaptor) in the measured lock file;

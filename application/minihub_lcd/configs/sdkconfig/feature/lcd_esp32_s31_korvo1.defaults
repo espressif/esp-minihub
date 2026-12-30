@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Per-board LCD defaults: esp32_s31_korvo1 (800x480 RGB565, GT1151 touch, no
+# LEDC backlight device). Auto-selected by manifest.yml `board:` through the
+# lcd_<board>.defaults naming convention; loaded after feature/lcd.defaults.
+
+CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES=800
+CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES=480
+# CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LEDC_BACKLIGHT_IMPL is not set
+# CONFIG_LV_COLOR_DEPTH_24 is not set
+CONFIG_LV_COLOR_DEPTH_16=y

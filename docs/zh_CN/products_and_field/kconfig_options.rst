@@ -13,7 +13,7 @@ Kconfig 选项
 ``tools/build_firmware.py`` 按以下顺序生成 ``SDKCONFIG_DEFAULTS``。同一选项在多个
 片段中出现时，后面的默认值覆盖前面的默认值。
 
-1. 按 ``application/APP/configs/sdkconfig/app.yml`` 的 ``features`` 展开配置片段。
+1. 按 ``application/APP/manifest.yml`` 的 ``features`` 展开配置片段。
    同名片段先加载仓库 ``configs/sdkconfig/`` 下的文件，再加载产品目录下的文件。
 2. 按需追加协议栈、射频模式、内存和发布等配置，再加载
    ``cmake/generated/sdkconfig_stacks.gen``。

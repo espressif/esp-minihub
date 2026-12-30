@@ -1,5 +1,5 @@
 # Production log recipe. Triggered by:
-#   - app.yml features: [..., release]
+#   - manifest.yml features: [..., release]
 #   - ./tools/build_firmware.py --release ...
 # build_firmware.py also rewrites the saved application sdkconfig from this
 # file (Kconfig `select` on choice members does not flip LOG_DEFAULT_LEVEL_INFO).

@@ -72,7 +72,11 @@ struct Scheduler {
     }
 } worker;
 bool pressed, overlay, ota, off_home, s_overview_cards_pending, s_standby_active;
-struct { bool busy{}; bool pending() const { return busy; } } s_storage_cache;
+struct {
+    bool busy{}, wait{};
+    bool pending() const { return busy; }
+    bool waiting() const { return wait; }
+} s_storage_cache;
 std::atomic<bool> s_store_busy{}, s_flash_write{}, s_store_refresh_wait{}, s_refresh_queued{}, s_refresh_due{};
 struct { int64_t posted_us; } s_nav_frame;
 int pager_station_count() { return 7; }
@@ -122,7 +126,7 @@ int main() {
     assert(s_idle_warm.next == 2 && rt.mounts == 1); // config already retained
     int delay = 100;
     for (bool *gate : {&pressed, &overlay, &ota, &off_home, &s_overview_cards_pending, &s_standby_active,
-                       &s_storage_cache.busy, &web_login, &cloud_login}) {
+                       &s_storage_cache.busy, &s_storage_cache.wait, &web_login, &cloud_login}) {
         *gate = true; worker.run(delay); *gate = false;
         delay = 1000;
         assert(rt.mounts == 1 && s_idle_warm.next == 2);
@@ -267,6 +271,25 @@ int main() {
         for call in ("minihub_point_list_free(",
                      "refresh_adapter_view();", "refresh_pair_view();"):
             self.assertGreater(tiles.index(call), tiles.index("if (!reuse_empty)"))
+        empty = tiles[tiles.index("if (!have_points || count == 0)"):
+                      tiles.index("} else {")]
+        self.assertIn("dynamic_device_card_w(", empty)
+        self.assertIn("dynamic_device_card_h()", empty)
+        self.assertNotIn("lv_pct(100)", empty)
+
+    def test_navigation_and_form_close_dismiss_open_dropdowns(self):
+        """LVGL parks every dropdown list on the display screen, not the
+        Brookesia viewScreen. Leaving a page without lv_dropdown_close()
+        leaves that list visible on the next screen.
+        """
+        self.assertIn("static void close_open_dropdowns()", APP)
+        nav = body("static void run_navigation(const char *action, bool pager, int64_t posted_us)")
+        self.assertLess(nav.index("close_open_dropdowns()"),
+                        nav.index("trigger_screen_flow("))
+        form = body("static void form_close()")
+        self.assertIn("close_open_dropdowns()", form)
+        scene = body("static void scene_form_close()")
+        self.assertIn("close_open_dropdowns()", scene)
 
     def test_navigation_batches_damage_and_keeps_the_final_repaint(self):
         nav = body("static void run_navigation(const char *action, bool pager, int64_t posted_us)")
@@ -346,6 +369,20 @@ int main() {
     assert(!deferred.waiting());
     deferred.request(19000000);
     assert(deferred.waiting());
+    LcdStorageCache prewarmed;
+    prewarmed.prewarm(100);
+    assert(prewarmed.waiting() && prewarmed.background() && !prewarmed.pending());
+    prewarmed.cancel_request();
+    assert(!prewarmed.waiting() && !prewarmed.background());
+    prewarmed.prewarm(200);
+    assert(prewarmed.begin(200));
+    assert(prewarmed.pending() && !prewarmed.waiting() && !prewarmed.background());
+    prewarmed.publish({{100, 40, true}, {}}, 300);
+    assert(prewarmed.consume() && prewarmed.values.storage.used == 40);
+    assert(!prewarmed.waiting() && !prewarmed.background());
+    deferred.cancel_request();
+    deferred.request(19000000);
+    assert(deferred.waiting() && !deferred.background());
     deferred.cancel_request();
     assert(!deferred.waiting());
 }
@@ -374,9 +411,17 @@ int main() {
         self.assertIn("poll_storage_probe(", tick)
         poll = body("static void poll_storage_probe()")
         self.assertIn("is_lcd_screen(LCD_SCREEN_SYSTEM)", poll)
+        self.assertIn("s_storage_cache.background()", poll)
         self.assertIn("s_storage_cache.cancel_request()", poll)
         self.assertNotIn("lv_display_get_inactive_time", poll)
         self.assertLess(poll.index("s_storage_cache.begin("), poll.index("minihub_task_create_psram("))
+        cards = APP[APP.index("auto fill_cards ="):APP.index("post(fill_cards)")]
+        self.assertIn("s_storage_cache.prewarm(", cards)
+        self.assertIn("schedule_storage_probe_poll();", cards)
+        self.assertLess(cards.index("s_storage_cache.prewarm("),
+                        cards.index("schedule_idle_warm("))
+        warm = body("static int warm_idle_screen()")
+        self.assertIn("s_storage_cache.waiting()", warm)
 
     def test_revisit_does_not_wait_on_the_scanned_filesystem(self):
         status = body("static void refresh_ui_update_status()")

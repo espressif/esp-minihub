@@ -14,12 +14,18 @@ Usage:
 
 Apps (-app / --app; folder under application/):
   minihub         Generic Host (default; Ethernet-oriented recipe)
-  minihub_lcd     LCD-only Host (EMAC/RGB LCD pin groups are mutually exclusive)
+  minihub_lcd     LCD-only Host (default Korvo-1; EMAC/RGB LCD pin groups are mutually exclusive)
+                  ZX7 board via configs/sdkconfig/variants/zx7d00ce30s_102460.yml:
+                  MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+                  or per-build without touching manifest.yml:
+                  MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build
 
   Product = application/<app>/ (MINIHUB_APP), e.g. minihub.
   -app / --app may appear anywhere before a literal `--`, including after
   idf.py options such as -p PORT. MINIHUB_APP=<name> works too.
-  Sdkconfig recipe: application/<app>/configs/sdkconfig/app.yml
+  Board + features recipe: application/<app>/manifest.yml
+  MINIHUB_BOARD=<board> overrides the manifest `board:` for this build
+  without rewriting manifest.yml (board-suffixed fragments follow it).
 
 Stacks (lowercase, optional):
   ble_mesh | zigbee | matter | matter_bridge | thread
@@ -36,11 +42,13 @@ Flags:
   --release   Production log recipe (Warning). Loads
               configs/sdkconfig/feature/release.defaults and rewrites the
               saved application sdkconfig (Kconfig select alone does not).
-              Same effect as adding `release` to app.yml features.
+              Same effect as adding `release` to manifest.yml features.
 
 Examples:
   ./tools/build_firmware.py -app minihub build
   ./tools/build_firmware.py -app minihub_lcd --release build
+  MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build
+  MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460 && ./tools/build_firmware.py -app minihub_lcd build
   ./tools/build_firmware.py -p /dev/cu.usbserial-10 -app minihub_lcd flash monitor
   ./tools/build_firmware.py build flash monitor
   ./tools/build_firmware.py build merge
@@ -73,6 +81,8 @@ from compose_sdkconfig import (  # noqa: E402
     app_has_feature,
     expand_features,
     feature_layers,
+    minihub_board_id,
+    write_minihub_board_defaults,
 )
 
 STACKS = frozenset({"ble_mesh", "zigbee", "matter", "matter_bridge", "thread"})
@@ -167,7 +177,7 @@ def usage(code: int = 0) -> None:
   ./tools/build_firmware.py merge
   ./tools/build_firmware.py lint [-j N] [<file> ...]   (clang-tidy over the IDF build)
 
-Apps: minihub (default) | minihub_lcd (LCD-only)
+Apps: minihub (default) | minihub_lcd (Korvo-1/ZX7 LCD; switch board via configs/sdkconfig/variants/)
 Product: -app / MINIHUB_APP (application/<name>/); -app works after -p PORT,
          everywhere before a literal `--`.
 Stacks (optional): ble_mesh | zigbee | matter | matter_bridge | thread
@@ -180,6 +190,8 @@ thread and zigbee may both be linked; adapters.json decides which runs.
 Examples:
   ./tools/build_firmware.py -app minihub build
   ./tools/build_firmware.py -app minihub_lcd --release build
+  MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build
+  MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460 && ./tools/build_firmware.py -app minihub_lcd build
   ./tools/build_firmware.py -p /dev/cu.usbserial-10 -app minihub_lcd flash monitor
   ./tools/build_firmware.py build flash monitor
   ./tools/build_firmware.py build merge
@@ -749,7 +761,7 @@ def release_defaults_files() -> list[Path]:
 
 
 def release_build_enabled(cli_release: bool = False) -> bool:
-    """True when --release was passed or app.yml lists the release feature."""
+    """True when --release was passed or manifest.yml lists the release feature."""
     if cli_release:
         return True
     features, _board = app_feature_list(ROOT, APP_NAME)
@@ -993,7 +1005,7 @@ def ensure_zigbee_stack(stacks: list[str]) -> list[str]:
 
 def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
     # Do not list board_manager.defaults here. esp_board_manager 0.5+ injects it.
-    features, _board = app_feature_list(ROOT, APP_NAME)
+    features, board = app_feature_list(ROOT, APP_NAME)
     # Declaring the feature is not the enable switch: only load its claim
     # defaults when the bridge is actually on (Kconfig =y or env override).
     if rainmaker_build_enabled() and "rainmaker" not in features:
@@ -1029,6 +1041,8 @@ def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
         features.append("release")
     features.append("stacks.gen")
     paths = append_local_overrides(ROOT, APP_NAME, expand_features(ROOT, APP_NAME, features))
+    # CONFIG_MINIHUB_BOARD is derived from manifest.yml `board:` via board_ids.yml.
+    paths.append(write_minihub_board_defaults(ROOT, board))
     return ";".join(_sdkconfig_path_for_app(p) for p in paths)
 
 
@@ -1138,6 +1152,14 @@ def ensure_board_manager() -> None:
     local_boards_stale = customer_board.is_dir() and (
         str(customer_board.resolve()) not in defaults_text
     )
+    # YAML or setup_device edits must regenerate codes. Matching the board
+    # name alone left GPIO/LEDC changes out of board_manager.defaults.
+    if customer_board.is_dir() and meta.is_file():
+        gen_mtime = meta.stat().st_mtime
+        for src in customer_board.iterdir():
+            if src.is_file() and src.stat().st_mtime > gen_mtime:
+                local_boards_stale = True
+                break
     # Regenerated under another checkout (e.g. MiniHub path baked into CMakeLists).
     cmake_txt = (
         (APP_DIR / "components/gen_bmgr_codes/CMakeLists.txt").read_text(encoding="utf-8")
@@ -1145,7 +1167,14 @@ def ensure_board_manager() -> None:
         else ""
     )
     board_path_stale = bool(cmake_txt) and str(APP_DIR.resolve()) not in cmake_txt
-    if current == bmgr_name and defaults.is_file() and not local_boards_stale and not board_path_stale:
+    # esp_board_manager/Kconfig.projbuild orsources gen_codes/Kconfig.in, which
+    # lives inside managed_components and can be wiped when Component Manager
+    # re-extracts that component (e.g. on a board switch). Without it every
+    # CONFIG_ESP_BOARD_* symbol becomes unknown to Kconfig/CMake.
+    kconfig_in = APP_DIR / "managed_components/espressif__esp_board_manager/gen_codes/Kconfig.in"
+    kconfig_stale = not kconfig_in.is_file()
+    if (current == bmgr_name and defaults.is_file() and not local_boards_stale
+            and not board_path_stale and not kconfig_stale):
         return
     gen = APP_DIR / "managed_components/espressif__esp_board_manager/gen_bmgr_config_codes.py"
     if not gen.is_file():
@@ -1157,7 +1186,12 @@ def ensure_board_manager() -> None:
     print(f"Switching board manager: {current or '(none)'} -> {bmgr_name}")
     if boards_dir.is_dir():
         print(f"  customer boards: {boards_dir}")
-    subprocess.run(cmd, cwd=str(APP_DIR), check=True)
+    # The generator picks IDF 6 vs legacy RGB panel fields from IDF_PATH.
+    # Without it it emits bits_per_pixel and the build fails to compile.
+    env = dict(os.environ)
+    if not env.get("IDF_PATH"):
+        env["IDF_PATH"] = str(ROOT / "esp-idf")
+    subprocess.run(cmd, cwd=str(APP_DIR), check=True, env=env)
 
 
 def shell_bmgr_codegen() -> list[str]:
@@ -1195,6 +1229,34 @@ def shell_bmgr_codegen() -> list[str]:
     ]
 
 
+def drop_stale_board_sdkconfig() -> None:
+    """Drop a saved sdkconfig built for another board.
+
+    Kconfig keeps the previous board's panel/ESP_BOARD_* choices in sdkconfig,
+    so switching board (manifest.yml edit or MINIHUB_BOARD override) needs a
+    fresh file, like apply_sdkconfig_variant.sh does on switch.
+    """
+    sdkconfig = APP_DIR / "sdkconfig"
+    if not sdkconfig.is_file():
+        return
+    _features, board = app_feature_list(ROOT, APP_NAME)
+    expected = minihub_board_id(ROOT, board)
+    if not expected:
+        return
+    current = ""
+    for line in sdkconfig.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("CONFIG_MINIHUB_BOARD="):
+            current = line.split("=", 1)[1].strip().strip('"')
+            break
+    if current and current != expected:
+        sdkconfig.unlink()
+        print(
+            f"Removed stale application/{APP_NAME}/sdkconfig "
+            f"(board {current} -> {expected})",
+            flush=True,
+        )
+
+
 def run_build(
     stacks: list[str],
     idf_args: list[str],
@@ -1215,6 +1277,7 @@ def run_build(
         print("ERROR: no idf.py action (e.g. build / flash) and no local verb", file=sys.stderr)
         usage(2)
 
+    drop_stale_board_sdkconfig()
     stacks = drop_sdkconfig_disabled_stacks(stacks)
     stacks = ensure_matter_stack(stacks)
     stacks = ensure_thread_stack(stacks)

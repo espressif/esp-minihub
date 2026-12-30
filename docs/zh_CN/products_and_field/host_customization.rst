@@ -22,22 +22,19 @@ Host 二次开发
    ``project(myhub)``。保留 ``minihub_import.cmake`` 和 ``minihub_register_kconfig()``。
    产品发布后请保持项目名不变。使用外部暂存时，Host 会拒绝项目名不同的 OTA 镜像。
 
-2. **选择板型和构建特性**
+2. **在产品清单中统一选择板型、构建特性和组件**
 
-   编辑 ``application/myhub/configs/sdkconfig/app.yml``。``board`` 指定
-   ``esp_board_manager`` 使用的板型。保留 ``features`` 中的 ``board``，并在
-   ``configs/sdkconfig/feature/board.defaults`` 中将 ``CONFIG_MINIHUB_BOARD``
-   设为产品的板级 ID。商店和升级请求使用此 ID，留空时不发送 ``board`` 参数。
+   编辑 ``application/myhub/manifest.yml``，保留 ``extends: _host_base``，并在同一处
+   维护 ``board``、``features``、组件依赖、``partition_table`` 和 ``store_preinstall``：
+   该文件是构建配方的唯一真源。``board`` 指定 ``esp_board_manager`` 使用的板型。保留
+   ``features`` 中的 ``board``。在 ``configs/sdkconfig/board_ids.yml`` 中将板名映射到
+   商店 / OTA 的板级 ID；构建时据此生成 ``cmake/generated/minihub_board.defaults``
+   中的 ``CONFIG_MINIHUB_BOARD``。商店和升级请求使用此 ID，留空时不发送 ``board`` 参数。
 
    按硬件选择网络、分区和外设特性。协议栈和射频模式见 :doc:`/products_and_field/kconfig_options`、:doc:`/device_connectivity/radios_and_access_overview`。
-   修改分区布局后，核对生成的 ``sdkconfig`` 中的分区表文件名及 OTA 选项。
-
-3. **调整产品清单**
-
-   在 ``application/myhub/manifest.yml`` 中保留 ``extends: _host_base``，
-   按需调整组件依赖、板型和分区表元数据。只改清单中的 ``board`` 或
-   ``partition_table`` 不会切换构建配方。默认 ``store_preinstall: []`` 不预装插件，
-   预装步骤见 :doc:`/products_and_field/deployment_and_production`。
+   修改分区布局后，核对生成的 ``sdkconfig`` 中的分区表文件名及 OTA 选项。默认
+   ``store_preinstall: []`` 不预装插件，预装步骤见
+   :doc:`/products_and_field/deployment_and_production`。
 
 4. **设置出厂配置**
 
@@ -62,30 +59,31 @@ Host 二次开发
 切换构建配置（可选）
 --------------------
 
-同一产品的多个版本共用代码和产品清单，但板型或外设配置不同时，可以为每个版本保存一份构建配方。
-如果只维护一个版本，直接编辑 ``app.yml`` 即可。
+同一产品的多个版本共用代码和组件依赖，但板型或外设配置不同时，可在 ``variants/`` 下
+为每个版本保存一份仅含 ``board`` 与 ``features`` 的覆盖配方。
+如果只维护一个版本，直接编辑 ``manifest.yml`` 中的 ``board`` 与 ``features`` 即可。
+与板绑定的 capability 片段按 ``<feature>_<board>.defaults`` 命名。``features`` 只写
+``<feature>`` ，构建时会根据 ``board`` 自动加载对应片段，因此共用同一份 ``features``
+时只需修改 ``board`` 。
 
-例如，产品 ``myhub`` 有三种配置：``app1``、``app2`` 和 ``app3``。将 ``app.yml`` 复制三份，
-按下列文件名放入 ``variants/`` 目录，再按各版本的硬件调整每份配方中的 ``board`` 和 ``features``。
+例如，产品 ``myhub`` 支持 ``myhub_board_a``、``myhub_board_b`` 和 ``myhub_board_c``
+三块板。每份覆盖配方按板名命名，只包含 ``board`` 和 ``features``。
 
 .. code-block:: text
 
-   application/myhub/configs/sdkconfig/
-   ├── app.yml             # 构建时读取的当前配方
-   └── variants/
-       ├── app1.yml
-       ├── app2.yml
-       ├── app3.yml
-       └── default.yml     # 可选，供 --restore 使用
+   application/myhub/
+   ├── manifest.yml        # board + features + 组件依赖（唯一真源）
+   └── configs/sdkconfig/
+       └── variants/
+           ├── myhub_board_a.yml   # 出厂默认板
+           ├── myhub_board_b.yml
+           └── myhub_board_c.yml
 
-.. warning::
+.. note::
 
-   恢复和切换配方都会覆盖整个 ``app.yml``，不会自动备份。若修改过 ``app.yml``，请先将修改保存到
-   ``variants/`` 下对应的配方文件中。
+   切换与恢复只就地更新 ``manifest.yml`` 中的 ``board`` 和 ``features``，组件依赖、
+   注释和排版均保留；脚本还会删除旧的 ``sdkconfig``，避免 Kconfig 沿用上一块板的配置。
 
-**完整切换并重新构建（推荐）**
-
-从 ``app1`` 切换到 ``app2`` 时，建议先备份并移走旧的 ``sdkconfig``，避免沿用上一次构建的选项。
 产品目录和仓库根目录下的 ``configs/sdkconfig/local.overrides`` 仍会生效。
 请检查这两个文件，注释掉不再需要的覆盖项。配置优先级见 :doc:`/products_and_field/kconfig_options`。
 
@@ -93,33 +91,26 @@ Host 二次开发
 
 .. code-block:: bash
 
-   # 备份旧配置，首次构建时跳过
-   if [ -f application/myhub/sdkconfig ]; then
-       mv application/myhub/sdkconfig "application/myhub/sdkconfig.$(date +%Y%m%d_%H%M%S).bak"
-   fi &&
-   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh app2 && \
+   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh myhub_board_b && \
        ./tools/build_firmware.py -app myhub build
 
-``myhub`` 是产品目录名，``app2`` 是配方文件名，不带 ``.yml`` 后缀。
-切换脚本将 ``variants/app2.yml`` 复制为 ``app.yml``。要使用其他配方，将 ``app2`` 换成
-``app1`` 或 ``app3`` 即可。
+``myhub`` 是产品目录名，``myhub_board_b`` 是覆盖配方文件名，不带 ``.yml`` 后缀，
+与 ``boards/`` 下的板名一致；``--list`` 可查看每个配方对应的板名与硬件参数。
 
 **恢复默认配方（可选）**
 
-直接切换配方无需先执行 ``--restore``。要按默认配方重新构建，将上述命令中的 ``app2``
-替换为 ``--restore`` 即可。若只需恢复 ``app.yml``，执行：
+直接切换配方无需先执行 ``--restore``。``--restore`` 会应用产品的出厂默认板，
+该默认板在 ``tools/apply_sdkconfig_variant.sh`` 的 ``DEFAULT_VARIANT`` 中配置
+（自定义产品需为 ``myhub`` 增加一项），也可直接传入默认板名：
 
 .. code-block:: bash
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
-``--restore`` 将 ``variants/default.yml`` 复制为 ``app.yml``，不重置 ``sdkconfig``，
-也不恢复上一次使用的配方。
-
 板级配置
 --------
 
-自定义板型可放在 ``application/myhub/boards/`` 下。构建脚本根据 ``app.yml`` 中的
+自定义板型可放在 ``application/myhub/boards/`` 下。构建脚本根据 ``manifest.yml`` 中的
 ``board`` 调用 ``esp_board_manager``，生成 ``components/gen_bmgr_codes/``。
 不要手工修改生成文件。若需手动生成，在产品目录下执行：
 

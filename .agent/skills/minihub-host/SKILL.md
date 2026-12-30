@@ -18,7 +18,8 @@ description: Develop MiniHub Host firmware products (application folder, Kconfig
 - Product = `application/<app>/` (`-app` / `MINIHUB_APP`).
 - Shared Core = `components/minihub_*` and bundled adapters in `components/minihub_protocol_adapters/`. Product import: `cmake/minihub_bundle/minihub_import.cmake` + `minihub_register_kconfig()`. One-yml: `path: …/cmake/minihub_bundle`.
 - Seeds: `application/<app>/configs/{adapters,rules,scenes}.json` else repo `configs/`.
-- Manifest: `application/<app>/manifest.yml` extends `configs/minihub_manifest.yml` `_host_base`.
+- Manifest: `application/<app>/manifest.yml` extends `configs/minihub_manifest.yml` `_host_base` — **single source of truth** for `board:`, `features:`, component/adapter dependencies, `store_preinstall`, `partition_table` (no `configs/sdkconfig/app.yml`, no `sdkconfig_features:`).
+- Board/feature variants: `application/<app>/configs/sdkconfig/variants/*.yml` contain only `board:` + `features:` overlays; `tools/apply_sdkconfig_variant.sh <variant>` updates those two keys in place via `tools/apply_variant_overlay.py` (preserving other keys/comments) and clears stale `sdkconfig`; `tools/build_firmware.py`, `tools/sync_host_manifest.py`, `tools/compose_sdkconfig.py` and `docs/_extensions/minihub_kconfig.py` all read `manifest.yml`.
 - Device UI catalog: `components/minihub_device_widget/model/*.csv` (the closed widget set is `model/ui_elements.csv`, plus the legacy aliases `gen_device_widget.py` still maps — look them up there, don't recite them here) → runtime `/data/config/devices.csv`. Core stays type-agnostic (`minihub_point_t`; one device = one point, params in `props.params`).
 
 ## Host vs Store (do not confuse)

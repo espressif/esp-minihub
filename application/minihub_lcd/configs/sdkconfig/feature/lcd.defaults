@@ -11,11 +11,9 @@ CONFIG_MINIHUB_LCD_UI=y
 # brookesia_hal_adaptor gates src/display/*.cpp (lcd_panel_impl.cpp) on this.
 # Without it the image links but has no PanelIface for select_output().
 CONFIG_BROOKESIA_HAL_ADAPTOR_ENABLE_DISPLAY_DEVICE=y
-# ...and the two implementations behind it. LEDC backlight is intentionally
-# absent: this board declares no dev_ledc_ctrl device.
+# ...and the two implementations behind it. Panel size, colour depth, backlight
+# and default UI pack are board-specific: see feature/lcd_<board>.defaults.
 CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LCD_PANEL_IMPL=y
-CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES=800
-CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES=480
 CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LCD_TOUCH_IMPL=y
 CONFIG_MINIHUB_LCD_UI_REFRESH_MS=30000
 # CONFIG_MINIHUB_NET_ETH is not set
@@ -47,7 +45,7 @@ CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_DEF_REFR_PERIOD=15
 CONFIG_LV_DPI_DEF=60
-# S31 Korvo-1: keep software blending for RGB scanout from PSRAM.
+# S31: keep software blending for RGB scanout from PSRAM.
 # CONFIG_LV_USE_PPA is not set
 CONFIG_LV_OBJ_STYLE_CACHE=y
 CONFIG_LV_CACHE_DEF_SIZE=524288
@@ -73,13 +71,12 @@ CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
 # CONFIG_LV_FONT_UNSCII_8 is not set
 # CONFIG_LV_FONT_DEFAULT_UNSCII_8 is not set
 # LVGL 9.6 Kconfig defaults to a full build (all widgets, themes, examples,
-# demos) with runtime color-depth selection. On the 800x480 RGB565 panel the
-# extra widgets, default-value styles and theme transitions cost Flash/RAM and
-# make touch/UI operations sluggish. Pin the minimal widget set that the
-# Brookesia JSON UI actually uses (same as the known-fast sdkconfig-good).
+# demos) with runtime color-depth selection. On the RGB LCD panel the extra
+# widgets, default-value styles and theme transitions cost Flash/RAM and make
+# touch/UI operations sluggish. Pin the minimal widget set that the Brookesia
+# JSON UI actually uses (same as the known-fast sdkconfig-good).
 # CONFIG_LV_BUILD_EXAMPLES is not set
 # CONFIG_LV_BUILD_DEMOS is not set
-CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_COLOR_MIX_ROUND_OFS=128
 CONFIG_LV_USE_OBJ_NAME=y
 # CONFIG_LV_WIDGETS_HAS_DEFAULT_VALUE is not set

@@ -198,7 +198,10 @@ $PY tools/minify_web_assets.py --src components/minihub_web/web \
 
 # 2) LCD UI: minify ui_styles/<style> + _shared -> LCD_UI/<UI_VERSION>/
 echo "==> [2/5] LCD UI ($UI_STYLE, LCD_UI/$UI_VERSION)"
-_UI_SRC="components/minihub_lcd/ui_styles/$UI_STYLE"
+_UI_SRC="$($PY tools/lcd_ui_style.py --style "$UI_STYLE" dir)" || {
+  echo "==> error: cannot resolve LCD UI style '$UI_STYLE'" >&2
+  exit 1
+}
 _UI_SHARED="components/minihub_lcd/ui_styles/_shared"
 _UI_NOTES="$_UI_SRC/release_notes.txt"
 _UI_NOTES_FLAG=""

@@ -625,7 +625,20 @@ static lv_coord_t panel_width()
         }
     }
     const lv_coord_t from_shell = s_shell.main_x + s_shell.main_w;
-    return from_shell > 0 ? from_shell : 800;
+    return from_shell > 0 ? from_shell : LCD_PANEL_W;
+}
+
+static lv_coord_t panel_height()
+{
+    lv_display_t *disp = lv_display_get_default();
+    if (disp != nullptr) {
+        const lv_coord_t h = (lv_coord_t)lv_display_get_vertical_resolution(disp);
+        if (h > 0) {
+            return h;
+        }
+    }
+    const lv_coord_t from_shell = s_shell.main_y + s_shell.main_h;
+    return from_shell > 0 ? from_shell : LCD_PANEL_H;
 }
 
 /* Wi-Fi chip x when eth is shown / hidden (right-packed against device chip). */
@@ -1143,7 +1156,7 @@ void request_display_refresh()
  * clicked. Brookesia's JSON keyboards are kept hidden: they own a static
  * targetTextInput and cannot be re-targeted at runtime, so an in-card keyboard
  * for each screen would either duplicate this one or push the form's OK/Cancel
- * row off the 480px display. This panel sits on the display top layer, is
+ * row off the display. This panel sits on the display top layer, is
  * opaque, and has a drag handle so the user can move it away from the field
  * being edited.
  * -------------------------------------------------------------------------- */
@@ -1587,6 +1600,7 @@ static void floating_keyboard_target_cb(lv_event_t *e)
 /* Defined below, next to the other dropdown popup styling helpers. */
 static void style_dropdown_popup(lv_obj_t *dd);
 static void configure_dropdown_popups();
+static void close_open_dropdowns();
 
 /* LVGL 9's lv_dropdown_open() explicitly sends LV_EVENT_READY "to allow
  * styling the list". Hook it so every popup is opaque/white even for dropdowns
@@ -2518,7 +2532,7 @@ static bool lcd_ui_load_active_and_shell()
     int row_gap = s_shell.device_row_gap;
     read_dim("cols", 1, 8, &cols);
     read_dim("rows", 1, 4, &rows);
-    read_dim("tile_h", 60, 480, &tile_h);
+    read_dim("tile_h", 60, panel_height(), &tile_h);
     read_dim("gap", 0, 48, &gap);
     read_dim("row_gap", 0, 48, &row_gap);
     s_shell.device_cols = cols;
@@ -2600,15 +2614,15 @@ static bool lcd_ui_load_active_and_shell()
 
     const cJSON *mc = shell ? cJSON_GetObjectItem(shell, "map_canvas") : nullptr;
     if (mc) {
-        read_chrome_int(mc, "w", 64, 800, &s_shell.map_canvas.w);
-        read_chrome_int(mc, "h", 64, 480, &s_shell.map_canvas.h);
+        read_chrome_int(mc, "w", 64, panel_width(), &s_shell.map_canvas.w);
+        read_chrome_int(mc, "h", 64, panel_height(), &s_shell.map_canvas.h);
     }
 
     const cJSON *fkj = shell ? cJSON_GetObjectItem(shell, "floating_keyboard") : nullptr;
     if (fkj) {
         auto &fk = s_shell.floating_keyboard;
         read_chrome_dim(fkj, "margin_h", 0, 400, &fk.margin_h);
-        read_chrome_dim(fkj, "height", 120, 480, &fk.height);
+        read_chrome_dim(fkj, "height", 120, panel_height(), &fk.height);
         read_chrome_dim(fkj, "bottom_inset", 0, 64, &fk.bottom_inset);
         read_chrome_dim(fkj, "top_bar_h", 16, 64, &fk.top_bar_h);
         read_chrome_dim(fkj, "inner_pad", 0, 32, &fk.inner_pad);
@@ -3350,8 +3364,9 @@ bool start_display_service()
     s_lcd.display_width = main_output.width;
     s_lcd.display_height = main_output.height;
     s_display_output_id = main_output.id;
-    s_backlight_supported =
-        main_output.backlight.has_value() && main_output.backlight->on_off_supported;
+    /* LEDC-only boards (ZX7 GPIO6) have no gpio_backlight_control, so Brookesia
+     * reports on_off_supported=false. SetBacklightOnOff still raises LEDC duty. */
+    s_backlight_supported = main_output.backlight.has_value();
     ESP_LOGI(TAG, "Display %ux%u (%s)", main_output.width, main_output.height, main_output.name.c_str());
 
     gui::lvgl::DisplaySourceConfig lv_cfg{};
@@ -6396,7 +6411,8 @@ static void refresh_device_tiles()
 
                 if (!have_points || count == 0) {
                     lv_obj_t *empty_box = lv_obj_create(grid);
-                    lv_obj_set_size(empty_box, lv_pct(100), dynamic_device_card_h());
+                    const lv_coord_t card_w = dynamic_device_card_w(grid, s_shell.main_w - 24);
+                    lv_obj_set_size(empty_box, card_w, dynamic_device_card_h());
                     lv_obj_set_style_bg_color(empty_box, lv_color_hex(s_shell.theme.card2),
                                               LV_PART_MAIN);
                     lv_obj_set_style_bg_opa(empty_box, LV_OPA_COVER, LV_PART_MAIN);
@@ -11695,6 +11711,7 @@ static void form_close()
         scene_form_close();
         return;
     }
+    close_open_dropdowns();
     floating_keyboard_hide();
     if (s_form.target == FormTarget::None) {
         return;
@@ -12263,6 +12280,7 @@ static void scene_form_close()
     if (!s_scene_form.open) {
         return;
     }
+    close_open_dropdowns();
     floating_keyboard_hide();
     form_card_set_scrollable(false);
     form_scroll_card_to_top();
@@ -14423,6 +14441,33 @@ static int style_dropdown_popups(lv_obj_t *obj)
     return found;
 }
 
+static void close_dropdowns_in(lv_obj_t *obj)
+{
+    if (obj == nullptr || !lv_obj_is_valid(obj)) {
+        return;
+    }
+    if (lv_obj_check_type(obj, &lv_dropdown_class) && lv_dropdown_is_open(obj)) {
+        lv_dropdown_close(obj);
+    }
+    const uint32_t n = lv_obj_get_child_cnt(obj);
+    for (uint32_t i = 0; i < n; i++) {
+        close_dropdowns_in(lv_obj_get_child(obj, i));
+    }
+}
+
+static void close_open_dropdowns()
+{
+    /* LVGL creates every dropdown list as a child of the display screen.
+     * Hiding a Brookesia viewScreen does not hide that list. */
+    with_lvgl_lock([]() {
+        lv_display_t *disp = lv_display_get_default();
+        if (disp == nullptr) {
+            return;
+        }
+        close_dropdowns_in(lv_display_get_screen_active(disp));
+    });
+}
+
 static void configure_dropdown_popups()
 {
     /* Idempotent: re-apply so a re-mounted document does not fall back to the
@@ -15680,6 +15725,7 @@ static void run_navigation(const char *action, bool pager, int64_t posted_us)
             s_pending_form_open = FormTarget::None;
         }
         const auto font_start = lcd_font_io_stats();
+        close_open_dropdowns();
         /* A completed transition repaints the entire display. Avoid building
          * a dirty rectangle list for every intermediate placement and caret
          * change. Keep layout enabled and restore damage even on rollback. */
@@ -16806,6 +16852,7 @@ static void standby_force_overview_sync()
         return;
     }
     lcd_indev_cancel_press("standby_entry");
+    close_open_dropdowns();
     auto r = s_lcd.runtime->trigger_screen_flow(s_lcd.document_id, FLOW_ID, action);
     if (!r) {
         return;
@@ -17336,7 +17383,7 @@ static void poll_storage_probe()
     if (!s_storage_cache.waiting()) {
         return;
     }
-    if (!is_lcd_screen(LCD_SCREEN_SYSTEM)) {
+    if (!is_lcd_screen(LCD_SCREEN_SYSTEM) && !s_storage_cache.background()) {
         s_storage_cache.cancel_request();
         return;
     }
@@ -17390,7 +17437,7 @@ static int warm_idle_screen()
     }
     if (s_overview_cards_pending || s_nav_frame.posted_us || s_standby_active ||
         s_flash_write.load() || minihub_ota_is_busy() || s_store_busy.load() ||
-        s_storage_cache.pending() || s_store_refresh_wait.load() ||
+        s_storage_cache.pending() || s_storage_cache.waiting() || s_store_refresh_wait.load() ||
         s_refresh_queued.load() || s_refresh_due.load() ||
         !is_lcd_screen(LCD_SCREEN_OVERVIEW) ||
         minihub_auth_session_active() || minihub_module_cloud_login_busy()) {
@@ -17883,6 +17930,11 @@ bool setup_lcd_ui_mount()
         });
         request_display_refresh();
         refresh_task();
+        /* Warm the System storage snapshot now so its LittleFS walk is done
+         * before the user opens that page. Idle screen prewarm yields while
+         * the sample is waiting or scanning to avoid competing for LittleFS. */
+        s_storage_cache.prewarm(esp_timer_get_time());
+        schedule_storage_probe_poll();
         ESP_LOGI(TAG, "LCD UI cards ready deferred_ms=%lld",
                  (long long)elapsed_ms_since(cards_t0));
 #if CONFIG_MINIHUB_LCD_IDLE_PREWARM

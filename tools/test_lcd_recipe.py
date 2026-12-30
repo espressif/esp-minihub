@@ -3,14 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """LCD product build recipe: the symbols the UI cannot exist without.
 
-application/minihub_lcd is the only LCD Host. application/minihub is Ethernet
-Function CoreBoard only and must not carry an lcd fragment or korvo1 board.
+application/minihub_lcd is the LCD Host for both the Korvo-1 panel
+(esp32_s31_korvo1) and the ZX7 panel (zx7d00ce30s_102460), selected through
+configs/sdkconfig/variants/*.yml. application/minihub is Ethernet Function
+CoreBoard only and must not carry an lcd fragment or korvo1 board.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,31 +27,53 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import build_firmware as firmware  # noqa: E402
-from compose_sdkconfig import expand_features, feature_layers  # noqa: E402
+from compose_sdkconfig import (  # noqa: E402
+    app_feature_list, effective_features, expand_features, feature_layers,
+    minihub_board_id, write_minihub_board_defaults,
+)
+from lcd_ui_style import resolve as resolve_ui_style  # noqa: E402
 
 APP_ETH = "minihub"
 APP_LCD = "minihub_lcd"
 ETH_VARIANT_DIR = ROOT / "application" / APP_ETH / "configs" / "sdkconfig" / "variants"
+LCD_VARIANT_DIR = ROOT / "application" / APP_LCD / "configs" / "sdkconfig" / "variants"
 
 
-def eth_variant_recipe(variant: str) -> dict:
-    path = ETH_VARIANT_DIR / f"{variant}.yml"
+def variant_recipe(directory: Path, variant: str) -> dict:
+    path = directory / f"{variant}.yml"
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise AssertionError(f"{path} must be a mapping")
     return data
 
 
+def eth_variant_recipe(variant: str) -> dict:
+    return variant_recipe(ETH_VARIANT_DIR, variant)
+
+
+def lcd_variant_recipe(variant: str) -> dict:
+    return variant_recipe(LCD_VARIANT_DIR, variant)
+
+
 def composed(which: str) -> dict[str, str]:
     """Symbol table after stacking a recipe's feature fragments, last line wins."""
     if which == "lcd":
         app = APP_LCD
-        recipe = ROOT / "application" / app / "configs" / "sdkconfig" / "app.yml"
-        data = yaml.safe_load(recipe.read_text(encoding="utf-8")) or {}
-        features = list(data["features"])
+        data = lcd_product()
+        features = list(data.get("features") or [])
+        board = str(data.get("board") or "")
+    elif which in ("lcd_zx7d00ce30s_102460", "esp32_s31_korvo1"):
+        app = APP_LCD
+        data = lcd_product()
+        variant = "zx7d00ce30s_102460" if which != "esp32_s31_korvo1" else which
+        board = str(lcd_variant_recipe(variant).get("board") or "")
+        features = list(data.get("features") or [])
     else:
         app = APP_ETH
-        features = list(eth_variant_recipe(which)["features"])
+        data = eth_variant_recipe(which)
+        features = list(data.get("features") or [])
+        board = str(data.get("board") or "")
+    features = effective_features(ROOT, app, features, board)
     out: dict[str, str] = {}
     for rel in expand_features(ROOT, app, features):
         for raw in (ROOT / rel).read_text(encoding="utf-8").splitlines():
@@ -57,6 +83,7 @@ def composed(which: str) -> dict[str, str]:
             elif line.startswith("CONFIG_") and "=" in line:
                 key, val = line.split("=", 1)
                 out[key] = val
+    out["CONFIG_MINIHUB_BOARD"] = f'"{minihub_board_id(ROOT, board)}"'
     return out
 
 
@@ -276,8 +303,24 @@ class LcdManifestTest(unittest.TestCase):
         src = (ROOT / "components" / "minihub_lcd" / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertNotIn("brookesia_hal_boards", src)
 
+    def test_board_and_features_live_in_manifest_yml(self):
+        """manifest.yml is the single board/features recipe; no app.yml duplicate."""
+        for app in (APP_ETH, APP_LCD):
+            app_dir = ROOT / "application" / app
+            self.assertFalse((app_dir / "configs/sdkconfig/app.yml").exists(),
+                             f"application/{app}/configs/sdkconfig/app.yml must be removed")
+            data = yaml.safe_load(
+                (app_dir / "manifest.yml").read_text(encoding="utf-8")
+            ) or {}
+            self.assertTrue(data.get("board"), f"application/{app}/manifest.yml")
+            self.assertTrue(data.get("features"), f"application/{app}/manifest.yml")
+            self.assertNotIn("sdkconfig_features", data, f"application/{app}/manifest.yml")
+        from sync_host_manifest import _APP_META_KEYS
+        self.assertIn("board", _APP_META_KEYS)
+        self.assertIn("features", _APP_META_KEYS)
 
-LCD_BOARD = lcd_product()["board"]
+
+LCD_BOARD = lcd_variant_recipe("esp32_s31_korvo1")["board"]
 BOARD_DIR = ROOT / "application" / APP_LCD / "boards" / LCD_BOARD
 
 
@@ -335,6 +378,335 @@ class LcdBoardTest(unittest.TestCase):
                       "staleness must key off the customer board, not a CONFIG_SPIRAM probe")
 
 
+ZX7_BOARD = "zx7d00ce30s_102460"
+ZX7_BOARD_DIR = ROOT / "application" / APP_LCD / "boards" / ZX7_BOARD
+ZX7_DATA_GPIOS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                  33, 34, 35, 36, 37, 38, 39, 2, 3, 4, 5, 7]
+
+
+def zx7_board_yaml(name: str):
+    return yaml.safe_load((ZX7_BOARD_DIR / name).read_text(encoding="utf-8")) or {}
+
+
+class Zx7RecipeTest(unittest.TestCase):
+    def test_board_switch_hands_board_manager_the_idf_path(self):
+        """Generator picks IDF 6 RGB fields from IDF_PATH; unset emits legacy fields."""
+        src = (ROOT / "tools" / "build_firmware.py").read_text(encoding="utf-8")
+        fn = src[src.index("def ensure_board_manager()"):src.index("def shell_bmgr_codegen()")]
+        self.assertIn('env["IDF_PATH"]', fn)
+        self.assertIn("env=env", fn)
+
+    def test_vibe_subproject_drops_other_products_partition_sdkconfig(self):
+        import build_vibe_mode
+
+        with tempfile.TemporaryDirectory() as td:
+            src_dir = Path(td)
+            sdkconfig = src_dir / "sdkconfig"
+            old = src_dir / "sdkconfig.old"
+            sdkconfig.write_text(
+                'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="/old/product/partitions.csv"\n',
+                encoding="utf-8",
+            )
+            old.write_text("old", encoding="utf-8")
+            build_vibe_mode.scrub_stale_partitions_sdkconfig(
+                src_dir, src_dir / "partitions.csv")
+            self.assertFalse(sdkconfig.exists())
+            self.assertFalse(old.exists())
+
+            csv = src_dir / "partitions.csv"
+            csv.write_text("", encoding="utf-8")
+            sdkconfig.write_text(
+                f'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="{csv}"\n',
+                encoding="utf-8",
+            )
+            build_vibe_mode.scrub_stale_partitions_sdkconfig(src_dir, csv)
+            self.assertTrue(sdkconfig.exists())
+
+    def test_product_and_board_identity(self):
+        recipe = lcd_variant_recipe("zx7d00ce30s_102460")
+        self.assertEqual(recipe.get("board"), ZX7_BOARD)
+        default = lcd_variant_recipe("esp32_s31_korvo1")
+        self.assertEqual(default.get("board"), "esp32_s31_korvo1")
+        app_recipe = lcd_product()
+        # Board-specific defaults come from the board name, not a feature entry.
+        shared = list(app_recipe.get("features") or [])
+        self.assertIn("lcd", shared)
+        self.assertNotIn("lcd_zx7d00ce30s_102460", shared)
+        self.assertNotIn("lcd_korvo1", shared)
+        active = [
+            path.stem for path in sorted(LCD_VARIANT_DIR.glob("*.yml"))
+            if lcd_variant_recipe(path.stem).get("board") == app_recipe.get("board")
+            and lcd_variant_recipe(path.stem).get("features") == app_recipe.get("features")
+        ]
+        self.assertTrue(active, "manifest.yml board/features must match a variants/*.yml")
+        self.assertIn("lcd_zx7d00ce30s_102460",
+                      effective_features(ROOT, APP_LCD, shared, ZX7_BOARD))
+        self.assertIn("lcd_esp32_s31_korvo1",
+                      effective_features(ROOT, APP_LCD, shared, "esp32_s31_korvo1"))
+        self.assertEqual(
+            composed("lcd_zx7d00ce30s_102460").get("CONFIG_MINIHUB_BOARD"),
+            '"ZX7D00CE30S-102460"',
+        )
+
+    def test_geometry_color_and_style(self):
+        table = composed("lcd_zx7d00ce30s_102460")
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_UI"), "y")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES"), "1024")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES"), "600")
+        self.assertEqual(table.get("CONFIG_LV_COLOR_DEPTH_24"), "y")
+        self.assertNotEqual(table.get("CONFIG_LV_COLOR_DEPTH_16"), "y")
+        self.assertEqual(
+            table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LEDC_BACKLIGHT_IMPL"),
+            "y",
+        )
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_UI_PACK_OBSIDIAN"), "y")
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_UI_DEFAULT_OBSIDIAN"), "y")
+        self.assertEqual(table.get("CONFIG_MINIHUB_LCD_UI_PACK_HALO"), "n")
+        self.assertNotEqual(table.get("CONFIG_MINIHUB_LCD_UI_DEFAULT_HALO"), "y")
+        kconfig = (ROOT / "components" / "minihub_lcd" / "Kconfig.minihub").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("OBSIDIAN_ZX7", kconfig)
+
+    def test_korvo_recipe_stays_800x480_rgb565_halo(self):
+        table = composed("esp32_s31_korvo1")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES"), "800")
+        self.assertEqual(table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES"), "480")
+        self.assertEqual(table.get("CONFIG_LV_COLOR_DEPTH_16"), "y")
+        self.assertNotEqual(table.get("CONFIG_LV_COLOR_DEPTH_24"), "y")
+        self.assertNotEqual(
+            table.get("CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LEDC_BACKLIGHT_IMPL"),
+            "y",
+        )
+        korvo_recipe = lcd_variant_recipe("esp32_s31_korvo1")
+        self.assertEqual(korvo_recipe.get("board"), "esp32_s31_korvo1")
+        self.assertIn(
+            "lcd_esp32_s31_korvo1",
+            effective_features(ROOT, APP_LCD, list(korvo_recipe.get("features") or []),
+                               "esp32_s31_korvo1"),
+        )
+        self.assertEqual(
+            composed("esp32_s31_korvo1").get("CONFIG_MINIHUB_BOARD"),
+            '"ESP32-S31-Korvo-1"',
+        )
+
+    def test_touch_drivers_come_from_each_board_definition(self):
+        deps = lcd_product().get("idf_dependencies") or {}
+        # The merged product must not pin one board's touch driver globally.
+        self.assertNotIn("espressif/esp_lcd_touch_gt911", deps)
+        self.assertNotIn("espressif/esp_lcd_touch_gt1151", deps)
+
+        def touch_deps(board_dir: Path) -> dict:
+            devs = yaml.safe_load(
+                (board_dir / "board_devices.yaml").read_text(encoding="utf-8")
+            ).get("devices") or []
+            touch = next(d for d in devs if d.get("name") == "lcd_touch")
+            return touch.get("dependencies") or {}
+
+        korvo_dir = ROOT / "application" / APP_LCD / "boards" / "esp32_s31_korvo1"
+        self.assertIn("espressif/esp_lcd_touch_gt1151", touch_deps(korvo_dir))
+        self.assertNotIn("espressif/esp_lcd_touch_gt911", touch_deps(korvo_dir))
+        self.assertIn("espressif/esp_lcd_touch_gt911", touch_deps(ZX7_BOARD_DIR))
+        self.assertNotIn("espressif/esp_lcd_touch_gt1151", touch_deps(ZX7_BOARD_DIR))
+        self.assertFalse(
+            (ROOT / "application" / "minihub_lcd_zx7").exists(),
+            "ZX7 board is merged into application/minihub_lcd",
+        )
+
+
+class Zx7BoardTest(unittest.TestCase):
+    def test_product_owns_the_zx7_board(self):
+        self.assertTrue(
+            (ZX7_BOARD_DIR / "board_info.yaml").is_file(),
+            f"expected a product-local board at {ZX7_BOARD_DIR}",
+        )
+        info = zx7_board_yaml("board_info.yaml")
+        self.assertEqual(info.get("board"), ZX7_BOARD)
+        self.assertEqual(info.get("chip"), "esp32s31")
+        korvo_dir = ROOT / "application" / APP_LCD / "boards" / "esp32_s31_korvo1"
+        self.assertTrue((korvo_dir / "board_info.yaml").is_file(),
+                        "both boards live under the same product")
+
+    def test_i2c_ledc_and_power_device(self):
+        periphs = zx7_board_yaml("board_peripherals.yaml").get("peripherals") or []
+        by_name = {p["name"]: p for p in periphs if isinstance(p, dict)}
+        self.assertEqual(by_name["i2c_master"]["config"]["pins"]["sda"], 47)
+        self.assertEqual(by_name["i2c_master"]["config"]["pins"]["scl"], 46)
+        self.assertEqual(by_name["ledc_backlight"]["type"], "ledc")
+        self.assertEqual(by_name["ledc_backlight"]["config"]["gpio_num"], 6)
+        # Brookesia LEDC backlight impl includes periph_gpio types even when
+        # gpio_backlight_control is absent. GPIO1 is the vendor LCD analog power pin.
+        gpio_pins = [
+            p for p in periphs
+            if isinstance(p, dict) and p.get("type") == "gpio"
+        ]
+        self.assertTrue(gpio_pins, "ZX7 board must declare a GPIO peripheral so Brookesia LEDC backlight compiles")
+        self.assertEqual(by_name["gpio_lcd_power"]["config"]["pin"], 1)
+        devs = {d["name"]: d for d in zx7_board_yaml("board_devices.yaml").get("devices") or []}
+        power = devs["lcd_panel_power"]
+        self.assertEqual(power["type"], "custom")
+        self.assertEqual(devs["display_lcd"].get("depends_on"), "lcd_panel_power")
+        self.assertEqual(devs["lcd_touch"].get("depends_on"), "lcd_panel_power")
+        self.assertEqual(devs["lcd_brightness"]["type"], "ledc_ctrl")
+
+    def test_rgb888_panel_and_vendor_timing(self):
+        devs = {d["name"]: d for d in zx7_board_yaml("board_devices.yaml").get("devices") or []}
+        panel = devs["display_lcd"]["config"]
+        rgb = panel["rgb_panel_config"]
+        self.assertEqual(panel["bits_per_pixel"], 24)
+        self.assertEqual(rgb["data_width"], 24)
+        self.assertEqual(rgb["in_color_format"], "LCD_COLOR_FMT_RGB888")
+        self.assertEqual(rgb["out_color_format"], "LCD_COLOR_FMT_RGB888")
+        self.assertEqual(rgb["data_gpio_nums"], ZX7_DATA_GPIOS)
+        self.assertEqual(rgb["pclk_gpio_num"], 40)
+        self.assertEqual(rgb["hsync_gpio_num"], 44)
+        self.assertEqual(rgb["vsync_gpio_num"], 45)
+        self.assertEqual(rgb["de_gpio_num"], 43)
+        self.assertEqual(rgb["num_fbs"], 2)
+        self.assertTrue(rgb["flags"]["fb_in_psram"])
+        timings = rgb["timings"]
+        self.assertEqual(timings["h_res"], 1024)
+        self.assertEqual(timings["v_res"], 600)
+        self.assertEqual(timings["pclk_hz"], 40000000)
+        self.assertEqual(timings["hsync_pulse_width"], 20)
+        self.assertEqual(timings["hsync_back_porch"], 108)
+        self.assertEqual(timings["hsync_front_porch"], 108)
+        self.assertEqual(timings["vsync_pulse_width"], 3)
+        self.assertEqual(timings["vsync_back_porch"], 20)
+        self.assertEqual(timings["vsync_front_porch"], 12)
+        self.assertTrue(timings["flags"]["pclk_active_neg"])
+
+    def test_gt911_touch_and_setup_device(self):
+        devs = {d["name"]: d for d in zx7_board_yaml("board_devices.yaml").get("devices") or []}
+        touch = devs["lcd_touch"]
+        self.assertEqual(touch["chip"], "gt911")
+        cfg = touch["config"]["touch_config"]
+        self.assertEqual(cfg["x_max"], 1024)
+        self.assertEqual(cfg["y_max"], 600)
+        self.assertEqual(cfg["int_gpio_num"], 48)
+        self.assertEqual(cfg["rst_gpio_num"], 49)
+        addrs = touch["peripherals"][0]["i2c_addr"]
+        self.assertIn(0xBA, addrs)
+        setup = (ZX7_BOARD_DIR / "setup_device.c").read_text(encoding="utf-8")
+        self.assertIn("esp_lcd_touch_new_i2c_gt911", setup)
+        self.assertIn("CUSTOM_DEVICE_IMPLEMENT", setup)
+        self.assertIn("lcd_panel_power", setup)
+        self.assertIn("0x5D", setup)
+
+    def test_zx7_keeps_rgb_isr_iram_safe_and_internal_panel_ctx(self):
+        """RGB ISR_IRAM_SAFE rejects a PSRAM user_ctx. Brookesia make_shared
+        lands in PSRAM because MiniHub sets SPIRAM_MALLOC_ALWAYSINTERNAL=0.
+        The panel (and touch) impl objects must be allocated in internal RAM.
+        """
+        board = (
+            ZX7_BOARD_DIR / "sdkconfig.defaults.board"
+        ).read_text(encoding="utf-8")
+        self.assertIn("CONFIG_LCD_RGB_ISR_IRAM_SAFE=y", board)
+        patch = ROOT / "patches" / "brookesia_hal_adaptor-lcd-isr-internal-ctx.patch"
+        self.assertTrue(patch.is_file(), f"missing {patch}")
+        text = patch.read_text(encoding="utf-8")
+        self.assertIn("minihub_lcd_isr_internal_ctx", text)
+        device = (
+            ROOT / "application" / APP_LCD / "managed_components"
+            / "espressif__brookesia_hal_adaptor" / "src" / "display" / "device.cpp"
+        )
+        if device.is_file():
+            self.assertIn(
+                "minihub_lcd_isr_internal_ctx",
+                device.read_text(encoding="utf-8"),
+                "apply patches so Brookesia LCD ISR context stays in internal RAM",
+            )
+
+    def test_host_turns_on_ledc_backlight_without_gpio_on_off(self):
+        """ZX7 backlight is LEDC GPIO6 with no gpio_backlight_control pin.
+        Brookesia then reports on_off_supported=false. The Host must still
+        treat a present backlight as controllable; SetBacklightOnOff raises
+        LEDC brightness when the HAL has no separate enable GPIO.
+        """
+        src = (
+            ROOT / "components" / "minihub_lcd" / "minihub_lcd_app.cpp"
+        ).read_text(encoding="utf-8")
+        assign = re.search(
+            r"s_backlight_supported\s*=\s*(main_output\.backlight[^;]+);",
+            src,
+        )
+        self.assertIsNotNone(assign, "s_backlight_supported board assignment vanished")
+        expr = assign.group(1)
+        self.assertIn("backlight.has_value()", expr)
+        self.assertNotIn(
+            "on_off_supported",
+            expr,
+            "LEDC-only boards report on_off_supported=false; gating on it leaves duty at 0",
+        )
+
+    def test_zx7_content_cards_keep_side_inset(self):
+        """1024-wide Obsidian cards used to start at x=0. Home tiles, device
+        cards, and two-column rule cards then sat on the panel edge.
+        """
+        style = resolve_ui_style("obsidian", panel_w=1024, panel_h=600)[0]
+        inset = 20
+        mains = {
+            "overview.json": "overview_main",
+            "map.json": "map_main",
+            "rules.json": "rules_main",
+            "scenes.json": "scenes_main",
+            "store.json": "store_main",
+            "config.json": "config_main",
+            "system.json": "system_main",
+        }
+
+        def find_id(node, want):
+            if isinstance(node, dict):
+                if node.get("id") == want:
+                    return node
+                for child in node.get("children") or []:
+                    hit = find_id(child, want)
+                    if hit is not None:
+                        return hit
+            elif isinstance(node, list):
+                for child in node:
+                    hit = find_id(child, want)
+                    if hit is not None:
+                        return hit
+            return None
+
+        def dp(text):
+            self.assertTrue(str(text).endswith("dp"), text)
+            return int(str(text)[:-2])
+
+        content_w = 1024
+        for name, node_id in mains.items():
+            doc = json.loads((style / "screens" / name).read_text(encoding="utf-8"))
+            main = find_id(doc, node_id)
+            self.assertIsNotNone(main, f"{name} missing {node_id}")
+            st = main.get("style") or {}
+            left = dp(st.get("paddingLeft"))
+            right = dp(st.get("paddingRight"))
+            self.assertGreaterEqual(left, inset, name)
+            self.assertGreaterEqual(right, inset, name)
+            content_w = 1024 - left - right
+
+        rules = json.loads((style / "screens" / "rules.json").read_text(encoding="utf-8"))
+        rules_list = find_id(rules, "rules_list")
+        rule_gap = dp((rules_list.get("layout") or {}).get("gap"))
+        rule_w = dp(json.loads((style / "templates" / "rule_row.json").read_text(
+            encoding="utf-8"))["node"]["placement"]["width"])
+        self.assertLessEqual(rule_w * 2 + rule_gap, content_w)
+        add_w = dp(json.loads((style / "templates" / "rule_add_tile.json").read_text(
+            encoding="utf-8"))["node"]["placement"]["width"])
+        self.assertEqual(add_w, rule_w)
+
+        scenes = json.loads((style / "screens" / "scenes.json").read_text(encoding="utf-8"))
+        scenes_list = find_id(scenes, "scenes_list")
+        scene_gap = dp((scenes_list.get("layout") or {}).get("gap"))
+        scene_w = dp(json.loads((style / "templates" / "scene_row.json").read_text(
+            encoding="utf-8"))["node"]["placement"]["width"])
+        self.assertLessEqual(scene_w * 4 + scene_gap * 3, content_w)
+        scene_add = dp(json.loads((style / "templates" / "scene_add_tile.json").read_text(
+            encoding="utf-8"))["node"]["placement"]["width"])
+        self.assertEqual(scene_add, scene_w)
+
+
 CI_FILE = ROOT / ".gitlab-ci.yml"
 
 
@@ -349,6 +721,27 @@ class LcdCiWiringTest(unittest.TestCase):
         self.assertIn("build_firmware.py", script)
         self.assertIn("build", script)
         self.assertEqual(job["stage"], "build")
+
+    def test_ci_builds_the_zx7_lcd_variant(self):
+        ci = yaml.safe_load(CI_FILE.read_text(encoding="utf-8"))
+        job = ci.get("build:app_lcd_zx7")
+        self.assertIsInstance(job, dict, "no build:app_lcd_zx7 job")
+        script = "\n".join(job["script"])
+        vars_yaml = yaml.safe_dump(job.get("variables") or {})
+        self.assertIn("MINIHUB_APP: minihub_lcd", vars_yaml)
+        self.assertIn("MINIHUB_BOARD: zx7d00ce30s_102460", vars_yaml)
+        self.assertNotIn("apply_sdkconfig_variant.sh", script)
+        self.assertIn("build_firmware.py", script)
+        self.assertIn("build", script)
+        self.assertEqual(job["stage"], "build")
+        release = ci.get("release:app_lcd_zx7_release")
+        self.assertIsInstance(release, dict, "no release:app_lcd_zx7_release job")
+        rel_script = "\n".join(release["script"])
+        rel_vars = yaml.safe_dump(release.get("variables") or {})
+        self.assertIn("MINIHUB_APP: minihub_lcd", rel_vars)
+        self.assertIn("MINIHUB_BOARD: zx7d00ce30s_102460", rel_vars)
+        self.assertNotIn("apply_sdkconfig_variant.sh", rel_script)
+        self.assertIn("build_firmware.py", rel_script)
 
     def test_ci_runs_the_lcd_contract_checks(self):
         ci = yaml.safe_load(CI_FILE.read_text(encoding="utf-8"))
@@ -380,7 +773,7 @@ class LcdPartitionTest(unittest.TestCase):
             composed("lcd").get("CONFIG_PARTITION_TABLE_CUSTOM_FILENAME"),
             '"partitions.csv"')
         self.assertEqual(
-            composed("default").get("CONFIG_PARTITION_TABLE_CUSTOM_FILENAME"),
+            composed("esp32_s31_function_coreboard_1").get("CONFIG_PARTITION_TABLE_CUSTOM_FILENAME"),
             '"partitions.csv"')
 
     def test_ota_slots_fit_the_image_and_the_layout_has_no_overlap(self):
@@ -492,6 +885,172 @@ class FeatureSymbolMergeTest(unittest.TestCase):
                     table[key] = val
             self.assertEqual(table["CONFIG_A"], "1")
             self.assertEqual(table["CONFIG_B"], "app")
+
+
+class BoardOverrideTest(unittest.TestCase):
+    """MINIHUB_BOARD selects a board for one build without editing manifest.yml."""
+
+    def test_env_board_override_selects_board_without_touching_manifest(self):
+        path = ROOT / "application" / APP_LCD / "manifest.yml"
+        before = path.read_text(encoding="utf-8")
+        with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}):
+            feats, board = app_feature_list(ROOT, APP_LCD)
+        self.assertEqual(board, "esp32_s31_korvo1")
+        self.assertIn("lcd_esp32_s31_korvo1", feats)
+        self.assertNotIn("lcd_zx7d00ce30s_102460", feats)
+        with patch.dict(os.environ, {"MINIHUB_BOARD": ZX7_BOARD}):
+            feats, board = app_feature_list(ROOT, APP_LCD)
+        self.assertEqual(board, ZX7_BOARD)
+        self.assertIn("lcd_zx7d00ce30s_102460", feats)
+        self.assertNotIn("lcd_esp32_s31_korvo1", feats)
+        self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_override_drives_sdkconfig_defaults_end_to_end(self):
+        with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}), \
+                patch.multiple(
+                    firmware,
+                    APP_NAME=APP_LCD,
+                    write_minihub_board_defaults=lambda *a: "cmake/generated/minihub_board.defaults",
+                ), \
+                patch.object(firmware, "_sdkconfig_path_for_app", side_effect=str):
+            defaults = firmware.sdkconfig_defaults([])
+        self.assertIn("lcd_esp32_s31_korvo1.defaults", defaults)
+        self.assertNotIn("lcd_zx7d00ce30s_102460.defaults", defaults)
+
+    def test_stale_board_sdkconfig_is_dropped_on_switch(self):
+        with tempfile.TemporaryDirectory() as td:
+            app_dir = Path(td)
+            sdkconfig = app_dir / "sdkconfig"
+            sdkconfig.write_text(
+                'CONFIG_MINIHUB_BOARD="ZX7D00CE30S-102460"\n', encoding="utf-8")
+            with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}), \
+                    patch.multiple(firmware, APP_NAME=APP_LCD, APP_DIR=app_dir):
+                firmware.drop_stale_board_sdkconfig()
+            self.assertFalse(sdkconfig.exists())
+
+            sdkconfig.write_text(
+                'CONFIG_MINIHUB_BOARD="ESP32-S31-Korvo-1"\n', encoding="utf-8")
+            with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}), \
+                    patch.multiple(firmware, APP_NAME=APP_LCD, APP_DIR=app_dir):
+                firmware.drop_stale_board_sdkconfig()
+            self.assertTrue(sdkconfig.exists())
+
+
+class BoardIdTest(unittest.TestCase):
+    """CONFIG_MINIHUB_BOARD is derived from manifest.yml `board:` via board_ids.yml."""
+
+    def test_board_ids_are_centralized(self):
+        self.assertEqual(
+            minihub_board_id(ROOT, "esp32_s31_korvo1"), "ESP32-S31-Korvo-1")
+        self.assertEqual(
+            minihub_board_id(ROOT, "zx7d00ce30s_102460"), "ZX7D00CE30S-102460")
+        self.assertEqual(
+            minihub_board_id(ROOT, "esp32_s31_function_coreboard_1"),
+            "ESP32-S31-Function-Coreboard-1")
+        for frag in (ROOT / "application").glob("*/configs/sdkconfig/**/*.defaults"):
+            self.assertNotIn(
+                "CONFIG_MINIHUB_BOARD=", frag.read_text(encoding="utf-8"),
+                f"{frag} must not hardcode CONFIG_MINIHUB_BOARD")
+
+    def test_generated_board_defaults_written_from_map(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "configs/sdkconfig").mkdir(parents=True)
+            (root / "configs/sdkconfig/board_ids.yml").write_text(
+                "zx7d00ce30s_102460: ZX7D00CE30S-102460\n", encoding="utf-8")
+            rel = write_minihub_board_defaults(root, "zx7d00ce30s_102460")
+            self.assertEqual(rel, "cmake/generated/minihub_board.defaults")
+            self.assertIn(
+                'CONFIG_MINIHUB_BOARD="ZX7D00CE30S-102460"',
+                (root / rel).read_text(encoding="utf-8"))
+        src = (ROOT / "tools" / "build_firmware.py").read_text(encoding="utf-8")
+        self.assertIn("paths.append(write_minihub_board_defaults(ROOT, board))", src)
+
+
+class VariantSwitchScriptTest(unittest.TestCase):
+    """apply_sdkconfig_variant.sh --list derives board facts from recipes,
+    and switching drops the saved sdkconfig so Kconfig cannot keep stale choices.
+    """
+
+    SCRIPT = ROOT / "tools" / "apply_sdkconfig_variant.sh"
+
+    def _list(self) -> str:
+        env = dict(os.environ, MINIHUB_APP=APP_LCD)
+        out = subprocess.run(
+            [str(self.SCRIPT), "--list"], env=env,
+            check=True, capture_output=True, text=True,
+        )
+        return out.stdout
+
+    def test_list_shows_board_facts_from_recipes(self):
+        out = self._list()
+        self.assertIn("esp32_s31_korvo1", out)
+        self.assertIn("800x480", out)
+        self.assertIn("gt1151", out)
+        self.assertIn("halo", out)
+        self.assertIn("zx7d00ce30s_102460", out)
+        self.assertIn("1024x600", out)
+        self.assertIn("gt911", out)
+        self.assertIn("LEDC GPIO6", out)
+        self.assertIn("obsidian (1024x600)", out)
+
+    def test_switch_clears_stale_sdkconfig(self):
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('rm -f "$SDKCONFIG"', script)
+        self.assertIn("--restore)\n    TARGET=\"$DEFAULT_VARIANT\"", script)
+        self.assertIn('DST="$APP_DIR/manifest.yml"', script)
+        self.assertIn("apply_variant_overlay.py", script)
+        self.assertNotIn("app.yml", script)
+
+    def test_overlay_preserves_manifest_keys_and_comments(self):
+        from apply_variant_overlay import apply_overlay
+
+        with tempfile.TemporaryDirectory() as td:
+            variant = Path(td) / "zx7.yml"
+            manifest = Path(td) / "manifest.yml"
+            variant.write_text(
+                "board: zx7d00ce30s_102460\nfeatures:\n- common\n- lcd\n- lcd_zx7d00ce30s_102460\n",
+                encoding="utf-8",
+            )
+            original = (
+                "# product header comment\n"
+                "extends: _host_base\n"
+                "store_preinstall: []\n"
+                "partition_table: partitions.csv\n"
+                "board: esp32_s31_korvo1\n"
+                "features:\n"
+                "- common\n"
+                "- lcd\n"
+                "- lcd_korvo1\n"
+                "components:\n"
+                "  require:\n"
+                "  - minihub_lcd\n"
+            )
+            manifest.write_text(original, encoding="utf-8")
+            apply_overlay(variant, manifest)
+            got = manifest.read_text(encoding="utf-8")
+            self.assertEqual(got, original.replace("board: esp32_s31_korvo1",
+                                                   "board: zx7d00ce30s_102460")
+                                          .replace("- lcd_korvo1", "- lcd_zx7d00ce30s_102460"))
+            self.assertEqual(
+                yaml.safe_load(got)["components"],
+                {"require": ["minihub_lcd"]},
+            )
+
+    def test_active_variant_matches_effective_recipe(self):
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("active_recipe = yaml.safe_load", script)
+        self.assertIn('recipe.get("board") == board and recipe.get("features") == features', script)
+
+    def test_unknown_variant_lists_available(self):
+        env = dict(os.environ, MINIHUB_APP=APP_LCD)
+        out = subprocess.run(
+            [str(self.SCRIPT), "no_such_board"], env=env,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(2, out.returncode)
+        self.assertIn("unknown variant 'no_such_board'", out.stderr)
+        self.assertIn("zx7d00ce30s_102460", out.stderr)
 
 
 if __name__ == "__main__":

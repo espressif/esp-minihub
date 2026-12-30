@@ -61,6 +61,7 @@ _NATIVE_ONLY = {
 GROUPS = {
     "Build a product": ["build_firmware.py", "build_vibe_mode.py", "sync_host_manifest.py",
                         "compose_sdkconfig.py", "apply_sdkconfig_variant.sh",
+                        "apply_variant_overlay.py",
                         "apply_component_patches.sh", "gen_flash_binaries.py"],
     "Pack and publish": ["new_store_module.py", "pack_store_module.py",
                          "build_store_modules.py", "build_plugin_standalone.py",
@@ -79,6 +80,7 @@ GROUPS = {
                        "test_hide_l3_strip.py", "test_ble_mesh_map.py",
                        "test_capability_map.py", "gen_lcd_ui_contract.py",
                        "gen_lcd_i18n.py", "gen_lcd_shell_layout.py", "lcd_ui_style.py",
+                       "expand_lcd_ui_style.py",
                        "check_lcd_ui_capabilities.py", "test_lcd_font_stream.py",
                        "test_lcd_performance.py", "test_lcd_recipe.py",
                        "test_lcd_ui_contract.py", "test_lcd_ui_contract_union.py",

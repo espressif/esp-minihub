@@ -13,7 +13,7 @@
 ``./tools/build_firmware.py -app minihub --release build`` 加载
 ``configs/sdkconfig/feature/release.defaults``，并改写已保存的 ``sdkconfig``，
 将应用默认日志级别、最高日志级别和引导加载程序日志级别设为 Warning。
-也可将 ``release`` 加入产品 ``app.yml`` 的 ``features``。该选项不启用安全启动或加密。
+也可将 ``release`` 加入产品 ``manifest.yml`` 的 ``features``。该选项不启用安全启动或加密。
 
 量产前请检查产品和仓库两处的 ``local.overrides`` 及最终 ``sdkconfig``，
 按 :doc:`/products_and_field/security_model` 核对 Wi-Fi 凭据、Bearer 令牌和出厂适配器配置。
@@ -27,7 +27,7 @@ minihub 和 minihub_lcd 均使用 16 MB Flash：
   为 Host 分配一个 ``ota_0`` 槽（9.375 MiB）。Vibe Mode 从外部介质复制镜像。
 * **内置双槽**：``application/minihub/partitions_int.csv`` 为 ``ota_0`` 和
   ``ota_1`` 各分配 6 MiB，同时缩小 ``storage`` 和 ``modstore``，并保留
-  ``vibe_mode`` 工厂分区。要使用此表，在 ``minihub`` 的 ``app.yml`` 中用
+  ``vibe_mode`` 工厂分区。要使用此表，在 ``minihub`` 的 ``manifest.yml`` 中用
   ``partitions_16m_int`` 替换 ``partitions_16m``，并关闭
   ``CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE``。``partitions_16m_int`` 只切换分区表。
   若产品已有 ``sdkconfig``，重新构建后核对分区表文件名为 ``partitions_int.csv``，

@@ -9,6 +9,12 @@ upstreamed and the product depends on it:
 
 - `esp-rainmaker-1.16.0-defer-chal-resp-self-claim.patch` — defer the commissioning
   challenge-response / self-claim so MiniHub can own the fabric.
+- `brookesia_hal_adaptor-lcd-isr-internal-ctx.patch` — allocate Brookesia
+  `LcdDisplayPanelImpl` and `I2cDisplayTouchImpl` in internal RAM. MiniHub sets
+  `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0`, so `std::make_shared` lands in PSRAM.
+  ZX7 enables `CONFIG_LCD_RGB_ISR_IRAM_SAFE`, and IDF then rejects a PSRAM RGB
+  event `user_ctx` (`user context not in internal RAM`). Touch uses the same
+  `this` pointer from a GPIO ISR.
 - `esp-matter-ota-provider-class-memaccess.patch` — replace `memset` on
   `EspOtaRequestorEntry` with value-init (`Apply-Root: ../esp-matter`). Needed
   because GCC `-Werror=class-memaccess` rejects clearing a type that embeds

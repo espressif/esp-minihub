@@ -2,7 +2,7 @@
 
 **Product:** `minihub` (this directory). Select with `-app minihub` / `MINIHUB_APP=minihub`.
 
-Default recipe `configs/sdkconfig/app.yml`: Ethernet-oriented (Wi-Fi STA fallback, USB MSC, RTSP, Modbus, …). Reference board `esp32_s31_function_coreboard_1`.
+Default recipe `manifest.yml` (`board:` + `features:`): Ethernet-oriented (Wi-Fi STA fallback, USB MSC, RTSP, Modbus, …). Reference board `esp32_s31_function_coreboard_1`.
 
 LCD is a separate product. Build it with `-app minihub_lcd`. This recipe does not list `lcd`.
 

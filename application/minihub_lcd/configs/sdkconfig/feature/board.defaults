@@ -1,3 +1,7 @@
-# Store / OTA ?board= for this product (CONFIG_MINIHUB_BOARD).
-# Not the same string as esp_board_manager CONFIG_ESP_BOARD_NAME.
-CONFIG_MINIHUB_BOARD="ESP32-S31-Korvo-1"
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Reserved "board" feature slot for the shared feature list.
+# Board LCD defaults are auto-selected from manifest.yml `board:` as
+# feature/lcd_<board>.defaults (lcd_esp32_s31_korvo1.defaults,
+# lcd_zx7d00ce30s_102460.defaults).

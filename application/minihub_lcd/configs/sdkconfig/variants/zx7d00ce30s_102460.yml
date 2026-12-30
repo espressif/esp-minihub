@@ -1,0 +1,19 @@
+# Board + features overlay for application/minihub_lcd/manifest.yml:
+# zx7d00ce30s_102460 (1024x600 RGB888, GT911 touch, LEDC backlight,
+# obsidian expanded to 1024x600).
+# Panel, colour depth, backlight and UI pack live in
+# feature/lcd_zx7d00ce30s_102460.defaults and are auto-selected from `board:`.
+# Apply with: MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+# See all variants (board, panel, touch, backlight, default style) with --list.
+board: zx7d00ce30s_102460
+features:
+  - common
+  - memory
+  - board
+  - partitions_16m
+  - wifi_sta
+  - lcd
+  - lcd_brookesia_storage
+  - dynamic_modules
+  - modbus
+  - mqtt_broker

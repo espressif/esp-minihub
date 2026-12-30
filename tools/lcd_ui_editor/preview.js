@@ -70,6 +70,8 @@ function pvSetProfile(profile, targetWidth) {
     mainY: num(p.main_y, 0),
     mainH: num(p.main_height, num(p.base_height, 480)),
     channelH: num(p.channel_bar_h, 0),
+    designW: num(p.design_width, num(p.base_width, 800)),
+    designH: num(p.design_height, num(p.base_height, 480)),
     fontScale: num(p.font_scale, 1),
     firmwareDensity: num(p.density, 1),
     source: p.source || null,
@@ -99,16 +101,25 @@ function pvCtx() {
   return pvMetrics;
 }
 
-/** "12dp" -> 12*density ; "16sp" -> 16*density*fontScale ; "80%" -> 80. */
+/** "12dp" -> 12*density ; "16sp" -> 16*density*fontScale ; "80%" -> 80.
+ *  Design-relative units w/h/u come from the editable JSON source and are
+ *  converted against the manifest's design box (w width, h height, u min). */
 function pvNum(v, fallback) {
   if (v === undefined || v === null || v === '') return fallback;
   if (typeof v === 'number') return v * PV.density;
-  const m = String(v).trim().match(/^(-?\d+(?:\.\d+)?)(dp|sp|px|%)?$/);
+  const m = String(v).trim().match(/^(-?\d+(?:\.\d+)?)(dp|sp|px|%|w|h|u)?$/);
   if (!m) return fallback;
   const n = parseFloat(m[1]);
   const unit = m[2];
   if (unit === '%' || unit === 'px') return n;
-  return n * (unit === 'sp' ? pvFontFactor() : PV.density);
+  const sx = PV.base.width / PV.base.designW;
+  const sy = PV.base.height / PV.base.designH;
+  const su = Math.min(sx, sy);
+  if (unit === 'w') return n * sx * PV.density;
+  if (unit === 'h') return n * sy * PV.density;
+  if (unit === 'u') return n * su * PV.density;
+  if (unit === 'sp') return n * su * pvFontFactor();
+  return n * PV.density;
 }
 
 /** flexGrow is a unitless ratio - multiplying it by density would be wrong. */

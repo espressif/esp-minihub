@@ -21,6 +21,9 @@ import argparse
 import json
 import pathlib
 import shutil
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 # Relative paths that live only under _shared and are listed from style root.json.
 _SHARED_ROOT_ASSETS = {
@@ -236,6 +239,8 @@ def main(argv: list[str] | None = None) -> int:
         "--default-style",
         help="active.json style id for multi-pack (must be in --styles)",
     )
+    ap.add_argument("--panel-w", type=int, help="target panel width for relative styles")
+    ap.add_argument("--panel-h", type=int, help="target panel height for relative styles")
     ap.add_argument("--notes", help="optional release_notes.txt for the style bundle")
     ap.add_argument("--shared-only", action="store_true",
                     help="only publish LCD_UI/_shared/v<ver>/ (needs --deploy-root --shared)")
@@ -265,18 +270,29 @@ def main(argv: list[str] | None = None) -> int:
         if not args.default_style:
             ap.error("--styles needs --default-style")
         root = pathlib.Path(args.styles_root)
+        repo_root = pathlib.Path(__file__).resolve().parent.parent / "components" / "minihub_lcd" / "ui_styles"
+        use_resolver = root.resolve() == repo_root.resolve()
+        if use_resolver:
+            import lcd_ui_style
+
         packed: list[tuple[pathlib.Path, str, str]] = []
         for sid in [s.strip() for s in args.styles.split(",") if s.strip()]:
-            sdir = root / sid
-            if not (sdir / "root.json").is_file():
-                raise SystemExit(f"PACK style missing root.json: {sdir}")
+            if use_resolver:
+                sdir, _shared, manifest = lcd_ui_style.resolve(
+                    sid, panel_w=args.panel_w, panel_h=args.panel_h)
+                if not (sdir / "root.json").is_file():
+                    raise SystemExit(f"PACK style missing root.json: {sdir}")
+            else:
+                sdir = root / sid
+                if not (sdir / "root.json").is_file():
+                    raise SystemExit(f"PACK style missing root.json: {sdir}")
+                man = sdir / "manifest.json"
+                manifest = {}
+                if man.is_file():
+                    manifest = json.loads(man.read_text(encoding="utf-8"))
             ver = style_ver
             if not ver:
-                man = sdir / "manifest.json"
-                if man.is_file():
-                    ver = _canonical_version(
-                        str(json.loads(man.read_text(encoding="utf-8")).get("version", ""))
-                    )
+                ver = _canonical_version(str(manifest.get("version", "")))
             packed.append((sdir, sid, ver))
         if not shared_ver and packed:
             shared_ver = packed[0][2]

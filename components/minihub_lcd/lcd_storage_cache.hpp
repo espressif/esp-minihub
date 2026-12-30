@@ -26,15 +26,21 @@ public:
     // Visiting System requests a sample. Repeated data refreshes must neither
     // postpone it nor start another one. The probe starts on the next poll so
     // the values replace the placeholder as soon as the sample completes.
-    void request(std::int64_t now_us)
-    {
-        if (!pending_ && !waiting() && now_us >= retry_at_us_) {
-            due_us_ = now_us;
-        }
-    }
+    void request(std::int64_t now_us) { request_impl(now_us, false); }
+
+    // Boot prewarm runs the same probe before the first System visit, so the
+    // slow LittleFS walk is already cached when the user opens the page. A
+    // background request is not cancelled when another screen is active.
+    void prewarm(std::int64_t now_us) { request_impl(now_us, true); }
 
     bool waiting() const { return due_us_ != 0; }
-    void cancel_request() { due_us_ = 0; }
+    bool background() const { return background_; }
+
+    void cancel_request()
+    {
+        due_us_ = 0;
+        background_ = false;
+    }
 
     bool begin(std::int64_t now_us)
     {
@@ -73,7 +79,16 @@ public:
     bool pending() const { return pending_; }
 
 private:
+    void request_impl(std::int64_t now_us, bool background)
+    {
+        if (!pending_ && !waiting() && now_us >= retry_at_us_) {
+            due_us_ = now_us;
+            background_ = background;
+        }
+    }
+
     std::int64_t due_us_ = 0;
+    bool background_ = false;
     bool pending_ = false;
     std::int64_t retry_at_us_ = 0;
     std::atomic<bool> ready_{false};

@@ -1,0 +1,35 @@
+# Peripherals for ZX7D00CE30S-102460. First version: I2C touch bus + LEDC backlight.
+# Pins from panellan-esp32-sdk ZX7D00CE30S-102460 (static).
+peripherals:
+  - name: i2c_master
+    type: i2c
+    role: master
+    config:
+      port: 0
+      pins:
+        sda: 47
+        scl: 46
+
+  - name: ledc_backlight
+    type: ledc
+    version: default
+    config:
+      gpio_num: 6
+      speed_mode: LEDC_LOW_SPEED_MODE
+      channel: 0
+      timer_sel: 0
+      freq_hz: 5000
+      duty: 0
+      duty_resolution: 10
+      output_invert: false
+
+  # Vendor LCD analog power enable. Also pulls in board-manager GPIO types:
+  # Brookesia LEDC backlight impl compiles periph_gpio symbols even when
+  # gpio_backlight_control is not declared. lcd_panel_power still drives this pin.
+  - name: gpio_lcd_power
+    type: gpio
+    role: io
+    config:
+      pin: 1
+      mode: GPIO_MODE_OUTPUT
+      default_level: 1

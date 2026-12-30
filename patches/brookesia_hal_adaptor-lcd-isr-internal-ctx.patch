@@ -1,0 +1,76 @@
+From: MiniHub Contributors
+Subject: brookesia_hal_adaptor: keep LCD ISR user_ctx in internal RAM
+
+CONFIG_LCD_RGB_ISR_IRAM_SAFE requires the RGB panel event user_ctx to
+satisfy esp_ptr_internal(). Brookesia DisplayDevice uses std::make_shared,
+which MiniHub places in PSRAM because CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0.
+Allocate LcdDisplayPanelImpl and I2cDisplayTouchImpl in internal RAM so
+the ISR still only dereferences internal memory. Touch uses the same
+this pointer from a GPIO ISR.
+
+Component: espressif/brookesia_hal_adaptor v0.8.6
+File: src/display/device.cpp
+
+Apply: MINIHUB_APP_DIR=application/minihub_lcd ./tools/apply_component_patches.sh
+---
+--- a/managed_components/espressif__brookesia_hal_adaptor/src/display/device.cpp
++++ b/managed_components/espressif__brookesia_hal_adaptor/src/display/device.cpp
+@@ -15,9 +15,40 @@
+ #include "ledc_backlight_impl.hpp"
+ #include "lcd_panel_impl.hpp"
+ #include "lcd_touch_impl.hpp"
++// minihub_lcd_isr_internal_ctx: RGB ISR user_ctx must live in internal RAM.
++#include <memory>
++#include <new>
++#include <utility>
+ 
++#include "esp_heap_caps.h"
++
+ namespace esp_brookesia::hal {
+ 
++namespace {
++
++template<typename T, typename... Args>
++std::shared_ptr<T> minihub_lcd_isr_internal_ctx(Args &&... args)
++{
++    void *mem = heap_caps_aligned_alloc(
++        alignof(T), sizeof(T), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT
++    );
++    if (mem == nullptr) {
++        throw std::bad_alloc();
++    }
++    try {
++        new (mem) T(std::forward<Args>(args)...);
++    } catch (...) {
++        heap_caps_free(mem);
++        throw;
++    }
++    return std::shared_ptr<T>(static_cast<T *>(mem), [](T *p) {
++        p->~T();
++        heap_caps_free(p);
++    });
++}
++
++} // namespace
++
+ bool DisplayDevice::probe()
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+@@ -84,7 +115,7 @@
+ 
+     std::shared_ptr<LcdDisplayPanelImpl> iface = nullptr;
+     BROOKESIA_CHECK_EXCEPTION_RETURN(
+-        iface = std::make_shared<LcdDisplayPanelImpl>(), false, "Failed to create LCD panel interface"
++        iface = minihub_lcd_isr_internal_ctx<LcdDisplayPanelImpl>(), false, "Failed to create LCD panel interface"
+     );
+     lib_utils::FunctionGuard iface_delete_guard([this, &iface]() {
+         BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+@@ -162,7 +193,7 @@
+ 
+     std::shared_ptr<I2cDisplayTouchImpl> iface = nullptr;
+     BROOKESIA_CHECK_EXCEPTION_RETURN(
+-        iface = std::make_shared<I2cDisplayTouchImpl>(), false, "Failed to create LCD touch interface"
++        iface = minihub_lcd_isr_internal_ctx<I2cDisplayTouchImpl>(), false, "Failed to create LCD touch interface"
+     );
+     lib_utils::FunctionGuard iface_delete_guard([this, &iface]() {
+         BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();

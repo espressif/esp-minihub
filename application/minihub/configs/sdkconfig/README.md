@@ -4,9 +4,8 @@
 
 | Path | Role |
 |------|------|
-| `app.yml` | Board + feature recipe for this product |
 | `feature/*.defaults` | Capability fragments |
-| `variants/*.yml` | Saved copy of this recipe (`default.yml`) for `--restore` |
+| `variants/*.yml` | Board + features overlay (`esp32_s31_function_coreboard_1.yml`) for `../../manifest.yml` |
 | `local.overrides` | Lab SSID (gitignored) |
 
 Shared fragments: repo-root `configs/sdkconfig/`.

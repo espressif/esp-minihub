@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
             for sid in style_ids:
                 resolve(sid)
         else:
-            style_ids = [resolve(args.style)[0].name]
+            style_ids = [resolve(args.style)[2]["id"]]
     except StyleError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
