@@ -9,8 +9,8 @@
       "gap": "4dp"
     },
     "placement": {
-      "width": "100%",
-      "height": "wrap"
+      "width": "320dp",
+      "height": "96dp"
     },
     "style": {
       "bgColor": "#131a2b",

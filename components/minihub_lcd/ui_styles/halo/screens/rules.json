@@ -463,7 +463,7 @@
             "flexFlow": "rowWrap",
             "mainAlign": "start",
             "crossAlign": "start",
-            "gap": "12dp"
+            "gap": "10dp"
           },
           "placement": {
             "width": "100%",
