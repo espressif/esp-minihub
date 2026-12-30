@@ -3558,21 +3558,29 @@ void apply_filter_chip_visibility()
  * commissioner → ready + Add (Web hint). */
 void refresh_matter_bar()
 {
-    const bool show_matter =
-        minihub_module_overview_adapter_visible("matter") &&
-        overview_filter_shows_adapter("matter");
+    /* Hide the whole bar until the Matter stack is actually ready — showing a
+     * permanent 「未就绪」 row for an unstarted adapter is misleading. */
+#if CONFIG_MINIHUB_MATTER_ADAPTER
+    const bool matter_ready = minihub_matter_ready();
+#else
+    const bool matter_ready = false;
+#endif
+    const bool show_matter = matter_ready &&
+                             minihub_module_overview_adapter_visible("matter") &&
+                             overview_filter_shows_adapter("matter");
     set_view_hidden(LCD_VIEW_MATTER_BAR, !show_matter);
     if (!show_matter) {
         return;
     }
 
-#if !CONFIG_MINIHUB_MATTER_ADAPTER
-    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
-    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
-    return;
-#elif CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+#if CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
     cJSON *st = minihub_matter_status_json();
     const bool ready = st && cJSON_IsTrue(cJSON_GetObjectItem(st, "ready"));
+    if (!ready) {
+        cJSON_Delete(st);
+        set_view_hidden(LCD_VIEW_MATTER_BAR, true);
+        return;
+    }
     const bool win_open =
         st && cJSON_IsTrue(cJSON_GetObjectItem(st, "commissioning_window_open"));
     int fabric_count = 0;
@@ -3590,9 +3598,7 @@ void refresh_matter_bar()
     }
 
     char status[72];
-    if (!ready) {
-        snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_NOT_READY));
-    } else if (win_open) {
+    if (win_open) {
         snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_WINDOW_OPEN));
     } else if (fabric_count > 0) {
         snprintf(status, sizeof(status), "%s · %s%d", lcd_tr(LCD_STR_MATTER_ON_FABRIC),
@@ -3613,16 +3619,19 @@ void refresh_matter_bar()
     set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, !ready);
     set_label_text(LCD_VIEW_MATTER_ADD_LBL, lcd_tr(LCD_STR_MATTER_ADD));
 #else
-    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
-    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
+    set_view_hidden(LCD_VIEW_MATTER_BAR, true);
 #endif
 }
 
 void refresh_radio_bars()
 {
-    const bool show_zb = minihub_module_overview_adapter_visible("zigbee") &&
+    /* Only show a radio bar when its coordinator stack is running. Otherwise
+     * an enabled-but-unstarted adapter keeps advertising 「允许入网」 forever. */
+    const bool show_zb = minihub_zigbee_running() &&
+                         minihub_module_overview_adapter_visible("zigbee") &&
                          overview_filter_shows_adapter("zigbee");
-    const bool show_bm = minihub_module_overview_adapter_visible("ble_mesh") &&
+    const bool show_bm = minihub_ble_mesh_running() &&
+                         minihub_module_overview_adapter_visible("ble_mesh") &&
                          overview_filter_shows_adapter("ble_mesh");
     set_view_hidden(LCD_VIEW_ZIGBEE_BAR, !show_zb);
     set_view_hidden(LCD_VIEW_BLE_MESH_BAR, !show_bm);
@@ -8899,11 +8908,10 @@ void refresh_pair_view()
         const char *radio_status = lcd_tr(LCD_STR_MATTER_NOT_READY);
         const char *button = lcd_tr(LCD_STR_MATTER_NOT_READY);
         bool available = false;
-        bool hide_button = true;
         switch (i) {
         case 0:
-            available = minihub_module_adapter_supported("zigbee");
-            hide_button = !available;
+            available = minihub_zigbee_running() &&
+                        minihub_module_overview_adapter_visible("zigbee");
             if (available) {
                 radio_status = zb_on ? lcd_tr(LCD_STR_RADIO_JOINING)
                               : bm_on ? lcd_tr(LCD_STR_RADIO_BLE_MESH_BUSY)
@@ -8912,8 +8920,8 @@ void refresh_pair_view()
             }
             break;
         case 1:
-            available = minihub_module_adapter_supported("ble_mesh");
-            hide_button = !available;
+            available = minihub_ble_mesh_running() &&
+                        minihub_module_overview_adapter_visible("ble_mesh");
             if (available) {
                 radio_status = bm_on ? lcd_tr(LCD_STR_RADIO_PROVISIONING)
                               : zb_on ? lcd_tr(LCD_STR_RADIO_ZIGBEE_BUSY)
@@ -8922,27 +8930,29 @@ void refresh_pair_view()
             }
             break;
         case 2:
-            available = minihub_module_adapter_supported("matter");
-            hide_button = !available;
+            available = matter_ready &&
+                        minihub_module_overview_adapter_visible("matter");
             if (available) {
-                radio_status = matter_ready ? lcd_tr(LCD_STR_PAIR_RADIO_READY)
-                                            : lcd_tr(LCD_STR_MATTER_NOT_READY);
-                button = matter_ready ? lcd_tr(LCD_STR_MATTER_OPEN_WINDOW)
-                                      : lcd_tr(LCD_STR_MATTER_NOT_READY);
+                radio_status = lcd_tr(LCD_STR_PAIR_RADIO_READY);
+                button = lcd_tr(LCD_STR_MATTER_OPEN_WINDOW);
             }
             break;
         default:
-            available = minihub_module_adapter_supported("thread") && minihub_thread_ready();
-            radio_status = available ? lcd_tr(LCD_STR_PAIR_RADIO_READY)
-                                     : lcd_tr(LCD_STR_MATTER_NOT_READY);
+            available = minihub_thread_ready() &&
+                        minihub_module_overview_adapter_visible("thread");
+            radio_status = lcd_tr(LCD_STR_PAIR_RADIO_READY);
             break;
         }
+        /* Unstarted / unsupported adapters disappear entirely instead of
+         * showing a permanent 「未就绪」 or 「允许入网」 row. */
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_CARD, i);
+        set_view_hidden(path, !available);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_STATUS, i, i);
         set_label_text(path, radio_status);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_BTN_LBL, i, i, i);
         set_label_text(path, button);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_BTN, i, i);
-        set_view_hidden(path, hide_button);
+        set_view_hidden(path, !available);
     }
 }
 
