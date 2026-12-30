@@ -257,7 +257,11 @@
     "AGENT_STATUS": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_status",
     "AGENT_REPLY": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_tx/sys_agent_reply",
     "AGENT_SHORTCUT_0_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc0_btn/sys_agent_sc0_lbl",
-    "AGENT_SHORTCUT_1_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc1_btn/sys_agent_sc1_lbl"
+    "AGENT_SHORTCUT_1_LBL": "/system/system_main/sys_row_pref/sys_agent_row/sys_agent_sc1_btn/sys_agent_sc1_lbl",
+    "FORM_SCENE_STEPS": "/scenes/form_modal/form_card/form_when_section",
+    "FORM_SCENE_ADD_STEP": "/scenes/form_modal/form_card/form_then_section/scene_form_add_step",
+    "FORM_SCENE_EST": "/scenes/form_modal/form_card/form_if_section/scene_form_est",
+    "FORM_SCENE_MAX_DUR": "/scenes/form_modal/form_card/form_if_section/scene_form_max_dur"
   },
   "view_patterns": {
     "FILTER_CHIP": {
@@ -512,6 +516,12 @@
       "format": "/%s/sidebar/web_qr_slot",
       "args": [
         "screens"
+      ]
+    },
+    "PAIR_RADIO_CARD": {
+      "format": "/map/map_main/pair_section/pair_radio_grid/pair_radio_%d",
+      "args": [
+        "pair_radio_slots"
       ]
     },
     "PAIR_RADIO_STATUS": {
@@ -931,7 +941,18 @@
     "MAP_DEVICE_MEDIA_NEXT": "map_device_media_next",
     "STANDBY_WAKE": "standby_wake",
     "AGENT_SHORTCUT_0": "agent_shortcut_0",
-    "AGENT_SHORTCUT_1": "agent_shortcut_1"
+    "AGENT_SHORTCUT_1": "agent_shortcut_1",
+    "SCENE_FORM_ADD_STEP": "scene_form_add_step",
+    "SCENE_FORM_MAX_DUR_CHANGED": "scene_form_max_dur_changed",
+    "SCENE_STEP_DEL": "scene_step_del",
+    "SCENE_STEP_ADD_ACT": "scene_step_add_act",
+    "SCENE_STEP_LOOP_CHANGED": "scene_step_loop_changed",
+    "SCENE_STEP_DELAY_CHANGED": "scene_step_delay_changed",
+    "SCENE_ACT_PICK_DEV": "scene_act_pick_dev",
+    "SCENE_ACT_PICK_CMD": "scene_act_pick_cmd",
+    "SCENE_ACT_PICK_VAL": "scene_act_pick_val",
+    "SCENE_ACT_VAL_CHANGED": "scene_act_val_changed",
+    "SCENE_ACT_DEL": "scene_act_del"
   },
   "action_patterns": {
     "CONFIRM_OK": {
@@ -1224,7 +1245,19 @@
     "wifi.password",
     "wifi.ssid",
     "wifi_country.options",
-    "wifi_country.selected"
+    "wifi_country.selected",
+    "scene.num",
+    "scene.loop",
+    "scene.delay",
+    "scene.devices",
+    "scene.index",
+    "scene.cmds",
+    "scene.cmd_index",
+    "scene.val",
+    "scene.val_opts",
+    "scene.val_index",
+    "scene.est",
+    "scene.max_dur"
   ],
   "templates": {
     "FILTER_ADAPTER_CHIP": {
@@ -1314,6 +1347,35 @@
         "lbl"
       ],
       "action": "scene_add_open"
+    },
+    "SCENE_STEP": {
+      "template_id": "scene_step",
+      "parent": "/scenes/form_modal/form_card/form_when_section",
+      "instance_format": "step_%d",
+      "instance_prefix": "step_",
+      "children": [
+        "num",
+        "del",
+        "acts",
+        "add_act",
+        "loop",
+        "delay"
+      ],
+      "action": "scene_step_del"
+    },
+    "SCENE_ACTION_ROW": {
+      "template_id": "scene_action_row",
+      "parent": "/scenes/form_modal/form_card/form_when_section",
+      "instance_format": "act_%d",
+      "instance_prefix": "act_",
+      "children": [
+        "dev",
+        "cmd",
+        "val",
+        "val_dd",
+        "del"
+      ],
+      "action": "scene_act_del"
     }
   }
 }

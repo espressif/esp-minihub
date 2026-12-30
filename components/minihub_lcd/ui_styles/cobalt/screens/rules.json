@@ -395,14 +395,11 @@
               }
             },
             {
+              "commonProps": {
+                "hidden": true
+              },
               "type": "button",
               "id": "rules_add_btn",
-              "events": [
-                {
-                  "type": "clicked",
-                  "action": "rule_add_open"
-                }
-              ],
               "style": {
                 "bgColor": "#6366f1",
                 "borderWidth": "1dp",
@@ -438,10 +435,10 @@
           "id": "rules_list",
           "layout": {
             "type": "flex",
-            "flexFlow": "column",
+            "flexFlow": "rowWrap",
             "mainAlign": "start",
-            "crossAlign": "stretch",
-            "gap": "8dp"
+            "crossAlign": "start",
+            "gap": "10dp"
           },
           "placement": {
             "width": "656dp",

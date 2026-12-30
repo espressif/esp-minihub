@@ -7,6 +7,7 @@
 #include "minihub_http_nb.h"
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "esp_http_client.h"
 #include "esp_timer.h"
@@ -15,6 +16,48 @@
 
 #define MINIHUB_HTTP_NB_DEFAULT_TIMEOUT_MS 5000
 #define MINIHUB_HTTP_NB_POLL_MS 20
+
+/* Set by minihub_net's gateway health probe. One flag in minihub_core lets every
+ * outbound HTTP caller (JS, update, store, OTA, weather, web) fast-fail without
+ * adding a minihub_net -> ... -> minihub_js component dependency cycle. */
+static volatile bool s_uplink_stalled;
+
+void minihub_http_set_uplink_stalled(bool stalled)
+{
+    s_uplink_stalled = stalled;
+}
+
+bool minihub_http_uplink_stalled(void)
+{
+    return s_uplink_stalled;
+}
+
+static bool nb_host_is(const char *host, const char *name)
+{
+    const size_t n = strlen(name);
+    return strncmp(host, name, n) == 0 &&
+           (host[n] == '\0' || host[n] == ':' || host[n] == '/');
+}
+
+/* Local loopback requests (e.g. JS calling the Hub's own REST API) do not use
+ * the WAN uplink and must keep working while it is stalled. */
+static bool nb_client_is_local(esp_http_client_handle_t client)
+{
+    char url[256];
+    if (esp_http_client_get_url(client, url, sizeof(url)) != ESP_OK) {
+        return false;
+    }
+    const char *host = strstr(url, "://");
+    host = host ? host + 3 : url;
+    return nb_host_is(host, "127.0.0.1") ||
+           nb_host_is(host, "localhost") ||
+           nb_host_is(host, "[::1]");
+}
+
+static bool nb_stalled_for_client(esp_http_client_handle_t client)
+{
+    return s_uplink_stalled && !nb_client_is_local(client);
+}
 
 static int nb_timeout_ms(int timeout_ms)
 {
@@ -69,6 +112,9 @@ esp_err_t minihub_http_perform(esp_http_client_handle_t client, int timeout_ms)
     if (!client) {
         return ESP_ERR_INVALID_ARG;
     }
+    if (nb_stalled_for_client(client)) {
+        return ESP_ERR_HTTP_CONNECT;
+    }
     /* perform() covers the whole transfer, so timeout_ms is a total deadline.
      * A poll that waits the short select timeout is not progress. */
     const int64_t deadline = esp_timer_get_time() + (int64_t)nb_timeout_ms(timeout_ms) * 1000;
@@ -92,6 +138,9 @@ esp_err_t minihub_http_open(esp_http_client_handle_t client, int write_len, int 
 {
     if (!client) {
         return ESP_ERR_INVALID_ARG;
+    }
+    if (nb_stalled_for_client(client)) {
+        return ESP_ERR_HTTP_CONNECT;
     }
     const int64_t deadline = esp_timer_get_time() + (int64_t)nb_timeout_ms(timeout_ms) * 1000;
     while (true) {

@@ -1,0 +1,199 @@
+{
+  "type": "viewTemplate",
+  "id": "scene_action_row",
+  "node": {
+    "type": "container",
+    "layout": {
+      "type": "flex",
+      "flexFlow": "row",
+      "mainAlign": "start",
+      "crossAlign": "center",
+      "gap": "6dp"
+    },
+    "placement": {
+      "width": "100%",
+      "height": "wrap"
+    },
+    "style": {
+      "bgColor": "#0b0f1a",
+      "borderWidth": "1dp",
+      "borderColor": "#243049",
+      "padding": "6dp",
+      "radius": "8dp"
+    },
+    "children": [
+      {
+        "type": "dropdown",
+        "id": "dev",
+        "events": [
+          {
+            "type": "valueChanged",
+            "action": "scene_act_pick_dev"
+          }
+        ],
+        "dropdownProps": {
+          "selectedIndex": 0,
+          "options": [
+            "${constant.strings.form_scene_select_dev}"
+          ]
+        },
+        "bindings": {
+          "dropdownProps.options": "scene.devices",
+          "dropdownProps.selectedIndex": "scene.index"
+        },
+        "placement": {
+          "mode": "flow",
+          "width": "180dp",
+          "height": "36dp"
+        },
+        "style": {
+          "bgColor": "#0b0f1a",
+          "borderWidth": "1dp",
+          "borderColor": "#243049",
+          "radius": "8dp",
+          "padding": "6dp",
+          "textColor": "#eef2ff",
+          "fontSize": "12sp"
+        }
+      },
+      {
+        "type": "dropdown",
+        "id": "cmd",
+        "events": [
+          {
+            "type": "valueChanged",
+            "action": "scene_act_pick_cmd"
+          }
+        ],
+        "dropdownProps": {
+          "selectedIndex": 0,
+          "options": [
+            "${constant.strings.form_no_device}"
+          ]
+        },
+        "bindings": {
+          "dropdownProps.options": "scene.cmds",
+          "dropdownProps.selectedIndex": "scene.cmd_index"
+        },
+        "placement": {
+          "mode": "flow",
+          "width": "120dp",
+          "height": "36dp"
+        },
+        "style": {
+          "bgColor": "#0b0f1a",
+          "borderWidth": "1dp",
+          "borderColor": "#243049",
+          "radius": "8dp",
+          "padding": "6dp",
+          "textColor": "#eef2ff",
+          "fontSize": "12sp"
+        }
+      },
+      {
+        "type": "textInput",
+        "id": "val",
+        "events": [
+          {
+            "type": "valueChanged",
+            "action": "scene_act_val_changed"
+          }
+        ],
+        "textInputProps": {
+          "text": "",
+          "maxLength": 48
+        },
+        "bindings": {
+          "textInputProps.text": "scene.val"
+        },
+        "placement": {
+          "mode": "flow",
+          "width": "100dp",
+          "height": "36dp"
+        },
+        "style": {
+          "bgColor": "#0b0f1a",
+          "borderWidth": "1dp",
+          "borderColor": "#243049",
+          "radius": "8dp",
+          "padding": "6dp",
+          "textColor": "#eef2ff",
+          "fontSize": "12sp"
+        }
+      },
+      {
+        "type": "dropdown",
+        "id": "val_dd",
+        "events": [
+          {
+            "type": "valueChanged",
+            "action": "scene_act_pick_val"
+          }
+        ],
+        "dropdownProps": {
+          "selectedIndex": 0,
+          "options": []
+        },
+        "bindings": {
+          "dropdownProps.options": "scene.val_opts",
+          "dropdownProps.selectedIndex": "scene.val_index"
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "placement": {
+          "mode": "flow",
+          "width": "100dp",
+          "height": "36dp"
+        },
+        "style": {
+          "bgColor": "#0b0f1a",
+          "borderWidth": "1dp",
+          "borderColor": "#243049",
+          "radius": "8dp",
+          "padding": "6dp",
+          "textColor": "#eef2ff",
+          "fontSize": "12sp"
+        }
+      },
+      {
+        "type": "button",
+        "id": "del",
+        "events": [
+          {
+            "type": "clicked",
+            "action": "scene_act_del"
+          }
+        ],
+        "placement": {
+          "width": "48dp",
+          "height": "32dp"
+        },
+        "style": {
+          "bgColor": "#131a2b",
+          "borderWidth": "1dp",
+          "borderColor": "#243049",
+          "radius": "8dp",
+          "padding": "6dp"
+        },
+        "children": [
+          {
+            "type": "label",
+            "id": "del_lbl",
+            "labelProps": {
+              "text": "${constant.strings.common_delete}"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#ef4444",
+              "fontSize": "11sp"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

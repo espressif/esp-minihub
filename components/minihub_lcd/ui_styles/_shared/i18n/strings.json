@@ -1733,6 +1733,70 @@
     "rules_notify_empty": {
       "zh": "则：发送通知",
       "en": "Then: send notification"
+    },
+    "form_scene_steps": {
+      "zh": "步骤序列",
+      "en": "Steps"
+    },
+    "form_scene_duration": {
+      "zh": "时长",
+      "en": "Duration"
+    },
+    "form_scene_add_step": {
+      "zh": "+ 添加步骤",
+      "en": "+ Add step"
+    },
+    "form_scene_add_act": {
+      "zh": "+ 添加动作",
+      "en": "+ Add action"
+    },
+    "form_scene_del_step": {
+      "zh": "删除步骤",
+      "en": "Delete step"
+    },
+    "form_scene_step_label": {
+      "zh": "步骤 %d",
+      "en": "Step %d"
+    },
+    "form_scene_loop_lbl": {
+      "zh": "循环",
+      "en": "Loop"
+    },
+    "form_scene_delay_lbl": {
+      "zh": "延时(秒)",
+      "en": "Delay (s)"
+    },
+    "form_scene_max_dur_lbl": {
+      "zh": "最大时长(秒，0=不限)",
+      "en": "Max duration (s, 0=unlimited)"
+    },
+    "form_scene_est_fmt": {
+      "zh": "预计总用时 %d 秒",
+      "en": "Estimated total %d s"
+    },
+    "form_scene_select_dev": {
+      "zh": "选择设备",
+      "en": "Select device"
+    },
+    "form_scene_hint": {
+      "zh": "按步骤添加设备动作，可拖动键盘",
+      "en": "Add device actions per step; drag the keyboard"
+    },
+    "form_scene_err_name": {
+      "zh": "请填写场景名称",
+      "en": "Enter a scene name"
+    },
+    "form_scene_err_action": {
+      "zh": "请完整填写设备与指令",
+      "en": "Pick device and command"
+    },
+    "form_scene_err_max_dur": {
+      "zh": "最大时长不能超过预计总用时",
+      "en": "Max duration exceeds estimated total"
+    },
+    "form_scene_select_cmd": {
+      "zh": "选择指令",
+      "en": "Select command"
     }
   }
 }

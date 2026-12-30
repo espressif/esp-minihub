@@ -3558,21 +3558,29 @@ void apply_filter_chip_visibility()
  * commissioner → ready + Add (Web hint). */
 void refresh_matter_bar()
 {
-    const bool show_matter =
-        minihub_module_overview_adapter_visible("matter") &&
-        overview_filter_shows_adapter("matter");
+    /* Hide the whole bar until the Matter stack is actually ready — showing a
+     * permanent 「未就绪」 row for an unstarted adapter is misleading. */
+#if CONFIG_MINIHUB_MATTER_ADAPTER
+    const bool matter_ready = minihub_matter_ready();
+#else
+    const bool matter_ready = false;
+#endif
+    const bool show_matter = matter_ready &&
+                             minihub_module_overview_adapter_visible("matter") &&
+                             overview_filter_shows_adapter("matter");
     set_view_hidden(LCD_VIEW_MATTER_BAR, !show_matter);
     if (!show_matter) {
         return;
     }
 
-#if !CONFIG_MINIHUB_MATTER_ADAPTER
-    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
-    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
-    return;
-#elif CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
+#if CONFIG_MINIHUB_MATTER_ROLE_BRIDGE
     cJSON *st = minihub_matter_status_json();
     const bool ready = st && cJSON_IsTrue(cJSON_GetObjectItem(st, "ready"));
+    if (!ready) {
+        cJSON_Delete(st);
+        set_view_hidden(LCD_VIEW_MATTER_BAR, true);
+        return;
+    }
     const bool win_open =
         st && cJSON_IsTrue(cJSON_GetObjectItem(st, "commissioning_window_open"));
     int fabric_count = 0;
@@ -3590,9 +3598,7 @@ void refresh_matter_bar()
     }
 
     char status[72];
-    if (!ready) {
-        snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_NOT_READY));
-    } else if (win_open) {
+    if (win_open) {
         snprintf(status, sizeof(status), "%s", lcd_tr(LCD_STR_MATTER_WINDOW_OPEN));
     } else if (fabric_count > 0) {
         snprintf(status, sizeof(status), "%s · %s%d", lcd_tr(LCD_STR_MATTER_ON_FABRIC),
@@ -3613,16 +3619,19 @@ void refresh_matter_bar()
     set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, !ready);
     set_label_text(LCD_VIEW_MATTER_ADD_LBL, lcd_tr(LCD_STR_MATTER_ADD));
 #else
-    set_label_text(LCD_VIEW_MATTER_STATUS, lcd_tr(LCD_STR_MATTER_NOT_READY));
-    set_view_hidden(LCD_VIEW_MATTER_ADD_BTN, true);
+    set_view_hidden(LCD_VIEW_MATTER_BAR, true);
 #endif
 }
 
 void refresh_radio_bars()
 {
-    const bool show_zb = minihub_module_overview_adapter_visible("zigbee") &&
+    /* Only show a radio bar when its coordinator stack is running. Otherwise
+     * an enabled-but-unstarted adapter keeps advertising 「允许入网」 forever. */
+    const bool show_zb = minihub_zigbee_running() &&
+                         minihub_module_overview_adapter_visible("zigbee") &&
                          overview_filter_shows_adapter("zigbee");
-    const bool show_bm = minihub_module_overview_adapter_visible("ble_mesh") &&
+    const bool show_bm = minihub_ble_mesh_running() &&
+                         minihub_module_overview_adapter_visible("ble_mesh") &&
                          overview_filter_shows_adapter("ble_mesh");
     set_view_hidden(LCD_VIEW_ZIGBEE_BAR, !show_zb);
     set_view_hidden(LCD_VIEW_BLE_MESH_BAR, !show_bm);
@@ -8899,11 +8908,10 @@ void refresh_pair_view()
         const char *radio_status = lcd_tr(LCD_STR_MATTER_NOT_READY);
         const char *button = lcd_tr(LCD_STR_MATTER_NOT_READY);
         bool available = false;
-        bool hide_button = true;
         switch (i) {
         case 0:
-            available = minihub_module_adapter_supported("zigbee");
-            hide_button = !available;
+            available = minihub_zigbee_running() &&
+                        minihub_module_overview_adapter_visible("zigbee");
             if (available) {
                 radio_status = zb_on ? lcd_tr(LCD_STR_RADIO_JOINING)
                               : bm_on ? lcd_tr(LCD_STR_RADIO_BLE_MESH_BUSY)
@@ -8912,8 +8920,8 @@ void refresh_pair_view()
             }
             break;
         case 1:
-            available = minihub_module_adapter_supported("ble_mesh");
-            hide_button = !available;
+            available = minihub_ble_mesh_running() &&
+                        minihub_module_overview_adapter_visible("ble_mesh");
             if (available) {
                 radio_status = bm_on ? lcd_tr(LCD_STR_RADIO_PROVISIONING)
                               : zb_on ? lcd_tr(LCD_STR_RADIO_ZIGBEE_BUSY)
@@ -8922,27 +8930,29 @@ void refresh_pair_view()
             }
             break;
         case 2:
-            available = minihub_module_adapter_supported("matter");
-            hide_button = !available;
+            available = matter_ready &&
+                        minihub_module_overview_adapter_visible("matter");
             if (available) {
-                radio_status = matter_ready ? lcd_tr(LCD_STR_PAIR_RADIO_READY)
-                                            : lcd_tr(LCD_STR_MATTER_NOT_READY);
-                button = matter_ready ? lcd_tr(LCD_STR_MATTER_OPEN_WINDOW)
-                                      : lcd_tr(LCD_STR_MATTER_NOT_READY);
+                radio_status = lcd_tr(LCD_STR_PAIR_RADIO_READY);
+                button = lcd_tr(LCD_STR_MATTER_OPEN_WINDOW);
             }
             break;
         default:
-            available = minihub_module_adapter_supported("thread") && minihub_thread_ready();
-            radio_status = available ? lcd_tr(LCD_STR_PAIR_RADIO_READY)
-                                     : lcd_tr(LCD_STR_MATTER_NOT_READY);
+            available = minihub_thread_ready() &&
+                        minihub_module_overview_adapter_visible("thread");
+            radio_status = lcd_tr(LCD_STR_PAIR_RADIO_READY);
             break;
         }
+        /* Unstarted / unsupported adapters disappear entirely instead of
+         * showing a permanent 「未就绪」 or 「允许入网」 row. */
+        snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_CARD, i);
+        set_view_hidden(path, !available);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_STATUS, i, i);
         set_label_text(path, radio_status);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_BTN_LBL, i, i, i);
         set_label_text(path, button);
         snprintf(path, sizeof(path), LCD_VIEW_PATTERN_PAIR_RADIO_BTN, i, i);
-        set_view_hidden(path, hide_button);
+        set_view_hidden(path, !available);
     }
 }
 
@@ -9764,6 +9774,34 @@ static std::vector<FormParamOpt> s_form_when_params;
 static std::vector<FormParamOpt> s_form_if_params;
 static std::vector<FormActionDef> s_form_then_actions;
 static FormParamOpt s_form_then_value_opt;
+
+/* ---- Web-aligned scene editor (multi-step actions, loop, delay) -------- */
+
+struct SceneFormAction {
+    int dev = -1;   /* index into s_form_devices; -1 = unset */
+    int cmd = -1;   /* index into derived actions; -1 = unset */
+    std::string value;
+};
+
+struct SceneFormStep {
+    std::vector<SceneFormAction> actions;
+    int loop = 1;
+    int delay_ms = 0;
+};
+
+struct SceneFormState {
+    bool open = false;
+    std::string name;
+    std::string max_dur;
+    std::vector<SceneFormStep> steps;
+};
+
+static constexpr int kSceneFormMaxSteps = 5;
+static constexpr int kSceneFormMaxActs = 8;
+static constexpr int kSceneFormMaxDelaySec = 7200;
+static SceneFormState s_scene_form;
+static int s_scene_steps_alive = 0;
+static std::vector<int> s_scene_acts_alive;
 enum FormField {
     kFormWhen = 1,
     kFormIfDev,
@@ -10780,76 +10818,6 @@ static void create_rule(const FormState &f, const char *name)
     refresh_rules();
 }
 
-static void create_scene(const FormState &f, const char *name)
-{
-    if (s_form_devices.empty()) {
-        return;
-    }
-    cJSON *scenes_root = minihub_config_get_scenes();
-    if (!scenes_root) {
-        return;
-    }
-    cJSON *arr = cJSON_GetObjectItem(scenes_root, "scenes");
-    if (!cJSON_IsArray(arr)) {
-        arr = cJSON_AddArrayToObject(scenes_root, "scenes");
-    }
-    if (!arr) {
-        return;
-    }
-    char id[48];
-    make_unique_id(arr, "scene_lcd_", id, sizeof(id));
-    cJSON *scene = cJSON_CreateObject();
-    if (!scene) {
-        return;
-    }
-    cJSON_AddStringToObject(scene, "id", id);
-    cJSON_AddStringToObject(scene, "name", name);
-    /* Write the native steps model: refresh_scenes() counts `steps`, so the
-     * legacy flat `commands` array would show "0 steps" on the LCD. */
-    cJSON *steps = cJSON_AddArrayToObject(scene, "steps");
-    cJSON *step = cJSON_CreateObject();
-    cJSON *acts = cJSON_AddArrayToObject(step, "actions");
-    cJSON *act = form_build_then_action(f);
-    if (!act) {
-        cJSON_Delete(scene);
-        return;
-    }
-    /* Scene steps omit the rules-engine "type":"command" wrapper field in Web;
-     * keep point_id/cmd/params the same either way. */
-    cJSON_DeleteItemFromObject(act, "type");
-    cJSON_AddItemToArray(acts, act);
-    cJSON_AddItemToArray(steps, step);
-    cJSON_InsertItemInArray(arr, 0, scene);
-    const esp_err_t err = minihub_config_save_scenes(scenes_root);
-    if (err == ESP_OK) {
-        (void)minihub_scenes_reload(minihub_config_get_scenes());
-        ESP_LOGI(TAG, "scene created: %s", id);
-    } else {
-        ESP_LOGW(TAG, "scene create save failed: %s", esp_err_to_name(err));
-    }
-    refresh_scenes();
-    /* The scene engine is manual-only and the rule engine has no "scene" then
-     * action. Make WHEN / AND IF real by emitting a rule whose `then` is the
-     * very same command the scene step performs. */
-    const bool has_trigger =
-        f.when_type != 0 ||
-        (f.when > 0 && f.when <= (int)s_form_devices.size());
-    if (has_trigger) {
-        FormState trigger = f;
-        /* Normalize scene WHEN index (0 = manual) to rule device index. */
-        if (f.when_type == 0) {
-            trigger.when = f.when - 1;
-        }
-        /* create_rule reads when as rule-style (0-based) while target may still
-         * be Scene — force Rule so form_when_dev_index isn't used; create_rule
-         * uses f.when directly when we leave target as Rule. */
-        trigger.target = FormTarget::Rule;
-        const std::string rule_name =
-            std::string(name) + lcd_tr(LCD_STR_FORM_AUTO_RULE_SUFFIX);
-        create_rule(trigger, rule_name.c_str());
-    }
-}
-
 static std::string form_chosen_name()
 {
     const size_t first = s_form.name.find_first_not_of(" \t");
@@ -11649,9 +11617,17 @@ static void form_scroll_card_to_top()
     }
 }
 
+static void scene_form_open();
+static void scene_form_close();
+static bool scene_form_save();
+
 static void form_open(FormTarget target)
 {
     if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    if (target == FormTarget::Scene) {
+        scene_form_open();
         return;
     }
     /* form_modal only exists on rules/scenes. Opening it from overview (or any
@@ -11715,6 +11691,10 @@ static void form_open(FormTarget target)
 
 static void form_close()
 {
+    if (s_scene_form.open) {
+        scene_form_close();
+        return;
+    }
     floating_keyboard_hide();
     if (s_form.target == FormTarget::None) {
         return;
@@ -11835,6 +11815,10 @@ static bool form_validate_for_save(FormState &f)
 
 static void handle_form_save()
 {
+    if (s_scene_form.open) {
+        scene_form_save();
+        return;
+    }
     if (s_form.target == FormTarget::None) {
         return;
     }
@@ -11855,8 +11839,6 @@ static void handle_form_save()
     form_close();       /* must run before clearing the target: it derives the screen */
     if (target == FormTarget::Rule) {
         create_rule(snapshot, name.c_str());
-    } else {
-        create_scene(snapshot, name.c_str());
     }
     show_alert(lcd_tr(LCD_STR_FORM_SAVE), lcd_tr(LCD_STR_COMMON_SAVED));
     request_display_refresh();
@@ -11976,6 +11958,645 @@ static void form_pick(int field, int64_t index)
     }
 }
 
+/* ---- Web-aligned scene editor (multi-step actions, loop, delay) -------- */
+
+static std::string scene_step_path(int si)
+{
+    char path[160];
+    snprintf(path, sizeof(path), "%s/" LCD_TEMPLATE_SCENE_STEP_INSTANCE,
+             LCD_TEMPLATE_SCENE_STEP_PARENT, si);
+    return path;
+}
+
+static std::string scene_act_path(int si, int aj)
+{
+    char path[192];
+    snprintf(path, sizeof(path), "%s/acts/" LCD_TEMPLATE_SCENE_ACTION_ROW_INSTANCE,
+             scene_step_path(si).c_str(), aj);
+    return path;
+}
+
+static bool scene_parse_event_path(const std::string &path, int *step, int *act)
+{
+    const std::string prefix =
+        std::string(LCD_TEMPLATE_SCENE_STEP_PARENT) + "/" +
+        LCD_TEMPLATE_SCENE_STEP_INSTANCE_PREFIX;
+    const size_t at = path.rfind(prefix);
+    if (at == std::string::npos) {
+        return false;
+    }
+    const int si = atoi(path.c_str() + at + prefix.size());
+    if (si < 0 || si >= (int)s_scene_form.steps.size()) {
+        return false;
+    }
+    if (step) {
+        *step = si;
+    }
+    if (act) {
+        const std::string aprefix =
+            "/" LCD_TEMPLATE_SCENE_ACTION_ROW_INSTANCE_PREFIX;
+        const size_t aa = path.rfind(aprefix);
+        *act = (aa != std::string::npos && aa > at)
+                   ? atoi(path.c_str() + aa + aprefix.size())
+                   : -1;
+    }
+    return true;
+}
+
+static bool scene_ensure_step_view(int si)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return false;
+    }
+    const std::string path = scene_step_path(si);
+    if (lcd_find_view(path.c_str()).valid()) {
+        return true;
+    }
+    char instance[24];
+    snprintf(instance, sizeof(instance), LCD_TEMPLATE_SCENE_STEP_INSTANCE, si);
+    auto made = s_lcd.runtime->create_view(
+        s_lcd.document_id, LCD_TEMPLATE_SCENE_STEP_ID,
+        LCD_TEMPLATE_SCENE_STEP_PARENT, instance);
+    if (!made) {
+        ESP_LOGW(TAG, "scene step %d: %s", si, made.error().c_str());
+        return false;
+    }
+    if (si + 1 > s_scene_steps_alive) {
+        s_scene_steps_alive = si + 1;
+    }
+    if (si + 1 > (int)s_scene_acts_alive.size()) {
+        s_scene_acts_alive.resize((size_t)(si + 1), 0);
+    }
+    return true;
+}
+
+static bool scene_ensure_act_view(int si, int aj)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return false;
+    }
+    const std::string path = scene_act_path(si, aj);
+    if (lcd_find_view(path.c_str()).valid()) {
+        return true;
+    }
+    char parent[160];
+    snprintf(parent, sizeof(parent), "%s/acts", scene_step_path(si).c_str());
+    char instance[24];
+    snprintf(instance, sizeof(instance), LCD_TEMPLATE_SCENE_ACTION_ROW_INSTANCE, aj);
+    auto made = s_lcd.runtime->create_view(
+        s_lcd.document_id, LCD_TEMPLATE_SCENE_ACTION_ROW_ID, parent, instance);
+    if (!made) {
+        ESP_LOGW(TAG, "scene act %d/%d: %s", si, aj, made.error().c_str());
+        return false;
+    }
+    if (aj + 1 > s_scene_acts_alive[(size_t)si]) {
+        s_scene_acts_alive[(size_t)si] = aj + 1;
+    }
+    return true;
+}
+
+static void scene_destroy_actions_from(int si, int from_act)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() ||
+        si < 0 || si >= (int)s_scene_acts_alive.size()) {
+        return;
+    }
+    for (int aj = from_act; aj < s_scene_acts_alive[(size_t)si]; aj++) {
+        s_lcd.runtime->destroy_view(s_lcd.document_id,
+                                    scene_act_path(si, aj).c_str());
+    }
+    s_scene_acts_alive[(size_t)si] = from_act;
+}
+
+static void scene_destroy_views_from(int from_step)
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    if (from_step < 0 || from_step >= s_scene_steps_alive) {
+        return;
+    }
+    for (int si = from_step; si < s_scene_steps_alive; si++) {
+        scene_destroy_actions_from(si, 0);
+        s_lcd.runtime->destroy_view(s_lcd.document_id,
+                                    scene_step_path(si).c_str());
+    }
+    s_scene_steps_alive = from_step;
+}
+
+static int scene_estimated_sec()
+{
+    int total_ms = 0;
+    for (const auto &s : s_scene_form.steps) {
+        total_ms += (s.loop > 0 ? s.loop : 1) * s.delay_ms;
+    }
+    return (total_ms + 500) / 1000;
+}
+
+static std::string scene_delay_text(int delay_ms)
+{
+    char buf[32];
+    const double sec = delay_ms / 1000.0;
+    const int n = snprintf(buf, sizeof(buf), "%.1f", sec);
+    if (n > 0 && n < (int)sizeof(buf) && buf[n - 1] == '0' &&
+        buf[n - 2] == '.') {
+        buf[n - 2] = '\0';
+    }
+    return buf;
+}
+
+static void scene_refresh_action_row(int si, int aj)
+{
+    const SceneFormAction &act = s_scene_form.steps[(size_t)si].actions[(size_t)aj];
+    const std::string row = scene_act_path(si, aj);
+
+    std::vector<std::string> dev_labels;
+    dev_labels.push_back(lcd_tr(LCD_STR_FORM_SCENE_SELECT_DEV));
+    for (const auto &d : s_form_devices) {
+        dev_labels.push_back(d.name[0] ? d.name : d.point_id);
+    }
+    set_row_binding(row.c_str(), "dev", "scene.devices",
+                    form_string_options_json(dev_labels, nullptr));
+    set_row_binding(row.c_str(), "dev", "scene.index",
+                    std::to_string(act.dev >= 0 ? act.dev + 1 : 0));
+
+    std::vector<FormActionDef> defs;
+    std::vector<std::string> cmd_labels;
+    cmd_labels.push_back(lcd_tr(LCD_STR_FORM_SCENE_SELECT_CMD));
+    const char *pid = nullptr;
+    const char *type = "";
+    if (act.dev >= 0 && act.dev < (int)s_form_devices.size()) {
+        pid = s_form_devices[(size_t)act.dev].point_id;
+        type = s_form_devices[(size_t)act.dev].type;
+        form_derive_actions(pid, type, defs);
+        for (const auto &d : defs) {
+            cmd_labels.push_back(d.label[0] ? d.label : d.cmd);
+        }
+    }
+    set_row_binding(row.c_str(), "cmd", "scene.cmds",
+                    form_string_options_json(cmd_labels, nullptr));
+    set_row_binding(row.c_str(), "cmd", "scene.cmd_index",
+                    std::to_string(act.cmd >= 0 ? act.cmd + 1 : 0));
+
+    const FormActionDef *def =
+        (act.cmd >= 0 && act.cmd < (int)defs.size()) ? &defs[(size_t)act.cmd] : nullptr;
+    const bool need = def && def->needs_value && def->param[0];
+    FormParamOpt opt{};
+    if (need && pid) {
+        std::vector<FormParamOpt> params;
+        form_collect_params(pid, params, true);
+        for (const auto &p : params) {
+            if (strcmp(p.name, def->param) == 0) {
+                opt = p;
+                break;
+            }
+        }
+        if (opt.choice_values.empty() && strcmp(def->param, "power") == 0) {
+            opt.boolish = true;
+            opt.choice_values = {"on", "off"};
+            opt.choice_labels = {lcd_tr(LCD_STR_FORM_VAL_ON),
+                                 lcd_tr(LCD_STR_FORM_VAL_OFF)};
+        }
+    }
+    const bool use_dd = need && !opt.choice_values.empty();
+    set_view_hidden(std::string(row + "/val").c_str(), !need || use_dd);
+    set_view_hidden(std::string(row + "/val_dd").c_str(), !use_dd);
+    if (use_dd) {
+        set_row_binding(row.c_str(), "val_dd", "scene.val_opts",
+                        form_string_options_json(opt.choice_labels, nullptr));
+        int idx = 0;
+        for (size_t i = 0; i < opt.choice_values.size(); i++) {
+            if (opt.choice_values[i] == act.value) {
+                idx = (int)i;
+                break;
+            }
+        }
+        set_row_binding(row.c_str(), "val_dd", "scene.val_index", std::to_string(idx));
+    } else {
+        set_row_binding(row.c_str(), "val", "scene.val", act.value);
+    }
+    set_view_hidden(std::string(row + "/del").c_str(),
+                    s_scene_form.steps[(size_t)si].actions.size() <= 1);
+}
+
+static void scene_form_refresh()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    const int nsteps = (int)s_scene_form.steps.size();
+    for (int si = 0; si < nsteps; si++) {
+        if (!scene_ensure_step_view(si)) {
+            continue;
+        }
+        const std::string row = scene_step_path(si);
+        const auto &step = s_scene_form.steps[(size_t)si];
+        char title[48];
+        snprintf(title, sizeof(title), lcd_tr(LCD_STR_FORM_SCENE_STEP_LABEL), si + 1);
+        set_row_binding(row.c_str(), "num", "scene.num", title);
+        set_view_hidden(std::string(row + "/del").c_str(), nsteps <= 1);
+        set_view_hidden(std::string(row + "/add_act").c_str(),
+                        (int)step.actions.size() >= kSceneFormMaxActs);
+        set_row_binding(row.c_str(), "loop", "scene.loop", std::to_string(step.loop));
+        set_row_binding(row.c_str(), "delay", "scene.delay", scene_delay_text(step.delay_ms));
+
+        for (int aj = 0; aj < (int)step.actions.size(); aj++) {
+            if (scene_ensure_act_view(si, aj)) {
+                scene_refresh_action_row(si, aj);
+            }
+        }
+        if (si < (int)s_scene_acts_alive.size() &&
+            (int)step.actions.size() < s_scene_acts_alive[(size_t)si]) {
+            scene_destroy_actions_from(si, (int)step.actions.size());
+        }
+    }
+    if (nsteps < s_scene_steps_alive) {
+        scene_destroy_views_from(nsteps);
+    }
+    set_view_hidden(LCD_VIEW_FORM_SCENE_ADD_STEP, nsteps >= kSceneFormMaxSteps);
+    char est[48];
+    snprintf(est, sizeof(est), lcd_tr(LCD_STR_FORM_SCENE_EST_FMT), scene_estimated_sec());
+    lcd_set_binding(LCD_VIEW_FORM_SCENE_EST, "scene.est", est);
+}
+
+static void scene_form_open()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid()) {
+        return;
+    }
+    if (!is_lcd_screen(LCD_SCREEN_SCENES)) {
+        return;
+    }
+    s_form = FormState{};
+    s_form.target = FormTarget::Scene;
+    s_scene_form = SceneFormState{};
+    s_scene_form.steps.resize(1);
+    s_scene_form.steps[0].actions.resize(1);
+    form_build_devices();
+
+    form_hidden(LCD_VIEW_PATTERN_FORM_MODAL, true);
+    form_card_set_scrollable(false);
+    set_label_text(LCD_VIEW_PATTERN_FORM_TITLE, lcd_tr(LCD_STR_FORM_SCENE_TITLE));
+    form_binding(LCD_VIEW_PATTERN_FORM_NAME_INPUT, "form.name", "");
+    set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                   s_form_devices.empty() ? lcd_tr(LCD_STR_FORM_NEED_DEVICE)
+                                         : lcd_tr(LCD_STR_FORM_SCENE_HINT));
+    lcd_set_binding(LCD_VIEW_FORM_SCENE_MAX_DUR, "scene.max_dur", "");
+    scene_form_refresh();
+    configure_dropdown_popups();
+    floating_keyboard_arm_visible_shells();
+    floating_keyboard_set_cursors(nullptr);
+    form_card_set_scrollable(true);
+    form_hidden(LCD_VIEW_PATTERN_FORM_MODAL, false);
+    s_scene_form.open = true;
+    form_scroll_card_to_top();
+    if (s_lcd.scheduler) {
+        s_lcd.scheduler->post([]() {
+            with_lvgl_lock([]() { form_scroll_card_to_top(); });
+        });
+    }
+    request_display_refresh();
+}
+
+static void scene_form_close()
+{
+    if (!s_scene_form.open) {
+        return;
+    }
+    floating_keyboard_hide();
+    form_card_set_scrollable(false);
+    form_scroll_card_to_top();
+    form_hidden(LCD_VIEW_PATTERN_FORM_MODAL, true);
+    form_card_set_scrollable(true);
+    scene_destroy_views_from(0);
+    s_scene_acts_alive.clear();
+    s_scene_form.open = false;
+    s_form.target = FormTarget::None;
+}
+
+static bool scene_form_save()
+{
+    if (!s_scene_form.open) {
+        return false;
+    }
+    floating_keyboard_hide();
+    const size_t first = s_scene_form.name.find_first_not_of(" \t");
+    std::string name;
+    if (first != std::string::npos) {
+        const size_t last = s_scene_form.name.find_last_not_of(" \t");
+        name = s_scene_form.name.substr(first, last - first + 1);
+    } else {
+        name = lcd_tr(LCD_STR_FORM_DEFAULT_SCENE);
+    }
+    int max_sec = atoi(s_scene_form.max_dur.c_str());
+    if (max_sec < 0) {
+        max_sec = 0;
+    }
+    const int est_sec = scene_estimated_sec();
+    if (max_sec > 0 && max_sec > est_sec) {
+        set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                       lcd_tr(LCD_STR_FORM_SCENE_ERR_MAX_DUR));
+        request_display_refresh();
+        return false;
+    }
+
+    cJSON *scenes_root = minihub_config_get_scenes();
+    if (!scenes_root) {
+        return false;
+    }
+    cJSON *arr = cJSON_GetObjectItem(scenes_root, "scenes");
+    if (!cJSON_IsArray(arr)) {
+        arr = cJSON_AddArrayToObject(scenes_root, "scenes");
+    }
+    if (!arr) {
+        return false;
+    }
+    cJSON *scene = cJSON_CreateObject();
+    if (!scene) {
+        return false;
+    }
+    char id[48];
+    make_unique_id(arr, "scene_lcd_", id, sizeof(id));
+    cJSON_AddStringToObject(scene, "id", id);
+    cJSON_AddStringToObject(scene, "name", name.c_str());
+    cJSON *steps = cJSON_AddArrayToObject(scene, "steps");
+    for (const auto &step : s_scene_form.steps) {
+        if (step.actions.empty()) {
+            cJSON_Delete(scene);
+            set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                           lcd_tr(LCD_STR_FORM_SCENE_ERR_ACTION));
+            request_display_refresh();
+            return false;
+        }
+        cJSON *so = cJSON_CreateObject();
+        cJSON *acts = cJSON_AddArrayToObject(so, "actions");
+        for (const auto &act : step.actions) {
+            if (act.dev < 0 || act.dev >= (int)s_form_devices.size() ||
+                act.cmd < 0) {
+                cJSON_Delete(scene);
+                set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                               lcd_tr(LCD_STR_FORM_SCENE_ERR_ACTION));
+                request_display_refresh();
+                return false;
+            }
+            const DeviceChoice &dev = s_form_devices[(size_t)act.dev];
+            std::vector<FormActionDef> defs;
+            form_derive_actions(dev.point_id, dev.type, defs);
+            if (act.cmd >= (int)defs.size()) {
+                cJSON_Delete(scene);
+                set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                               lcd_tr(LCD_STR_FORM_SCENE_ERR_ACTION));
+                request_display_refresh();
+                return false;
+            }
+            const FormActionDef &def = defs[(size_t)act.cmd];
+            if (def.needs_value && act.value.empty()) {
+                cJSON_Delete(scene);
+                set_label_text(LCD_VIEW_PATTERN_FORM_HINT,
+                               lcd_tr(LCD_STR_FORM_SCENE_ERR_ACTION));
+                request_display_refresh();
+                return false;
+            }
+            cJSON *ao = cJSON_CreateObject();
+            cJSON_AddStringToObject(ao, "point_id", dev.point_id);
+            cJSON_AddStringToObject(ao, "cmd", def.cmd);
+            if (def.needs_value && def.param[0]) {
+                cJSON *params = cJSON_AddObjectToObject(ao, "params");
+                cJSON_AddStringToObject(params, "parameter", def.param);
+                cJSON_AddStringToObject(params, "value", act.value.c_str());
+                cJSON_AddStringToObject(params, def.param, act.value.c_str());
+            }
+            cJSON_AddItemToArray(acts, ao);
+        }
+        cJSON_AddNumberToObject(so, "loop", step.loop > 0 ? step.loop : 1);
+        cJSON_AddNumberToObject(so, "delay_after_ms", step.delay_ms);
+        cJSON_AddItemToArray(steps, so);
+    }
+    if (max_sec > 0) {
+        cJSON_AddNumberToObject(scene, "max_duration_ms", max_sec * 1000);
+    }
+    cJSON_InsertItemInArray(arr, 0, scene);
+    const esp_err_t err = minihub_config_save_scenes(scenes_root);
+    if (err == ESP_OK) {
+        (void)minihub_scenes_reload(minihub_config_get_scenes());
+        ESP_LOGI(TAG, "scene created: %s", id);
+    } else {
+        ESP_LOGW(TAG, "scene create save failed: %s", esp_err_to_name(err));
+    }
+    scene_form_close();
+    refresh_scenes();
+    show_alert(lcd_tr(LCD_STR_FORM_SAVE), lcd_tr(LCD_STR_COMMON_SAVED));
+    request_display_refresh();
+    return err == ESP_OK;
+}
+
+static void wire_scene_form()
+{
+    if (!s_lcd.runtime || !s_lcd.document_id.is_valid() || !s_lcd.scheduler) {
+        return;
+    }
+    auto subscribe = [](const char *action,
+                        std::function<void(const gui::Event &)> fn) {
+        s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
+            s_lcd.document_id, action, std::move(fn)));
+    };
+    auto with_step = [](const gui::Event &ev, bool need_act,
+                        std::function<void(int, int)> fn) {
+        int si = -1;
+        int aj = -1;
+        if (!scene_parse_event_path(ev.path, &si, need_act ? &aj : nullptr)) {
+            return;
+        }
+        if (need_act && (aj < 0 || aj >= (int)s_scene_form.steps[(size_t)si].actions.size())) {
+            return;
+        }
+        s_lcd.scheduler->post([si, aj, fn]() {
+            with_lvgl_lock([si, aj, fn]() {
+                if (!s_scene_form.open) {
+                    return;
+                }
+                fn(si, aj);
+            });
+        });
+    };
+    subscribe(LCD_ACTION_SCENE_FORM_ADD_STEP, [](const gui::Event &ev) {
+        (void)ev;
+        s_lcd.scheduler->post([]() {
+            with_lvgl_lock([]() {
+                if (!s_scene_form.open ||
+                    (int)s_scene_form.steps.size() >= kSceneFormMaxSteps) {
+                    return;
+                }
+                SceneFormStep step;
+                step.actions.resize(1);
+                s_scene_form.steps.push_back(step);
+                scene_form_refresh();
+                request_display_refresh();
+            });
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_STEP_DEL, [&with_step](const gui::Event &ev) {
+        with_step(ev, false, [](int si, int) {
+            if (s_scene_form.steps.size() <= 1) {
+                return;
+            }
+            s_scene_form.steps.erase(s_scene_form.steps.begin() + si);
+            scene_form_refresh();
+            request_display_refresh();
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_STEP_ADD_ACT, [&with_step](const gui::Event &ev) {
+        with_step(ev, false, [](int si, int) {
+            auto &step = s_scene_form.steps[(size_t)si];
+            if ((int)step.actions.size() >= kSceneFormMaxActs) {
+                return;
+            }
+            step.actions.emplace_back();
+            scene_form_refresh();
+            request_display_refresh();
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_ACT_DEL, [&with_step](const gui::Event &ev) {
+        with_step(ev, true, [](int si, int aj) {
+            auto &step = s_scene_form.steps[(size_t)si];
+            if (step.actions.size() <= 1) {
+                return;
+            }
+            step.actions.erase(step.actions.begin() + aj);
+            scene_form_refresh();
+            request_display_refresh();
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_ACT_PICK_DEV, [&with_step](const gui::Event &ev) {
+        const auto idx = ev.get_int64("selectedIndex");
+        if (!idx) {
+            return;
+        }
+        const int picked = (int)*idx;
+        with_step(ev, true, [picked](int si, int aj) {
+            auto &act = s_scene_form.steps[(size_t)si].actions[(size_t)aj];
+            act.dev = (picked > 0 && picked <= (int)s_form_devices.size())
+                          ? picked - 1 : -1;
+            act.cmd = -1;
+            act.value.clear();
+            scene_form_refresh();
+            floating_keyboard_arm_visible_shells();
+            request_display_refresh();
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_ACT_PICK_CMD, [&with_step](const gui::Event &ev) {
+        const auto idx = ev.get_int64("selectedIndex");
+        if (!idx) {
+            return;
+        }
+        const int picked = (int)*idx;
+        with_step(ev, true, [picked](int si, int aj) {
+            auto &act = s_scene_form.steps[(size_t)si].actions[(size_t)aj];
+            if (act.dev < 0 || act.dev >= (int)s_form_devices.size()) {
+                return;
+            }
+            std::vector<FormActionDef> defs;
+            form_derive_actions(s_form_devices[(size_t)act.dev].point_id,
+                                s_form_devices[(size_t)act.dev].type, defs);
+            act.cmd = (picked > 0 && picked <= (int)defs.size()) ? picked - 1 : -1;
+            act.value.clear();
+            scene_form_refresh();
+            floating_keyboard_arm_visible_shells();
+            request_display_refresh();
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_ACT_PICK_VAL, [&with_step](const gui::Event &ev) {
+        const auto idx = ev.get_int64("selectedIndex");
+        if (!idx) {
+            return;
+        }
+        const int picked = (int)*idx;
+        with_step(ev, true, [picked](int si, int aj) {
+            auto &act = s_scene_form.steps[(size_t)si].actions[(size_t)aj];
+            if (act.dev < 0 || act.cmd < 0 ||
+                act.dev >= (int)s_form_devices.size()) {
+                return;
+            }
+            std::vector<FormActionDef> defs;
+            form_derive_actions(s_form_devices[(size_t)act.dev].point_id,
+                                s_form_devices[(size_t)act.dev].type, defs);
+            if (act.cmd >= (int)defs.size()) {
+                return;
+            }
+            std::vector<FormParamOpt> params;
+            form_collect_params(s_form_devices[(size_t)act.dev].point_id, params, true);
+            const char *param = defs[(size_t)act.cmd].param;
+            for (const auto &p : params) {
+                if (strcmp(p.name, param) != 0) {
+                    continue;
+                }
+                std::vector<std::string> choices = p.choice_values;
+                if (choices.empty() && strcmp(param, "power") == 0) {
+                    choices = {"on", "off"};
+                }
+                if (picked >= 0 && picked < (int)choices.size()) {
+                    act.value = choices[(size_t)picked];
+                }
+                break;
+            }
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_ACT_VAL_CHANGED, [&with_step](const gui::Event &ev) {
+        const auto text = ev.get_string("text");
+        if (!text) {
+            return;
+        }
+        const std::string value(*text);
+        with_step(ev, true, [value](int si, int aj) {
+            s_scene_form.steps[(size_t)si].actions[(size_t)aj].value = value;
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_STEP_LOOP_CHANGED, [&with_step](const gui::Event &ev) {
+        const auto text = ev.get_string("text");
+        if (!text) {
+            return;
+        }
+        const int v = atoi(std::string(*text).c_str());
+        with_step(ev, false, [v](int si, int) {
+            s_scene_form.steps[(size_t)si].loop = v > 0 ? v : 1;
+            char est[48];
+            snprintf(est, sizeof(est), lcd_tr(LCD_STR_FORM_SCENE_EST_FMT),
+                     scene_estimated_sec());
+            lcd_set_binding(LCD_VIEW_FORM_SCENE_EST, "scene.est", est);
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_STEP_DELAY_CHANGED, [&with_step](const gui::Event &ev) {
+        const auto text = ev.get_string("text");
+        if (!text) {
+            return;
+        }
+        const double sec = atof(std::string(*text).c_str());
+        with_step(ev, false, [sec](int si, int) {
+            const double clamped = sec < 0 ? 0
+                                  : (sec > kSceneFormMaxDelaySec ? kSceneFormMaxDelaySec : sec);
+            s_scene_form.steps[(size_t)si].delay_ms = (int)(clamped * 1000.0 + 0.5);
+            char est[48];
+            snprintf(est, sizeof(est), lcd_tr(LCD_STR_FORM_SCENE_EST_FMT),
+                     scene_estimated_sec());
+            lcd_set_binding(LCD_VIEW_FORM_SCENE_EST, "scene.est", est);
+        });
+    });
+    subscribe(LCD_ACTION_SCENE_FORM_MAX_DUR_CHANGED, [](const gui::Event &ev) {
+        const auto text = ev.get_string("text");
+        if (!text || !s_lcd.scheduler) {
+            return;
+        }
+        const std::string value(*text);
+        s_lcd.scheduler->post([value]() {
+            with_lvgl_lock([value]() {
+                if (s_scene_form.open) {
+                    s_scene_form.max_dur = value;
+                }
+            });
+        });
+    });
+}
+
 static void wire_form_value(const char *action, int field)
 {
     s_lcd.nav_connections.push_back(s_lcd.runtime->subscribe_event_action(
@@ -11998,7 +12619,7 @@ static void wire_form()
         return;
     }
     wire_action(LCD_ACTION_RULE_ADD_OPEN, []() { form_open(FormTarget::Rule); });
-    wire_action(LCD_ACTION_SCENE_ADD_OPEN, []() { form_open(FormTarget::Scene); });
+    wire_action(LCD_ACTION_SCENE_ADD_OPEN, []() { scene_form_open(); });
 
     static const char *const kFormScreens[] = {LCD_ENUM_FORM_SCREENS};
     struct PickSpec { const char *pattern; int field; };
@@ -17140,6 +17761,7 @@ bool setup_lcd_ui_mount()
     wire_scene_delete();
     wire_scene_rename();
     wire_form();
+    wire_scene_form();
     wire_update_center();
     wire_system_reboot();
     wire_store_tabs();
