@@ -8,20 +8,20 @@
       "flexFlow": "column",
       "mainAlign": "start",
       "crossAlign": "start",
-      "gap": "6dp"
+      "gap": "6w"
     },
     "placement": {
-      "width": "158dp",
-      "height": "204dp"
+      "width": "158w",
+      "height": "204h"
     },
     "style": {
       "bgColor": "#f7f9fc",
       "borderWidth": "1dp",
       "borderColor": "#e3e8f0",
-      "padding": "10dp",
-      "radius": "12dp",
-      "paddingTop": "12dp",
-      "paddingBottom": "12dp"
+      "padding": "10h",
+      "radius": "12u",
+      "paddingTop": "12h",
+      "paddingBottom": "12h"
     },
     "children": [
       {
@@ -31,15 +31,15 @@
           "text": "S"
         },
         "placement": {
-          "width": "36dp",
-          "height": "36dp"
+          "width": "36w",
+          "height": "36h"
         },
         "style": {
           "bgColor": "#2f6bff",
           "textColor": "#ffffff",
-          "radius": "11dp",
+          "radius": "11u",
           "fontSize": "14sp",
-          "padding": "6dp"
+          "padding": "6h"
         }
       },
       {
@@ -82,7 +82,7 @@
           "flexFlow": "row",
           "mainAlign": "end",
           "crossAlign": "center",
-          "gap": "8dp"
+          "gap": "8w"
         },
         "placement": {
           "width": "wrap",
@@ -102,11 +102,11 @@
               "bgColor": "#f7f9fc",
               "borderWidth": "1dp",
               "borderColor": "#a4b0c2",
-              "radius": "12dp"
+              "radius": "12u"
             },
             "placement": {
-              "width": "56dp",
-              "height": "30dp"
+              "width": "56w",
+              "height": "30h"
             },
             "children": [
               {
@@ -139,11 +139,11 @@
               "bgColor": "#f7f9fc",
               "borderWidth": "1dp",
               "borderColor": "#e25757",
-              "radius": "12dp"
+              "radius": "12u"
             },
             "placement": {
-              "width": "72dp",
-              "height": "30dp"
+              "width": "72w",
+              "height": "30h"
             },
             "children": [
               {

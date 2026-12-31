@@ -6,20 +6,20 @@
     "layout": {
       "type": "flex",
       "flexFlow": "column",
-      "gap": "4dp"
+      "gap": "4w"
     },
     "placement": {
-      "width": "322dp",
-      "height": "204dp"
+      "width": "322w",
+      "height": "204h"
     },
     "style": {
       "bgColor": "#f7f9fc",
       "borderWidth": "1dp",
       "borderColor": "#e3e8f0",
-      "padding": "10dp",
-      "radius": "12dp",
-      "paddingTop": "12dp",
-      "paddingBottom": "12dp"
+      "padding": "10h",
+      "radius": "12u",
+      "paddingTop": "12h",
+      "paddingBottom": "12h"
     },
     "children": [
       {
@@ -30,7 +30,7 @@
           "flexFlow": "row",
           "mainAlign": "spaceBetween",
           "crossAlign": "center",
-          "gap": "8dp"
+          "gap": "8w"
         },
         "placement": {
           "width": "100%",
@@ -44,15 +44,15 @@
               "text": "R"
             },
             "placement": {
-              "width": "32dp",
-              "height": "32dp"
+              "width": "32w",
+              "height": "32h"
             },
             "style": {
               "bgColor": "#243a66",
               "textColor": "#9dbaff",
-              "radius": "10dp",
+              "radius": "10u",
               "fontSize": "13sp",
-              "padding": "6dp"
+              "padding": "6h"
             }
           },
           {
@@ -114,7 +114,7 @@
           "flexFlow": "row",
           "mainAlign": "spaceBetween",
           "crossAlign": "center",
-          "gap": "8dp"
+          "gap": "8w"
         },
         "placement": {
           "width": "100%",
@@ -147,14 +147,14 @@
               }
             ],
             "placement": {
-              "width": "64dp",
-              "height": "32dp"
+              "width": "64w",
+              "height": "32h"
             },
             "style": {
               "bgColor": "#f7f9fc",
               "borderWidth": "1dp",
               "borderColor": "#e3e8f0",
-              "radius": "10dp"
+              "radius": "10u"
             },
             "children": [
               {
