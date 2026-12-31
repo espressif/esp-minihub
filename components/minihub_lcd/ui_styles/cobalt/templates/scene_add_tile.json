@@ -10,15 +10,15 @@
       "crossAlign": "center"
     },
     "placement": {
-      "width": "320dp",
-      "height": "56dp"
+      "width": "320w",
+      "height": "56h"
     },
     "style": {
       "bgColor": "#131a2b",
       "borderWidth": "1dp",
       "borderColor": "#22c55e",
-      "padding": "10dp",
-      "radius": "8dp"
+      "padding": "10h",
+      "radius": "8u"
     },
     "children": [
       {

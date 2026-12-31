@@ -3,14 +3,21 @@
   "id": "device_card",
   "node": {
     "type": "container",
-    "layout": {"type": "flex", "flexFlow": "column", "gap": "8dp"},
-    "placement": {"width": "320dp", "height": "wrap"},
+    "layout": {
+      "type": "flex",
+      "flexFlow": "column",
+      "gap": "8w"
+    },
+    "placement": {
+      "width": "320w",
+      "height": "wrap"
+    },
     "style": {
       "bgColor": "#151c2f",
       "borderWidth": "1dp",
       "borderColor": "#243049",
-      "padding": "12dp",
-      "radius": "12dp"
+      "padding": "12h",
+      "radius": "12u"
     },
     "children": [
       {
@@ -19,45 +26,88 @@
         "commonProps": {
           "clickable": false
         },
-        "layout": {"type": "flex", "flexFlow": "row", "mainAlign": "start", "crossAlign": "center", "gap": "10dp"},
-        "placement": {"width": "296dp", "height": "wrap"},
+        "layout": {
+          "type": "flex",
+          "flexFlow": "row",
+          "mainAlign": "start",
+          "crossAlign": "center",
+          "gap": "10w"
+        },
+        "placement": {
+          "width": "296w",
+          "height": "wrap"
+        },
         "children": [
           {
             "type": "image",
             "id": "icon",
-            "imageProps": {"src": "${image.device}"},
+            "imageProps": {
+              "src": "${image.device}"
+            },
             "events": [
               {
                 "type": "clicked",
                 "action": "device_detail"
               }
             ],
-            "placement": {"width": "56dp", "height": "56dp"},
-            "commonProps": {"clickable": true}
+            "placement": {
+              "width": "56w",
+              "height": "56h"
+            },
+            "commonProps": {
+              "clickable": true
+            }
           },
           {
             "type": "label",
             "id": "name",
-            "labelProps": {"text": ""},
-            "bindings": {"labelProps.text": "card.name"},
-            "placement": {"width": "wrap", "flexGrow": 1},
-            "style": {"textColor": "#eef2ff", "fontSize": "16sp"}
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.name"
+            },
+            "placement": {
+              "width": "wrap",
+              "flexGrow": 1
+            },
+            "style": {
+              "textColor": "#eef2ff",
+              "fontSize": "16sp"
+            }
           },
           {
             "type": "label",
             "id": "type",
-            "labelProps": {"text": ""},
-            "bindings": {"labelProps.text": "card.type"},
-            "style": {"textColor": "#818cf8", "fontSize": "12sp", "bgColor": "#1a2238", "padding": "3dp", "radius": "4dp"}
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "card.type"
+            },
+            "style": {
+              "textColor": "#818cf8",
+              "fontSize": "12sp",
+              "bgColor": "#1a2238",
+              "padding": "3h",
+              "radius": "4u"
+            }
           }
         ]
       },
       {
         "type": "label",
         "id": "meta",
-        "labelProps": {"text": ""},
-        "bindings": {"labelProps.text": "card.meta"},
-        "style": {"textColor": "#5c6b85", "fontSize": "12sp"}
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "card.meta"
+        },
+        "style": {
+          "textColor": "#5c6b85",
+          "fontSize": "12sp"
+        }
       },
       {
         "type": "container",
@@ -70,23 +120,31 @@
           "flexFlow": "row",
           "mainAlign": "spaceBetween",
           "crossAlign": "center",
-          "gap": "8dp"
+          "gap": "8w"
         },
         "placement": {
-          "width": "296dp",
+          "width": "296w",
           "height": "wrap"
         },
         "children": [
           {
             "type": "label",
             "id": "val",
-            "labelProps": {"text": ""},
+            "labelProps": {
+              "text": ""
+            },
             "bindings": {
               "labelProps.text": "card.value",
               "style.textColor": "card.value_color"
             },
-            "placement": {"width": "wrap", "flexGrow": 1},
-            "style": {"textColor": "#22c55e", "fontSize": "18sp"}
+            "placement": {
+              "width": "wrap",
+              "flexGrow": 1
+            },
+            "style": {
+              "textColor": "#22c55e",
+              "fontSize": "18sp"
+            }
           },
           {
             "type": "button",
@@ -102,13 +160,13 @@
             },
             "style": {
               "bgColor": "#334155",
-              "radius": "18dp",
+              "radius": "18u",
               "borderWidth": "1dp",
               "borderColor": "#64748b"
             },
             "placement": {
-              "width": "64dp",
-              "height": "36dp"
+              "width": "64w",
+              "height": "36h"
             }
           }
         ]
@@ -124,10 +182,10 @@
           "flexFlow": "row",
           "mainAlign": "start",
           "crossAlign": "center",
-          "gap": "16dp"
+          "gap": "16w"
         },
         "placement": {
-          "width": "296dp",
+          "width": "296w",
           "height": "wrap"
         },
         "children": [
@@ -144,14 +202,14 @@
               "style.bgColor": "card.delete_bg"
             },
             "placement": {
-              "width": "88dp",
-              "height": "28dp"
+              "width": "88w",
+              "height": "28h"
             },
             "style": {
               "bgColor": "#7f1d1d",
               "borderWidth": "1dp",
               "borderColor": "#991b1b",
-              "radius": "6dp"
+              "radius": "6u"
             },
             "children": [
               {
@@ -174,6 +232,11 @@
         ]
       }
     ],
-    "events": [{"type": "clicked", "action": "device_tap"}]
+    "events": [
+      {
+        "type": "clicked",
+        "action": "device_tap"
+      }
+    ]
   }
 }

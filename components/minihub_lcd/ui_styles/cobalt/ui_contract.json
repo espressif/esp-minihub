@@ -537,6 +537,12 @@
         "form_screens"
       ]
     },
+    "PAIR_RADIO_CARD": {
+      "format": "/map/map_main/pair_section/pair_radio_grid/pair_radio_%d",
+      "args": [
+        "pair_radio_slots"
+      ]
+    },
     "PAIR_RADIO_STATUS": {
       "format": "/map/map_main/pair_section/pair_radio_grid/pair_radio_%d/pair_radio_%d_status",
       "args": [
