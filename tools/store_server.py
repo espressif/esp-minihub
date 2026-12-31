@@ -597,6 +597,20 @@ def request_board(raw_path: str) -> str:
     return board[:96]
 
 
+def request_panel(raw_path: str) -> str:
+    """Query parameter ``panel`` (``<W>x<H>``). Empty when absent or invalid."""
+    values = parse_qs(urlsplit(raw_path).query, keep_blank_values=False).get("panel") or []
+    tok = values[0].strip().lower() if values else ""
+    return tok if re.fullmatch(r"\d+x\d+", tok) else ""
+
+
+def request_style(raw_path: str) -> str:
+    """Query parameter ``style`` (LCD UI style id). Empty when absent/invalid."""
+    values = parse_qs(urlsplit(raw_path).query, keep_blank_values=False).get("style") or []
+    tok = values[0].strip().lower() if values else ""
+    return tok if re.fullmatch(r"[a-z0-9_]{1,32}", tok) else ""
+
+
 def _content_type(path: Path) -> str:
     suffix = path.suffix.lower()
     return {
@@ -795,7 +809,9 @@ def make_handler(deploy: Path, access_log=None):
                 self._json(200, build_web_index(deploy))
                 return
             if route == "/api/ui":
-                self._json(200, build_ui_index(deploy))
+                panel = request_panel(self.path)
+                style = request_style(self.path)
+                self._json(200, build_ui_index(deploy, panel or None, style or None))
                 return
             if route == "/api/assets":
                 self._json(200, build_asset_index(deploy))
@@ -830,6 +846,12 @@ def make_handler(deploy: Path, access_log=None):
             board = request_board(self.path)
             if board:
                 line = f"{line} board={board}"
+            style = request_style(self.path)
+            if style:
+                line = f"{line} style={style}"
+            panel = request_panel(self.path)
+            if panel:
+                line = f"{line} panel={panel}"
             print(f"[store] {self.address_string()} {line}")
 
         def log_request(self, code="-", size="-") -> None:

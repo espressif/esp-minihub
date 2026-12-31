@@ -4,7 +4,7 @@
 """LCD product build recipe: the symbols the UI cannot exist without.
 
 application/minihub_lcd is the LCD Host for both the Korvo-1 panel
-(esp32_s31_korvo1) and the ZX7 panel (zx7d00ce30s_102460), selected through
+(esp32_s31_korvo1) and the 1024x600 panel (zx7d00ce30s_102460), selected through
 configs/sdkconfig/variants/*.yml. application/minihub is Ethernet Function
 CoreBoard only and must not carry an lcd fragment or korvo1 board.
 """
@@ -510,7 +510,7 @@ class Zx7RecipeTest(unittest.TestCase):
         self.assertNotIn("espressif/esp_lcd_touch_gt1151", touch_deps(ZX7_BOARD_DIR))
         self.assertFalse(
             (ROOT / "application" / "minihub_lcd_zx7").exists(),
-            "ZX7 board is merged into application/minihub_lcd",
+            "1024x600 board is merged into application/minihub_lcd",
         )
 
 
@@ -540,7 +540,7 @@ class Zx7BoardTest(unittest.TestCase):
             p for p in periphs
             if isinstance(p, dict) and p.get("type") == "gpio"
         ]
-        self.assertTrue(gpio_pins, "ZX7 board must declare a GPIO peripheral so Brookesia LEDC backlight compiles")
+        self.assertTrue(gpio_pins, "zx7d00ce30s_102460 must declare a GPIO peripheral so Brookesia LEDC backlight compiles")
         self.assertEqual(by_name["gpio_lcd_power"]["config"]["pin"], 1)
         devs = {d["name"]: d for d in zx7_board_yaml("board_devices.yaml").get("devices") or []}
         power = devs["lcd_panel_power"]
@@ -618,8 +618,9 @@ class Zx7BoardTest(unittest.TestCase):
             )
 
     def test_host_turns_on_ledc_backlight_without_gpio_on_off(self):
-        """ZX7 backlight is LEDC GPIO6 with no gpio_backlight_control pin.
-        Brookesia then reports on_off_supported=false. The Host must still
+        """The zx7d00ce30s_102460 backlight is LEDC GPIO6 with no
+        gpio_backlight_control pin. Brookesia then reports
+        on_off_supported=false. The Host must still
         treat a present backlight as controllable; SetBacklightOnOff raises
         LEDC brightness when the HAL has no separate enable GPIO.
         """
@@ -639,21 +640,15 @@ class Zx7BoardTest(unittest.TestCase):
             "LEDC-only boards report on_off_supported=false; gating on it leaves duty at 0",
         )
 
-    def test_zx7_content_cards_keep_side_inset(self):
-        """1024-wide Obsidian cards used to start at x=0. Home tiles, device
-        cards, and two-column rule cards then sat on the panel edge.
+    def test_1024x600_content_cards_keep_side_inset(self):
+        """1024-wide cards used to start at x=0. Every style's main area keeps
+        its content off the panel edge (Obsidian via the 2% content inset,
+        halo/aurora/cobalt via their own shell.main margins + main padding),
+        and the multi-column rule/scene cards are sized against the real main
+        content width so a row cannot wrap its rightmost card to the left of
+        the next line.
         """
-        style = resolve_ui_style("obsidian", panel_w=1024, panel_h=600)[0]
-        inset = 20
-        mains = {
-            "overview.json": "overview_main",
-            "map.json": "map_main",
-            "rules.json": "rules_main",
-            "scenes.json": "scenes_main",
-            "store.json": "store_main",
-            "config.json": "config_main",
-            "system.json": "system_main",
-        }
+        from lcd_ui_style import available_styles as ui_styles
 
         def find_id(node, want):
             if isinstance(node, dict):
@@ -671,40 +666,205 @@ class Zx7BoardTest(unittest.TestCase):
             return None
 
         def dp(text):
+            if text is None:
+                return 0
             self.assertTrue(str(text).endswith("dp"), text)
             return int(str(text)[:-2])
 
-        content_w = 1024
-        for name, node_id in mains.items():
-            doc = json.loads((style / "screens" / name).read_text(encoding="utf-8"))
-            main = find_id(doc, node_id)
-            self.assertIsNotNone(main, f"{name} missing {node_id}")
-            st = main.get("style") or {}
-            left = dp(st.get("paddingLeft"))
-            right = dp(st.get("paddingRight"))
-            self.assertGreaterEqual(left, inset, name)
-            self.assertGreaterEqual(right, inset, name)
-            content_w = 1024 - left - right
+        def pad_h(style):
+            left = right = 0
+            pad = style.get("padding")
+            if isinstance(pad, str) and pad.strip():
+                vals = [dp(tok) for tok in pad.split()]
+                if len(vals) == 1:
+                    left = right = vals[0]
+                elif len(vals) == 2:
+                    left = right = vals[1]
+                elif len(vals) >= 4:
+                    right, left = vals[1], vals[3]
+            if isinstance(style.get("paddingLeft"), str):
+                left = dp(style["paddingLeft"])
+            if isinstance(style.get("paddingRight"), str):
+                right = dp(style["paddingRight"])
+            return left, right
 
-        rules = json.loads((style / "screens" / "rules.json").read_text(encoding="utf-8"))
-        rules_list = find_id(rules, "rules_list")
-        rule_gap = dp((rules_list.get("layout") or {}).get("gap"))
-        rule_w = dp(json.loads((style / "templates" / "rule_row.json").read_text(
-            encoding="utf-8"))["node"]["placement"]["width"])
-        self.assertLessEqual(rule_w * 2 + rule_gap, content_w)
-        add_w = dp(json.loads((style / "templates" / "rule_add_tile.json").read_text(
-            encoding="utf-8"))["node"]["placement"]["width"])
-        self.assertEqual(add_w, rule_w)
+        for sid in ui_styles():
+            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / sid
+            style, _, manifest = resolve_ui_style(sid, panel_w=1024, panel_h=600)
+            expand = json.loads((base / "manifest.json").read_text(
+                encoding="utf-8")).get("expand") or {}
+            main_box = manifest["shell"]["main"]
+            main_x = int(main_box["x"])
+            main_w = int(main_box["w"])
+            mains = {
+                "overview.json": "overview_main",
+                "map.json": "map_main",
+                "rules.json": "rules_main",
+                "scenes.json": "scenes_main",
+                "store.json": "store_main",
+                "config.json": "config_main",
+                "system.json": "system_main",
+            }
+            for name, node_id in mains.items():
+                doc = json.loads((style / "screens" / name).read_text(encoding="utf-8"))
+                main = find_id(doc, node_id)
+                self.assertIsNotNone(main, f"{sid}/{name} missing {node_id}")
+                left, right = pad_h(main.get("style") or {})
+                self.assertGreaterEqual(main_x + left, 1, f"{sid}/{name}")
+                self.assertGreaterEqual(1024 - main_x - main_w + right, 1, f"{sid}/{name}")
 
-        scenes = json.loads((style / "screens" / "scenes.json").read_text(encoding="utf-8"))
-        scenes_list = find_id(scenes, "scenes_list")
-        scene_gap = dp((scenes_list.get("layout") or {}).get("gap"))
-        scene_w = dp(json.loads((style / "templates" / "scene_row.json").read_text(
-            encoding="utf-8"))["node"]["placement"]["width"])
-        self.assertLessEqual(scene_w * 4 + scene_gap * 3, content_w)
-        scene_add = dp(json.loads((style / "templates" / "scene_add_tile.json").read_text(
-            encoding="utf-8"))["node"]["placement"]["width"])
-        self.assertEqual(scene_add, scene_w)
+            grids = {g.get("list_id"): g for g in expand.get("content_grids") or []}
+            for list_id, stem in (("rules_list", "rule"), ("scenes_list", "scene")):
+                cols = int((grids.get(list_id) or {}).get("cols") or 2)
+                screen_doc = json.loads(
+                    (style / "screens" / f"{stem}s.json").read_text(encoding="utf-8"))
+                main = find_id(screen_doc, f"{stem}s_main")
+                left, right = pad_h(main.get("style") or {})
+                content_w = main_w - left - right
+                lst = find_id(screen_doc, list_id)
+                gap = dp((lst.get("layout") or {}).get("gap"))
+                row_w = dp(json.loads(
+                    (style / "templates" / f"{stem}_row.json").read_text(
+                        encoding="utf-8"))["node"]["placement"]["width"])
+                add_w = dp(json.loads(
+                    (style / "templates" / f"{stem}_add_tile.json").read_text(
+                        encoding="utf-8"))["node"]["placement"]["width"])
+                self.assertEqual(add_w, row_w, sid)
+                self.assertLessEqual(row_w * cols + gap * (cols - 1), content_w,
+                                     f"{sid}/{list_id}")
+
+    def test_1024x600_fit_rows_fill_declared_rows(self):
+        """expand.fit_rows rescales fixed-width children of declared flex rows
+        so the stretched row cannot overflow by rounding px (e.g. cobalt
+        sys_btn_row landed at 419+419+13 = 851 in an 850dp row). Fitting only
+        engages beyond the design resolution; at 800x480 the authored widths
+        are kept.
+        """
+        def dp(text):
+            self.assertIsInstance(text, str, text)
+            self.assertTrue(text.strip().endswith("dp"), text)
+            return int(float(text.strip()[:-2]))
+
+        def src_dp(text):
+            """Design-resolution dp of a source unit ("327w" -> 327)."""
+            self.assertIsInstance(text, str, text)
+            self.assertTrue(re.fullmatch(r"-?\d+(w|h|u|dp)", text.strip()), text)
+            return int(float(text.strip()[:-1]))
+
+        def find_node(node, want):
+            if isinstance(node, dict):
+                if node.get("id") == want:
+                    return node
+                for child in node.get("children") or []:
+                    hit = find_node(child, want)
+                    if hit is not None:
+                        return hit
+            elif isinstance(node, list):
+                for child in node:
+                    hit = find_node(child, want)
+                    if hit is not None:
+                        return hit
+            return None
+
+        from lcd_ui_style import available_styles as ui_style_ids
+
+        for sid in ui_style_ids():
+            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / sid
+            manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+            entries = (manifest.get("expand") or {}).get("fit_rows") or []
+            if not entries:
+                continue
+            design_dir, _, _ = resolve_ui_style(sid, panel_w=800, panel_h=480)
+            wide_dir, _, _ = resolve_ui_style(sid, panel_w=1024, panel_h=600)
+            for entry in entries:
+                screen, row_id = entry["screen"], entry["row_id"]
+                source_row = find_node(
+                    json.loads((base / screen).read_text(encoding="utf-8")), row_id)
+                design_row = find_node(
+                    json.loads((design_dir / screen).read_text(encoding="utf-8")), row_id)
+                wide_row = find_node(
+                    json.loads((wide_dir / screen).read_text(encoding="utf-8")), row_id)
+                self.assertIsNotNone(source_row, f"{sid}/{screen} missing {row_id}")
+                gap = dp((wide_row.get("layout") or {}).get("gap") or "0dp")
+
+                def row_need(row):
+                    kids = row.get("children") or []
+                    widths = [dp(k["placement"]["width"]) for k in kids]
+                    return sum(widths) + gap * (len(widths) - 1)
+
+                # Inert at the design resolution: every child keeps its
+                # authored width.
+                for src, gen in zip(source_row.get("children") or [],
+                                    design_row.get("children") or []):
+                    self.assertEqual(
+                        src_dp(src["placement"]["width"]), dp(gen["placement"]["width"]),
+                        f"{sid}/{screen}/{row_id}: design widths must be untouched")
+                # At the wide panel the row is filled exactly, never overflowed.
+                st = wide_row.get("style") or {}
+                pl = pr = 0
+                if st.get("padding"):
+                    vals = [dp(tok) for tok in str(st["padding"]).split()]
+                    if len(vals) == 1:
+                        pl = pr = vals[0]
+                    elif len(vals) == 2:
+                        pl = pr = vals[1]
+                    elif len(vals) >= 4:
+                        pr, pl = vals[1], vals[3]
+                if st.get("paddingLeft"):
+                    pl = dp(st["paddingLeft"])
+                if st.get("paddingRight"):
+                    pr = dp(st["paddingRight"])
+                avail = dp(wide_row["placement"]["width"]) - pl - pr
+                self.assertLessEqual(row_need(wide_row), avail,
+                                     f"{sid}/{screen}/{row_id} overflows at 1024x600")
+                self.assertEqual(row_need(wide_row), avail,
+                                 f"{sid}/{screen}/{row_id} must fill its row exactly")
+
+    def test_every_style_is_design_relative(self):
+        """All bundled styles declare an 800x480 design box; their sources carry
+        no nonzero absolute dp outside hairline borders, so each style builds
+        for any panel (incl. 1024x600) via expand_lcd_ui_style.
+        """
+        from lcd_ui_style import available_styles as ui_styles
+
+        for sid in ui_styles():
+            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / sid
+            manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest.get("design"), {"w": 800, "h": 480}, sid)
+            standby = manifest.get("standby") or {}
+            panel = standby.get("panel") or {}
+            for key in ("x", "y", "w", "h"):
+                value = panel.get(key)
+                # 0 offsets stay int; everything else carries a design unit.
+                self.assertTrue(value == 0 or isinstance(value, str),
+                                f"{sid}: standby.panel.{key}")
+            for path in sorted(base.rglob("*.json")):
+                rel = path.relative_to(base).as_posix()
+                if rel in ("ui_contract.json", "release_notes.txt", "root.json",
+                           "flows/main.json", "constants/theme.json"):
+                    continue
+                data = json.loads(path.read_text(encoding="utf-8"))
+                bad: list[str] = []
+
+                def walk(node, key):
+                    if isinstance(node, dict):
+                        for k, v in node.items():
+                            walk(v, k)
+                    elif isinstance(node, list):
+                        for v in node:
+                            walk(v, key)
+                    elif isinstance(node, str):
+                        s = node.strip()
+                        if not s.endswith("dp") or not s[:-2].lstrip("-").isdigit():
+                            return
+                        if s == "0dp":
+                            return
+                        if key == "borderWidth":
+                            return
+                        bad.append(f"{rel}:{key}={s}")
+
+                walk(data, "")
+                self.assertEqual(bad, [], f"{sid}: absolute dp left in sources")
 
 
 CI_FILE = ROOT / ".gitlab-ci.yml"
@@ -1006,7 +1166,7 @@ class VariantSwitchScriptTest(unittest.TestCase):
         from apply_variant_overlay import apply_overlay
 
         with tempfile.TemporaryDirectory() as td:
-            variant = Path(td) / "zx7.yml"
+            variant = Path(td) / "1024x600.yml"
             manifest = Path(td) / "manifest.yml"
             variant.write_text(
                 "board: zx7d00ce30s_102460\nfeatures:\n- common\n- lcd\n- lcd_zx7d00ce30s_102460\n",

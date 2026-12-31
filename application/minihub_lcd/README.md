@@ -26,7 +26,7 @@ factory image for external-storage OTA).
 # Korvo-1 (default recipe)
 ./tools/build_firmware.py -app minihub_lcd build flash monitor
 
-# ZX7: switch the HW recipe (also clears the old sdkconfig), then build
+# 1024x600 board: switch the HW recipe (also clears the old sdkconfig), then build
 MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --list
 MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
 ./tools/build_firmware.py -app minihub_lcd build flash monitor

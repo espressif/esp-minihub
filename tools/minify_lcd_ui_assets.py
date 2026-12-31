@@ -12,14 +12,21 @@ On-device layout (/data/ui)
   active.json            { "style", "version", "shared_version" }
 
 Deploy layout (store)
-  LCD_UI/_shared/v<ver>/
-  LCD_UI/<style>/v<ver>/
+  LCD_UI/_shared/v<ver>/                 panel-independent shared assets
+  LCD_UI/<style>/v<ver>/                 baseline (design panel) style files
+  LCD_UI/<style>/v<ver>/<W>x<H>/         style expanded for another panel
+
+Devices request GET /api/ui?style=<id>&panel=<W>x<H>; the server answers with
+the matching style and panel tree and falls back to the baseline when that
+panel is not published. The baseline stays at v<ver>/ so older firmware (no
+panel= query) keeps working.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import pathlib
+import re
 import shutil
 import sys
 
@@ -191,10 +198,35 @@ def stage_device_tree_multi(
         )
 
 
+def _repo_styles_root() -> pathlib.Path:
+    return pathlib.Path(__file__).resolve().parent.parent / "components" / "minihub_lcd" / "ui_styles"
+
+
+def _parse_panels(text: str) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for raw in (text or "").split(","):
+        tok = raw.strip().lower()
+        if not tok:
+            continue
+        m = re.fullmatch(r"(\d+)x(\d+)", tok)
+        if not m:
+            raise SystemExit(f"invalid --panels entry {raw!r}; expected WxH")
+        pair = (int(m.group(1)), int(m.group(2)))
+        if pair not in out:
+            out.append(pair)
+    return out
+
+
+def _panel_token(pair: tuple[int, int]) -> str:
+    return f"{pair[0]}x{pair[1]}"
+
+
 def stage_deploy_style(style_src: pathlib.Path, deploy: pathlib.Path,
                        style_id: str, style_ver: str, quiet: bool,
-                       notes: pathlib.Path | None) -> pathlib.Path:
-    out = deploy / "LCD_UI" / style_id / f"v{style_ver}"
+                       notes: pathlib.Path | None,
+                       panel: str | None = None) -> pathlib.Path:
+    base = deploy / "LCD_UI" / style_id / f"v{style_ver}"
+    out = base / panel if panel else base
     _copy_tree(style_src, out, quiet, keep_manifest=True)
     # Deploy style packs keep relative asset names; devices rewrite on apply,
     # or OTA apply reuses the same rewrite. Do rewrite here so a direct copy
@@ -241,6 +273,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--panel-w", type=int, help="target panel width for relative styles")
     ap.add_argument("--panel-h", type=int, help="target panel height for relative styles")
+    ap.add_argument(
+        "--panels",
+        help="comma-separated WxH panels to publish under --deploy-root "
+        "(e.g. 800x480,1024x600); the style's design panel becomes v<ver>/ "
+        "and other panels v<ver>/<W>x<H>/",
+    )
     ap.add_argument("--notes", help="optional release_notes.txt for the style bundle")
     ap.add_argument("--shared-only", action="store_true",
                     help="only publish LCD_UI/_shared/v<ver>/ (needs --deploy-root --shared)")
@@ -318,7 +356,35 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--deploy-root requires --ui-version")
         deploy = pathlib.Path(args.deploy_root)
         notes = pathlib.Path(args.notes) if args.notes else None
-        stage_deploy_style(src, deploy, args.style, style_ver, args.quiet, notes)
+        panels = _parse_panels(args.panels) if args.panels else []
+        if panels:
+            import lcd_ui_style
+
+            repo_styles = _repo_styles_root()
+            in_repo = (
+                args.style in lcd_ui_style.available_styles()
+                and ((repo_styles / args.style / "manifest.json").is_file()
+                     or (repo_styles / args.style / "variant.json").is_file())
+            )
+            if not in_repo:
+                ap.error("--panels needs a bundled style from components/minihub_lcd/ui_styles")
+            _sid, _shared_repo, src_manifest = lcd_ui_style.resolve_source(args.style)
+            design = src_manifest.get("design") or {}
+            design_pair = (int(design["w"]), int(design["h"]))
+            # Stage the design panel first: it owns v<ver>/ and _copy_tree()
+            # clears that directory before writing.
+            if design_pair in panels:
+                panels.remove(design_pair)
+            panels.insert(0, design_pair)
+            for pw, ph in panels:
+                sdir, _, _manifest = lcd_ui_style.resolve(args.style, panel_w=pw, panel_h=ph)
+                if (pw, ph) == design_pair:
+                    stage_deploy_style(sdir, deploy, args.style, style_ver, args.quiet, notes)
+                else:
+                    stage_deploy_style(sdir, deploy, args.style, style_ver, args.quiet, notes,
+                                       panel=_panel_token((pw, ph)))
+        else:
+            stage_deploy_style(src, deploy, args.style, style_ver, args.quiet, notes)
         if shared and shared.is_dir() and shared_ver:
             stage_deploy_shared(shared, deploy, shared_ver, args.quiet)
     return 0

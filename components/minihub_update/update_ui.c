@@ -198,7 +198,73 @@ static void read_active_style(char *out, size_t n)
     cJSON_Delete(root);
 }
 
-/* Strip "<style>/vX/" or "_shared/vX/" down to the on-device relative path. */
+void mh_update_ui_active_style(char *out, size_t n)
+{
+    if (!out || n == 0) {
+        return;
+    }
+    read_active_style(out, n);
+}
+
+/* True when [text, text+n) is a panel directory token "<digits>x<digits>". */
+static bool panel_token(const char *text, size_t n)
+{
+    size_t i = 0;
+    size_t digits = 0;
+    if (!text || n == 0) {
+        return false;
+    }
+    while (i < n && text[i] >= '0' && text[i] <= '9') {
+        i++;
+        digits++;
+    }
+    if (digits == 0 || i >= n || text[i] != 'x') {
+        return false;
+    }
+    i++;
+    digits = 0;
+    while (i < n && text[i] >= '0' && text[i] <= '9') {
+        i++;
+        digits++;
+    }
+    return digits > 0 && i == n;
+}
+
+/* Skip a leading "<W>x<H>/" segment when present, else return rest unchanged. */
+static const char *skip_panel_dir(const char *rest)
+{
+    const char *slash = strchr(rest, '/');
+    if (!slash) {
+        return rest;
+    }
+    return panel_token(rest, (size_t)(slash - rest)) ? slash + 1 : rest;
+}
+
+/* Locate an optional panel directory inside a mapped device path:
+ * styles/<style>/<W>x<H>/..., shared/<W>x<H>/..., or <W>x<H>/... (legacy flat).
+ * Returns the offset after the panel segment, or 0 when there is none. */
+static size_t panel_dir_offset(const char *rel)
+{
+    const char *rest = NULL;
+    if (strncmp(rel, "styles/", 7) == 0) {
+        const char *style_end = strchr(rel + 7, '/');
+        if (!style_end) {
+            return 0;
+        }
+        rest = style_end + 1;
+    } else if (strncmp(rel, "shared/", 7) == 0) {
+        rest = rel + 7;
+    } else {
+        rest = rel;
+    }
+    const char *skip = skip_panel_dir(rest);
+    return skip == rest ? 0 : (size_t)(skip - rel);
+}
+
+/* Strip all leading "<style>/vX/" or "_shared/vX/" down to the on-device
+ * relative path, then drop an optional "<W>x<H>/" panel directory. Panel
+ * variants are published as <style>/v<ver>/<W>x<H>/<file> but the device
+ * always stores the flat styles/<style>/<file> layout. */
 esp_err_t mh_update_ui_device_rel(const mh_update_item_t *item, char *out, size_t n)
 {
     if (!item || !item->url || !out || n == 0) {
@@ -249,12 +315,15 @@ esp_err_t mh_update_ui_device_rel(const mh_update_item_t *item, char *out, size_
             }
         }
     }
-    if (!mh_update_rel_ok(rel)) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    int wrote = snprintf(out, n, "%s", rel);
+    size_t skip = panel_dir_offset(rel);
+    int wrote = skip > 0
+                    ? snprintf(out, n, "%.*s%s", (int)skip, rel, rel + skip)
+                    : snprintf(out, n, "%s", rel);
     if (wrote < 0 || (size_t)wrote >= n) {
         return ESP_ERR_INVALID_SIZE;
+    }
+    if (!mh_update_rel_ok(out)) {
+        return ESP_ERR_INVALID_ARG;
     }
     return ESP_OK;
 }

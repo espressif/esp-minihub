@@ -23,7 +23,8 @@ Binaries/<chip>/<version>/ from an older deploy is removed.
 
 Usage:
   python3 tools/gen_flash_binaries.py --deploy ~/workspace/minihub_store \
-      --chip esp32s31 --version v1.2.3 --app minihub
+      --chip esp32s31 --version v1.2.3 --app minihub \
+      --port /dev/cu.usbmodem1101   # else flash_command.txt keeps <PORT>
 """
 from __future__ import annotations
 
@@ -71,23 +72,41 @@ def _parse_flash_args(path: Path) -> tuple[str, list[tuple[str, str]]]:
     return flags, pairs
 
 
-def _flash_command(build: Path, chip: str, app: str) -> str:
+def _flash_command(build: Path, chip: str, app: str, port: str = "") -> str:
     """esptool write_flash commands. Individual partitions come from
     build/flash_args (faithful: every image + its flags); the one-shot merged
-    image is listed too."""
+    image is listed too.
+
+    ``--port`` is emitted before the subcommand: esptool v5 treats it as a
+    global option (putting it after write_flash fails with "No such option"),
+    and without it esptool scans every serial port and may pick the wrong
+    board. When no port was supplied the command uses an explicit <PORT>
+    placeholder so running it fails on that port instead of scanning.
+    """
     flags, pairs = _parse_flash_args(build / "flash_args")
+    port_arg = port or "<PORT>"
     lines = [f"# Flash full MiniHub firmware to {chip}:"]
+    if port:
+        lines.append(f"# Serial port: {port}")
+    else:
+        lines.append(
+            "# Replace <PORT> with your board's serial device "
+            "(e.g. /dev/cu.usbmodem1101), or pass --port on deploy."
+        )
+    lines.append(
+        "# Keep --port BEFORE write_flash: esptool v5 rejects it after the "
+        "subcommand, and without it esptool scans all serial ports. "
+        "Flash options (--flash-mode/--flash-freq/--flash-size) belong AFTER write_flash."
+    )
     if pairs:
         parts = [f"  {off} {Path(rel).name}" for off, rel in sorted(pairs, key=lambda kv: int(kv[0], 0))]
-        head = f"esptool.py --chip {chip}"
+        lines.append(f"esptool.py --chip {chip} --port {port_arg} write_flash \\")
         if flags:
-            head += f" {flags}"
-        head += " write_flash \\"
-        lines.append(head)
+            lines.append(f"  {flags} \\")
         lines.append(" \\\n".join(parts))
     lines.append("")
     lines.append(f"# Or flash the one-shot merged image:")
-    lines.append(f"esptool.py --chip {chip} write_flash 0x0 merged.bin")
+    lines.append(f"esptool.py --chip {chip} --port {port_arg} write_flash 0x0 merged.bin")
     lines.append("")
     return "\n".join(lines)
 
@@ -127,6 +146,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--chip", default="esp32s31", help="chip folder, e.g. esp32s31")
     ap.add_argument("--version", required=True, help="version folder name")
     ap.add_argument("--app", default=None, help="application folder (default: MINIHUB_APP or minihub)")
+    ap.add_argument(
+        "--port",
+        default=os.environ.get("MINIHUB_FLASH_PORT", ""),
+        help="serial port baked into flash_command.txt (else <PORT> placeholder)",
+    )
     args = ap.parse_args(argv)
 
     app = (args.app or os.environ.get("MINIHUB_APP") or "minihub").strip() or "minihub"
@@ -193,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     (bin_dir / "flash_command.txt").write_text(
-        _flash_command(build, chip, app), encoding="utf-8"
+        _flash_command(build, chip, app, port=(args.port or "").strip()),
+        encoding="utf-8",
     )
 
     if not copied:

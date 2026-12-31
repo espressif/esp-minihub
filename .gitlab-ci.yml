@@ -272,7 +272,8 @@ build:app_lcd:
     - if: $CI_COMMIT_BRANCH
 
 build:app_lcd_zx7:
-  # ZX7 recipe of the shared application/minihub_lcd product. Same Brookesia
+  # 1024x600 recipe (board zx7d00ce30s_102460) of the shared
+  # application/minihub_lcd product. Same Brookesia
   # -j 4 cap as build:app_lcd; MINIHUB_BOARD selects the board for the whole
   # build (panel/colour/backlight/board_manager) without rewriting manifest.yml.
   extends:
@@ -352,7 +353,7 @@ release:app_lcd_release:
     - if: $CI_COMMIT_BRANCH
 
 release:app_lcd_zx7_release:
-  # ZX7 recipe of application/minihub_lcd with --release. Same -j 4 cap as
+  # 1024x600 recipe of application/minihub_lcd with --release. Same -j 4 cap as
   # build:app_lcd_zx7; MINIHUB_BOARD selects the board for the whole build.
   extends:
     - .idf_env

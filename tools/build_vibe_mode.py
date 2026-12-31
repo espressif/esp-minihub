@@ -182,6 +182,8 @@ def parse_argv(argv: list[str]) -> argparse.Namespace:
                     help="Host partitions.csv (default: application/<app>/partitions.csv)")
     ap.add_argument("--flash", action="store_true",
                     help="write the factory partition over UART after build")
+    ap.add_argument("--port", default=os.environ.get("MINIHUB_FLASH_PORT", ""),
+                    help="serial port for --flash (esptool --port, before write_flash)")
     ns = ap.parse_args(rest)
     ns.app = app
     if ns.partitions is None:
@@ -199,12 +201,22 @@ def factory_offset(partitions: Path) -> str:
     raise SystemExit(f"ERROR: no vibe_mode factory row in {partitions}")
 
 
-def flash_bin(partitions: Path, bin_path: Path) -> int:
+def flash_bin(partitions: Path, bin_path: Path, port: str = "") -> int:
     idf = idf_path()
     export_sh = idf / "export.sh"
     prefix = f'source "{export_sh}" >/dev/null 2>&1 && ' if export_sh.is_file() else ""
     off = factory_offset(partitions)
-    script = prefix + f'esptool.py --chip esp32s31 write_flash {off} "{bin_path}"'
+    port_arg = f"--port {shlex.quote(port)} " if port else ""
+    if not port:
+        print(
+            "WARNING: no --port given; esptool v5 scans every serial port. "
+            "Pass --port <dev> or set MINIHUB_FLASH_PORT.",
+            file=sys.stderr,
+        )
+    script = (
+        prefix
+        + f"esptool.py --chip esp32s31 {port_arg}write_flash {off} {shlex.quote(str(bin_path))}"
+    )
     return subprocess.run(["bash", "-c", script], cwd=str(ROOT)).returncode
 
 
@@ -227,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     if rc != 0:
         return rc
     if args.flash:
-        return flash_bin(args.partitions.resolve(), args.build_dir.resolve() / VIBE_BIN)
+        return flash_bin(
+            args.partitions.resolve(), args.build_dir.resolve() / VIBE_BIN, (args.port or "").strip()
+        )
     return 0
 
 

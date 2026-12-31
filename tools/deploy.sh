@@ -27,9 +27,12 @@
 # sync -- a web-only fix bumps the web version without touching the firmware.
 # It is also what the Host build stamps into the storage image, so published and
 # freshly flashed bundles always report the same version.
-# LCD Brookesia UI (LCD_UI/v<ver>/ → /data/ui) uses a per-style version from
+# LCD Brookesia UI (LCD_UI/<style>/v<ver>/ → /data/ui) uses a per-style version from
 # ui_styles/<style>/manifest.json (or CONFIG_MINIHUB_LCD_UI_VERSION to override);
-# panel-only fixes bump it without a firmware or web release.
+# panel-only fixes bump it without a firmware or web release. Each style is
+# published for the design panel (baseline, v<ver>/) plus the panel variants
+# listed in MINIHUB_LCD_UI_PANELS (default 800x480,1024x600, served by
+# GET /api/ui?panel=<W>x<H>).
 # All three are read from the built sdkconfig; see the "Release versions" note
 # right after the argument parsing.
 #
@@ -43,6 +46,8 @@
 #   --fw-chip <chip>     chip folder (default ESP32S31)
 #   --fw-note <file>     file copied to Firmwares/<chip>/<version>/release_notes.txt
 #                        (default: application/<app>/release_notes.txt, else build/)
+#   --flash-port <dev>   serial port baked into flash_command.txt --port
+#                        (default: $MINIHUB_FLASH_PORT, else <PORT> placeholder)
 #   --web-version <ver>  Webs/<ver>/ (default: v + CONFIG_MINIHUB_WEB_VERSION, else v + git describe)
 #   --ui-style <id>      LCD UI style: cobalt/aurora/obsidian/halo (default: sdkconfig or cobalt)
 #   --ui-version <ver>   LCD_UI/<ver>/ (default: selected style manifest version)
@@ -59,6 +64,7 @@ APP="${MINIHUB_APP:-minihub}"
 FW_CHIP="ESP32S31"
 FW_VERSION=""
 FW_NOTE=""
+FLASH_PORT="${MINIHUB_FLASH_PORT:-}"
 SKIP_FW=0
 WEB_VERSION=""
 UI_VERSION=""
@@ -79,6 +85,8 @@ while [[ $# -gt 0 ]]; do
       FW_CHIP="$2"; shift 2;;
     --fw-note)
       FW_NOTE="$2"; shift 2;;
+    --flash-port)
+      FLASH_PORT="$2"; shift 2;;
     --web-version)
       WEB_VERSION="$2"; shift 2;;
     --ui-version)
@@ -196,8 +204,12 @@ $PY tools/minify_web_assets.py --src components/minihub_web/web \
   --encoding both \
   $_MINIFY_NOTES_FLAG
 
-# 2) LCD UI: minify ui_styles/<style> + _shared -> LCD_UI/<UI_VERSION>/
-echo "==> [2/5] LCD UI ($UI_STYLE, LCD_UI/$UI_VERSION)"
+# 2) LCD UI: minify ui_styles/<style> + _shared -> LCD_UI/<style>/<UI_VERSION>/
+#    Baseline (design panel, 800x480) stays at v<ver>/ for older firmware; every
+#    extra panel is expanded into v<ver>/<W>x<H>/ and served via panel= on
+#    GET /api/ui. Override the list with MINIHUB_LCD_UI_PANELS (e.g. 800x480).
+_UI_PANELS="${MINIHUB_LCD_UI_PANELS:-800x480,1024x600}"
+echo "==> [2/5] LCD UI ($UI_STYLE, LCD_UI/$UI_VERSION, panels=$_UI_PANELS)"
 _UI_SRC="$($PY tools/lcd_ui_style.py --style "$UI_STYLE" dir)" || {
   echo "==> error: cannot resolve LCD UI style '$UI_STYLE'" >&2
   exit 1
@@ -211,6 +223,7 @@ fi
 if [ -f "$_UI_SRC/root.json" ]; then
   $PY tools/minify_lcd_ui_assets.py --src "$_UI_SRC" --shared "$_UI_SHARED" \
     --deploy-root "$DEPLOY_ROOT" --ui-version "$UI_VERSION" --style "$UI_STYLE" \
+    --panels "$_UI_PANELS" \
     $_UI_NOTES_FLAG
 else
   echo "==> skip LCD UI: no $_UI_SRC/root.json"
@@ -253,7 +266,11 @@ else
       printf 'Firmware %s for %s\n' "$FW_VERSION" "$FW_CHIP" > "$FW_DEST_DIR/release_notes.txt"
     fi
     echo "==> firmware: $FW_DEST_DIR"
-    $PY tools/gen_flash_binaries.py --deploy "$DEPLOY_ROOT" --chip "$FW_CHIP" --version "$FW_VERSION" --app "$APP" || \
+    _FLASH_PORT_ARG=()
+    if [[ -n "$FLASH_PORT" ]]; then
+      _FLASH_PORT_ARG=(--port "$FLASH_PORT")
+    fi
+    $PY tools/gen_flash_binaries.py --deploy "$DEPLOY_ROOT" --chip "$FW_CHIP" --version "$FW_VERSION" --app "$APP" "${_FLASH_PORT_ARG[@]}" || \
       echo "==> warn: flash image generation incomplete (esptool unavailable or build missing?)"
   fi
 fi

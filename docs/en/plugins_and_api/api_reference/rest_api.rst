@@ -1665,6 +1665,14 @@ One directory per chip and version; no JSON inside:
 line). ``python3 tools/gen_flash_binaries.py`` adds remaining flash files in the same folder. Chip directory
 names are lowercase.
 
+``flash_command.txt`` carries ``--port <PORT>`` before ``write_flash`` and flash options
+(``--flash-mode`` / ``--flash-freq`` / ``--flash-size``) after it: esptool v5 treats ``--port``
+as a global option (putting it after ``write_flash`` fails with ``No such option``) and rejects
+flash options before the subcommand; without ``--port`` esptool scans every serial port. Pass the
+board port when generating the folder (``--port /dev/cu.usbmodem1101`` on
+``gen_flash_binaries.py``, or ``--flash-port /dev/cu.usbmodem1101`` on ``tools/deploy.sh``),
+otherwise replace ``<PORT>`` before running the command.
+
 ``GET /api/firmware`` returns JSON array of runnable app images for requested ``chip`` (and ``board``); device
 filters again by ``targets`` / ``boards``:
 
@@ -1731,7 +1739,16 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/.../   (manifest at GET /api/web; one directory per published version)
    ROOT/LCD_UI/_shared/<version>/...
-   ROOT/LCD_UI/<ui style>/<version>/...    (manifest at GET /api/ui)
+   ROOT/LCD_UI/<ui style>/<version>/...              (baseline design panel)
+   ROOT/LCD_UI/<ui style>/<version>/<W>x<H>/...      (other panel variants; manifest at GET /api/ui)
+
+``GET /api/ui`` selects the LCD UI tree by the optional ``style=<id>`` and ``panel=<W>x<H>``
+query parameters. A Hub sends its active UI style (from ``/data/ui/active.json``) and its
+display panel size (for example ``?style=halo&panel=1024x600``); ``style`` narrows the index
+to that style, and a style without an explicit ``<W>x<H>/`` tree falls back to its baseline.
+``_shared`` files are always included. Requests without ``panel`` receive only the baseline tree
+at ``<version>/``, which keeps older firmware working. Files under ``<W>x<H>/`` map onto the same
+on-device ``/data/ui/styles/<style>/`` paths.
 
 .. code-block:: bash
 
@@ -1739,7 +1756,7 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    curl -fsS "$STORE/api/assets"
    curl -fsS "$STORE/api/assets/device/light"
    curl -fsS "$STORE/api/web"
-   curl -fsS "$STORE/api/ui"
+   curl -fsS "$STORE/api/ui?style=halo&panel=1024x600"
 
 Per-type asset fetch:
 

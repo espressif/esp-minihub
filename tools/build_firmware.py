@@ -177,7 +177,7 @@ def usage(code: int = 0) -> None:
   ./tools/build_firmware.py merge
   ./tools/build_firmware.py lint [-j N] [<file> ...]   (clang-tidy over the IDF build)
 
-Apps: minihub (default) | minihub_lcd (Korvo-1/ZX7 LCD; switch board via configs/sdkconfig/variants/)
+Apps: minihub (default) | minihub_lcd (Korvo-1/1024x600 LCD; switch board via configs/sdkconfig/variants/)
 Product: -app / MINIHUB_APP (application/<name>/); -app works after -p PORT,
          everywhere before a literal `--`.
 Stacks (optional): ble_mesh | zigbee | matter | matter_bridge | thread
@@ -402,7 +402,10 @@ def run_merge_bin(out_name: str | None = None) -> int:
     if rc == 0 and out_path.is_file():
         sz = out_path.stat().st_size
         print(f"Wrote {out_path} ({sz} bytes, {sz / (1024 * 1024):.2f} MiB)")
-        print(f"Flash: esptool.py --chip {chip} write_flash 0x0 {out_path}")
+        print(
+            f"Flash: esptool.py --chip {chip} --port <PORT> write_flash 0x0 {out_path}"
+            "  (--port before write_flash; esptool v5 scans all ports without it)"
+        )
     return rc
 
 

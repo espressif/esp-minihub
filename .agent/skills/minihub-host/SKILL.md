@@ -92,7 +92,7 @@ Product with LCD: `application/minihub_lcd` (`CONFIG_MINIHUB_LCD_UI=y`). Ordinar
 |-------|--------|
 | Source | `components/minihub_lcd/ui_styles/_shared/` (fonts, icons, i18n) + `ui_styles/<style>/` (screens, theme, flows, `manifest.json`, `root.json`, `ui_contract.json`) |
 | On device (`/data/ui`) | `shared/` + `styles/<style>/` + `active.json` `{ "style", "version", "shared_version" }` |
-| Store deploy | `LCD_UI/_shared/v<ver>/` + `LCD_UI/<style>/v<ver>/` (staged by `tools/minify_lcd_ui_assets.py --style …`) |
+| Store deploy | `LCD_UI/_shared/v<ver>/` + `LCD_UI/<style>/v<ver>/` (design-panel baseline) + `LCD_UI/<style>/v<ver>/<W>x<H>/` panel variants (staged by `tools/minify_lcd_ui_assets.py --style … --panels …`); `GET /api/ui?style=<id>&panel=<W>x<H>` picks the matching style/panel tree, baseline fallback |
 
 CMake packs via `minify_lcd_ui_assets.py --src … --shared … --dst … --style <id> --ui-version …`. `root.json` shared asset paths are rewritten to absolute `/data/ui/shared/...` for Brookesia.
 

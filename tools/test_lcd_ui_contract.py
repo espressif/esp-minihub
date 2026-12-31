@@ -1146,18 +1146,34 @@ class ShellLayoutTest(unittest.TestCase):
             panel = (STYLE_MANIFEST.get("standby") or {}).get("panel") or {}
             self.assertIn(f"#define LCD_PANEL_W              {panel['w']}", h)
             self.assertIn(f"#define LCD_PANEL_H              {panel['h']}", h)
-            zx7 = subprocess.run(
+            gen1024 = subprocess.run(
                 [sys.executable, str(script), "--style", "obsidian",
                  "--panel-w", "1024", "--panel-h", "600", "--out", str(out)],
                 capture_output=True, text=True)
-            self.assertEqual(0, zx7.returncode, zx7.stderr)
+            self.assertEqual(0, gen1024.returncode, gen1024.stderr)
             hz = out.read_text(encoding="utf-8")
             self.assertIn("#define LCD_PANEL_W              1024", hz)
             self.assertIn("#define LCD_PANEL_H              600", hz)
-            bad_w, bad_h = (800, 480) if panel.get("w") == 1024 else (1024, 600)
+            # Every style is design-relative: the same source builds for both
+            # the 800x480 and the 1024x600 panel.
+            for sid in available_styles():
+                for pw, ph in ((800, 480), (1024, 600)):
+                    gen = subprocess.run(
+                        [sys.executable, str(script), "--style", sid,
+                         "--panel-w", str(pw), "--panel-h", str(ph),
+                         "--out", str(out)],
+                        capture_output=True, text=True)
+                    self.assertEqual(0, gen.returncode,
+                                     f"{sid}@{pw}x{ph}: {gen.stderr}")
+            # A pack already expanded for one panel must not be reused for
+            # another: --manifest pins standby.panel to its build panel.
+            pack_dir, _, _ = resolve("cobalt", panel_w=800, panel_h=480)
             bad = subprocess.run(
-                [sys.executable, str(script), "--style", STYLE_ID,
-                 "--panel-w", str(bad_w), "--panel-h", str(bad_h),
+                [sys.executable, str(script), "--manifest",
+                 str(pack_dir / "manifest.json"), "--theme",
+                 str(pack_dir / "constants" / "theme.json"),
+                 "--style", "cobalt",
+                 "--panel-w", "1024", "--panel-h", "600",
                  "--out", str(out)],
                 capture_output=True, text=True)
             self.assertNotEqual(0, bad.returncode,

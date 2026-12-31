@@ -17,7 +17,7 @@
 # features are shared, so a manual `board:` edit alone also switches panels).
 # Touch driver dependencies belong to each board's board_devices.yaml so the
 # generated gen_bmgr_codes/idf_component.yml pulls only the selected panel's
-# driver (GT1151 for Korvo-1, GT911 for ZX7).
+# driver (GT1151 for Korvo-1, GT911 for zx7d00ce30s_102460).
 #
 # MINIHUB_LCD_UI depends on !MINIHUB_NET_ETH because EMAC and the RGB LCD share
 # pin groups. Keep `eth` out of features; feature/lcd.defaults pins

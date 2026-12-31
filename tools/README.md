@@ -261,6 +261,34 @@ bash tools/ci/install_git_hooks.sh
 
 ---
 
+## LCD UI OTA content (`minify_lcd_ui_assets.py`, `pack_store_resources.py`)
+
+The LCD UI OTA content is a deploy tree served by `GET /api/ui`; building firmware is not
+required. One style with its design-panel baseline, extra panel variants, and shared assets:
+
+```bash
+python3 tools/minify_lcd_ui_assets.py \
+  --src components/minihub_lcd/ui_styles/halo \
+  --shared components/minihub_lcd/ui_styles/_shared \
+  --deploy-root "$HOME/workspace/minihub_store" \
+  --style halo --ui-version v1.0.0 \
+  --panels 800x480,1024x600 \
+  --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+```
+
+Writes `LCD_UI/halo/v1.0.0/` (baseline), `LCD_UI/halo/v1.0.0/<W>x<H>/` (other panels)
+and `LCD_UI/_shared/v1.0.0/`. Omit `--panels` to publish only the baseline.
+`tools/deploy.sh` runs this step for the selected style with `MINIHUB_LCD_UI_PANELS`.
+
+Portal-ready ZIP artifacts (`minihub-ui-<style>-<ver>.zip`, plus Web/Assets ZIPs):
+
+```bash
+python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo
+python3 tools/pack_store_resources.py --out-dir ci_deploy --all-ui-styles
+```
+
+---
+
 ## LCD screen UI (`lcd_ui_editor/`)
 
 Tree editor for the device screen UI: the Brookesia JSON assets under `components/minihub_lcd/ui_styles/<style>/` (screens / templates / flows). Stdlib only, loopback only.

@@ -1663,6 +1663,13 @@ GET /api/firmware
 （每行一个板型）。``python3 tools/gen_flash_binaries.py`` 将其余烧录文件放入同一目录。
 芯片目录名为小写。
 
+``flash_command.txt`` 在 ``write_flash`` 之前带 ``--port <PORT>``，烧录选项
+（``--flash-mode`` / ``--flash-freq`` / ``--flash-size``）放在 ``write_flash`` 之后：esptool v5 把
+``--port`` 当全局选项（写在 ``write_flash`` 之后会报 ``No such option``），且不接受写在子命令前的
+烧录选项；不指定 ``--port`` 时 esptool 会扫描所有串口。生成该目录时传入板子串口
+（``gen_flash_binaries.py --port /dev/cu.usbmodem1101``，或 ``tools/deploy.sh --flash-port /dev/cu.usbmodem1101``），
+否则运行前先把 ``<PORT>`` 换成实际串口。
+
 ``GET /api/firmware`` 返回 JSON 数组，逐项列出请求的 ``chip`` （及 ``board``）
 可运行的应用镜像（设备会再按 ``targets`` / ``boards`` 过滤一次）：
 
@@ -1730,7 +1737,15 @@ GET /api/firmware
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/<version>/...   （清单由 GET /api/web 提供）
    ROOT/LCD_UI/_shared/<version>/...
-   ROOT/LCD_UI/<ui style>/<version>/...    （清单由 GET /api/ui 提供）
+   ROOT/LCD_UI/<ui style>/<version>/...              （基准设计面板）
+   ROOT/LCD_UI/<ui style>/<version>/<W>x<H>/...      （其它面板变体；清单由 GET /api/ui 提供）
+
+``GET /api/ui`` 通过可选查询参数 ``style=<id>`` 与 ``panel=<W>x<H>`` 选择 LCD 界面树。Hub 会发送
+自身当前激活的 UI 风格（取自 ``/data/ui/active.json``）与显示面板尺寸（例如
+``?style=halo&panel=1024x600``）；``style`` 把清单限定到该风格，某风格若没有对应的
+``<W>x<H>/`` 目录，则回退到基准树，``_shared`` 文件始终包含在内。未携带 ``panel`` 的请求只返回
+``<version>/`` 下的基准树，以兼容旧固件。``<W>x<H>/`` 下的文件映射到设备端同一
+``/data/ui/styles/<style>/`` 路径。
 
 .. code-block:: bash
 
@@ -1738,7 +1753,7 @@ GET /api/firmware
    curl -fsS "$STORE/api/assets"
    curl -fsS "$STORE/api/assets/device/light"
    curl -fsS "$STORE/api/web"
-   curl -fsS "$STORE/api/ui"
+   curl -fsS "$STORE/api/ui?style=halo&panel=1024x600"
 
 设备类型资源按需拉取：
 

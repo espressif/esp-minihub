@@ -243,6 +243,33 @@ bash tools/ci/install_git_hooks.sh
 
 ---
 
+## LCD 界面 OTA 内容（`minify_lcd_ui_assets.py`、`pack_store_resources.py`）
+
+LCD 界面的 OTA 内容是 `GET /api/ui` 列出的部署树，不需要先编译固件。生成单个风格的基准树、面板变体和共享资源：
+
+```bash
+python3 tools/minify_lcd_ui_assets.py \
+  --src components/minihub_lcd/ui_styles/halo \
+  --shared components/minihub_lcd/ui_styles/_shared \
+  --deploy-root "$HOME/workspace/minihub_store" \
+  --style halo --ui-version v1.0.0 \
+  --panels 800x480,1024x600 \
+  --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+```
+
+输出 `LCD_UI/halo/v1.0.0/`（基准树）、`LCD_UI/halo/v1.0.0/<W>x<H>/`（其它面板）
+与 `LCD_UI/_shared/v1.0.0/`。省略 `--panels` 只发布基准树。
+`tools/deploy.sh` 会按 `MINIHUB_LCD_UI_PANELS` 为选中的风格执行这一步。
+
+可上传的 ZIP 产物（`minihub-ui-<style>-<ver>.zip` 以及 Web/Assets ZIP）：
+
+```bash
+python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo
+python3 tools/pack_store_resources.py --out-dir ci_deploy --all-ui-styles
+```
+
+---
+
 ## LCD 屏 UI（`lcd_ui_editor/`）
 
 设备小屏 UI 的树形编辑器：改 `components/minihub_lcd/ui_styles/<style>/` 下的 Brookesia JSON 资产（screens / templates / flows）。纯标准库，只监听本机回环。

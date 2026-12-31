@@ -12,8 +12,9 @@ board definitions and switches the build target with the recipes under
   and the ``halo`` UI style by default.
 * ``zx7`` recipe (``variants/zx7d00ce30s_102460.yml``): ZX7D00CE30S-102460
   (``zx7d00ce30s_102460``), with a 1024 × 600 RGB888 panel, a GT911 touch
-  controller, LEDC backlight, and the ``obsidian`` style expanded for its
-  1024 × 600 panel.
+  controller, and LEDC backlight. Every UI style (``aurora`` / ``cobalt`` /
+  ``halo`` / ``obsidian``) is authored at its 800 × 480 design resolution and
+  the build expands it to the target panel.
 
 Both board definitions live under :file:`application/minihub_lcd/boards/`. The
 build script runs ``esp_board_manager`` for the ``board`` named in the active

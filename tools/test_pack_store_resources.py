@@ -44,6 +44,11 @@ def main() -> int:
         for sid in lcd_ui_style.available_styles():
             matches = [p for p in written if p.name.startswith(f"minihub-ui-{sid}-")]
             assert matches, f"missing ui zip for style {sid}"
+        ui_zip = next(p for p in written if p.name.startswith("minihub-ui-halo-"))
+        with zipfile.ZipFile(ui_zip) as zf:
+            names = set(zf.namelist())
+            assert "root.json" in names, "missing baseline style tree"
+            assert "1024x600/root.json" in names, "missing 1024x600 panel tree"
         print("test_pack_store_resources: ok")
     return 0
 

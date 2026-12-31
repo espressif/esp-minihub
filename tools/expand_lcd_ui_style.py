@@ -16,6 +16,12 @@ At the design resolution expansion is the identity, so source and expanded
 values match. The build resolves the expanded tree into the device pack; the
 Brookesia runtime only ever sees absolute dp/sp.
 
+Resolution-dependent layout policy comes from the manifest's ``expand`` block:
+``content_inset_percent`` / ``content_mains`` inset the main columns,
+``content_grids`` recompute template card widths per column count, and
+``fit_rows`` rescales fixed-width children of declared flex rows so rounding
+cannot overflow the row past the design resolution.
+
 A panel variant is a directory with ``variant.json`` (``base`` + ``panel``)
 instead of a full style copy. The resolver expands the base relative source
 for that panel and patches the identity fields from the variant.
@@ -127,12 +133,196 @@ def _parse_dp(text) -> int:
     return int(float(raw))
 
 
+def _padding_h(style: dict) -> tuple[int, int]:
+    """Horizontal content padding of a node (shorthand ``padding`` + sides)."""
+    left = right = 0
+    pad = style.get("padding")
+    if isinstance(pad, str) and pad.strip():
+        vals = [_parse_dp(tok) for tok in pad.split()]
+        if len(vals) == 1:
+            left = right = vals[0]
+        elif len(vals) == 2:
+            left = right = vals[1]
+        elif len(vals) >= 4:
+            right = vals[1]
+            left = vals[3]
+    if isinstance(style.get("paddingLeft"), str):
+        left = _parse_dp(style["paddingLeft"])
+    if isinstance(style.get("paddingRight"), str):
+        right = _parse_dp(style["paddingRight"])
+    return left, right
+
+
+def _content_width_map(
+    root, panel_w: int, pinned: dict[str, int]
+) -> dict[str, int]:
+    """Content-box width of every node with an ``id`` in a screen tree.
+
+    The screen root is the panel; a child's border box comes from its
+    placement width (dp or percent of the parent content box), unless the
+    firmware pins it (the shell main reads ``shell.main.w`` from the manifest).
+    Nodes without a resolvable width (``wrap``/``match``/missing) are assumed
+    to fill the parent content box.
+    """
+    widths: dict[str, int] = {}
+
+    def border_width(node: dict, parent_content: int) -> int:
+        node_id = node.get("id")
+        if node_id in pinned:
+            return pinned[node_id]
+        width = (node.get("placement") or {}).get("width")
+        if isinstance(width, str):
+            text = width.strip()
+            if text.endswith("dp"):
+                return _parse_dp(text)
+            if text.endswith("%") and text[:-1].isdigit():
+                return int(parent_content * int(text[:-1]) / 100)
+        return parent_content
+
+    def walk(node: dict, parent_content: int) -> None:
+        left, right = _padding_h(node.get("style") or {})
+        content = max(0, border_width(node, parent_content) - left - right)
+        node_id = node.get("id")
+        if isinstance(node_id, str) and node_id and node_id not in widths:
+            widths[node_id] = content
+        for child in node.get("children") or []:
+            if isinstance(child, dict):
+                walk(child, content)
+
+    for child in (root or {}).get("children") or []:
+        if isinstance(child, dict):
+            walk(child, panel_w)
+    return widths
+
+
+def _ancestor_main(root, list_id: str) -> str | None:
+    """Id of the top-level screen node containing *list_id*."""
+    def contains(node, wanted: str) -> bool:
+        if not isinstance(node, dict):
+            return False
+        if node.get("id") == wanted:
+            return True
+        return any(contains(c, wanted) for c in node.get("children") or [])
+
+    for child in (root or {}).get("children") or []:
+        if isinstance(child, dict) and contains(child, list_id):
+            node_id = child.get("id")
+            if isinstance(node_id, str) and node_id.endswith("_main"):
+                return node_id
+    return None
+
+
+def _node_width(node: dict | None, parent: dict | None, panel_w: int) -> int | None:
+    """Border-box width of *node* when resolvable (dp / percent of parent)."""
+    if node is None:
+        return panel_w
+    width = (node.get("placement") or {}).get("width")
+    if not isinstance(width, str):
+        return None
+    text = width.strip()
+    if text.endswith("dp"):
+        return _parse_dp(text)
+    if text.endswith("%") and text[:-1].isdigit():
+        parent_w = _node_width(parent, None, panel_w)
+        return None if parent_w is None else int(parent_w * int(text[:-1]) / 100)
+    return None
+
+
+def _build_parent_map(root) -> dict[int, dict]:
+    parents: dict[int, dict] = {}
+
+    def walk(node, par):
+        if isinstance(node, dict):
+            parents[id(node)] = par
+            for child in node.get("children") or []:
+                walk(child, node)
+
+    walk(root, None)
+    return parents
+
+
+def apply_fit_rows(out_dir: Path, cfg: dict, panel_w: int, design_w: int) -> None:
+    """Shrink fixed-width children of declared flex rows to fit their row.
+
+    Rounding after the w/h stretch can leave a non-wrapping row a few px wider
+    than its container (two 327dp buttons + gap in a 664dp row land at
+    419+419+13 = 851 in an 850dp row). ``fit_rows`` entries name the row; the
+    children's widths are rescaled proportionally (largest-remainder rounding)
+    so widths + gaps fill the row exactly. Inert at the design resolution, and
+    rows the firmware re-sizes at runtime (device_grid tiles) are simply not
+    declared.
+    """
+    if not isinstance(cfg, dict) or panel_w <= design_w:
+        return
+    for entry in cfg.get("fit_rows") or []:
+        screen_path = out_dir / entry.get("screen", "")
+        row_id = entry.get("row_id")
+        if not screen_path.is_file() or not row_id:
+            continue
+        data = json.loads(screen_path.read_text(encoding="utf-8"))
+        parents = _build_parent_map(data)
+        row = _find_id(data, row_id)
+        if row is None:
+            raise SystemExit(f"fit_rows: {screen_path.name} has no #{row_id}")
+        row_w = _node_width(row, parents.get(id(row)), panel_w)
+        if row_w is None:
+            raise SystemExit(
+                f"fit_rows: #{row_id} in {screen_path.name} has no resolvable "
+                "width (declare one or wrap the row in a sized container)")
+        pl, pr = _padding_h(row.get("style") or {})
+        avail = row_w - pl - pr
+        kids = row.get("children") or []
+        wanted = entry.get("ids")
+        fixed = [
+            k for k in kids
+            if (not wanted or k.get("id") in wanted)
+            and isinstance((k.get("placement") or {}).get("width"), str)
+            and str(k["placement"]["width"]).strip().endswith("dp")
+        ]
+        if wanted:
+            missing = set(wanted) - {k.get("id") for k in fixed}
+            if missing:
+                raise SystemExit(
+                    f"fit_rows: #{row_id} in {screen_path.name} lacks fixed-dp "
+                    f"width for {sorted(missing)}")
+        gap = _parse_dp((row.get("layout") or {}).get("gap") or "0dp")
+        need = (sum(_parse_dp(k["placement"]["width"]) for k in fixed)
+                + gap * (len(fixed) - 1))
+        if need <= avail:
+            continue  # fits (or has design slack): keep the authored widths
+        target = avail - gap * (len(fixed) - 1)
+        floors = [max(1, int(_parse_dp(k["placement"]["width"]) * target / need))
+                  for k in fixed]
+        left = target - sum(floors)
+        order = sorted(
+            range(len(fixed)),
+            key=lambda i: (_parse_dp(fixed[i]["placement"]["width"]) * target / need
+                           - floors[i]),
+            reverse=True,
+        )
+        # Distribute every remaining px, cycling when there are more px than
+        # children (e.g. two buttons that must give up 13 px between them).
+        i = 0
+        while left > 0 and fixed:
+            floors[order[i % len(order)]] += 1
+            left -= 1
+            i += 1
+        for kid, width in zip(fixed, floors):
+            kid["placement"]["width"] = f"{width}dp"
+        screen_path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
 def apply_expand_rules(out_dir: Path, cfg: dict, panel_w: int, design_w: int) -> None:
     """Resolution-dependent layout policy declared in the style manifest.
 
     ``content_inset_percent`` keeps cards off the glass after a horizontal
     stretch; ``content_grids`` recomputes fixed-width template cards so they
-    fill the available columns. Both are inert at the design width.
+    fill the available columns; ``fit_rows`` shrinks fixed-width children of
+    declared flex rows so rounding after the stretch cannot overflow the row.
+    All are inert at the design width.
     """
     if not isinstance(cfg, dict) or panel_w <= design_w:
         return
@@ -163,7 +353,19 @@ def apply_expand_rules(out_dir: Path, cfg: dict, panel_w: int, design_w: int) ->
                     encoding="utf-8",
                 )
 
-    content_w = panel_w - 2 * inset
+    manifest_path = out_dir / "manifest.json"
+    pinned: dict[str, int] = {}
+    if manifest_path.is_file():
+        try:
+            expanded_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            shell_main = ((expanded_manifest.get("shell") or {}).get("main") or {})
+            main_w = shell_main.get("w")
+            if isinstance(main_w, (int, float)) and main_w > 0:
+                pinned["__main_w__"] = int(main_w)
+        except (OSError, json.JSONDecodeError):
+            pass
+    main_w = pinned.get("__main_w__")
+
     for grid in grids:
         screen = grid.get("screen")
         list_id = grid.get("list_id")
@@ -175,8 +377,13 @@ def apply_expand_rules(out_dir: Path, cfg: dict, panel_w: int, design_w: int) ->
         if not screen_path.is_file():
             continue
         data = json.loads(screen_path.read_text(encoding="utf-8"))
-        list_node = _find_id(data, list_id) or {}
-        gap = _parse_dp((list_node.get("layout") or {}).get("gap"))
+        gap = _parse_dp((_find_id(data, list_id) or {}).get("layout", {}).get("gap"))
+        pin_map: dict[str, int] = {}
+        main_id = _ancestor_main(data, list_id)
+        if main_id and main_w:
+            pin_map[main_id] = main_w
+        widths = _content_width_map(data, panel_w, pin_map)
+        content_w = widths.get(list_id, panel_w - 2 * inset)
         width = (content_w - (cols - 1) * gap) // cols
         for name in templates:
             template_path = out_dir / "templates" / name
@@ -241,6 +448,7 @@ def expand_style(
         )
 
     apply_expand_rules(out_dir, expand_cfg, panel_w, design_w)
+    apply_fit_rows(out_dir, expand_cfg, panel_w, design_w)
     return expanded_manifest
 
 

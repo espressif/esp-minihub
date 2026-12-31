@@ -3364,8 +3364,9 @@ bool start_display_service()
     s_lcd.display_width = main_output.width;
     s_lcd.display_height = main_output.height;
     s_display_output_id = main_output.id;
-    /* LEDC-only boards (ZX7 GPIO6) have no gpio_backlight_control, so Brookesia
-     * reports on_off_supported=false. SetBacklightOnOff still raises LEDC duty. */
+    /* LEDC-only boards (no gpio_backlight_control pin; the pin map lives in
+     * the board tree) have none, so Brookesia reports on_off_supported=false.
+     * SetBacklightOnOff still raises LEDC duty. */
     s_backlight_supported = main_output.backlight.has_value();
     ESP_LOGI(TAG, "Display %ux%u (%s)", main_output.width, main_output.height, main_output.name.c_str());
 

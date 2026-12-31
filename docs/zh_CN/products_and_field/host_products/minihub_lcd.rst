@@ -9,8 +9,9 @@ minihub_lcd
 * 默认配方（``variants/esp32_s31_korvo1.yml``）：ESP32-S31-Korvo-1（``esp32_s31_korvo1``），
   配备 800 × 480 RGB 屏、GT1151 触摸控制器，默认使用 ``halo`` 界面风格。
 * ``zx7`` 配方（``variants/zx7d00ce30s_102460.yml``）：ZX7D00CE30S-102460（``zx7d00ce30s_102460``），
-  配备 1024 × 600 RGB888 屏、GT911 触摸控制器和 LEDC 背光，默认使用 ``obsidian``
-  风格（按 1024 × 600 面板展开）。
+  配备 1024 × 600 RGB888 屏、GT911 触摸控制器和 LEDC 背光。全部界面风格
+  （``aurora`` / ``cobalt`` / ``halo`` / ``obsidian``）均按设计分辨率
+  800 × 480 编写，构建时自动展开到目标面板。
 
 两块板的硬件定义均位于 :file:`application/minihub_lcd/boards/`，构建脚本根据当前
 ``manifest.yml`` 中的 ``board`` 调用 ``esp_board_manager`` 生成 ``components/gen_bmgr_codes/``。

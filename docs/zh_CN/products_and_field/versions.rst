@@ -55,7 +55,34 @@ LCD Brookesia UI 用三组 Kconfig（ :file:`components/minihub_lcd/Kconfig.mini
   ``Webs/v0.1.0/``。构建时写入 ``/data/web/version.txt`` 和 ``window.mhWebVersion``。
 * ``CONFIG_MINIHUB_LCD_UI_VERSION``：LCD 界面版本覆盖项；未设置时，各风格使用自身
   ``manifest.json`` 中的版本。部署目录为 ``LCD_UI/STYLE/v0.1.0/`` 与
-  ``LCD_UI/_shared/v0.1.0/``。构建时写入 ``/data/ui/styles/STYLE/version.txt``。
+  ``LCD_UI/_shared/v0.1.0/``。基准树按风格的设计面板（800x480）展开，其它面板发布在
+  ``LCD_UI/STYLE/v0.1.0/<W>x<H>/`` 下（``tools/deploy.sh`` 默认发布 800x480 与 1024x600，
+  可用 ``MINIHUB_LCD_UI_PANELS`` 覆盖），Hub 通过 ``GET /api/ui?style=<id>&panel=<W>x<H>`` 选择。
+  构建时写入 ``/data/ui/styles/STYLE/version.txt``。
+
+不重新编译固件发布 LCD 界面
+---------------------------
+
+LCD 界面的 OTA 内容是 ``GET /api/ui`` 列出的部署树，不需要先编译固件。发布某个风格的基准树、面板变体和共享资源：
+
+.. code-block:: bash
+
+   python3 tools/minify_lcd_ui_assets.py \
+     --src components/minihub_lcd/ui_styles/halo \
+     --shared components/minihub_lcd/ui_styles/_shared \
+     --deploy-root "$HOME/workspace/minihub_store" \
+     --style halo --ui-version v1.0.0 \
+     --panels 800x480,1024x600 \
+     --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+
+基准树按该风格的设计面板放在 ``LCD_UI/halo/v1.0.0/``，其它面板放在
+``LCD_UI/halo/v1.0.0/<W>x<H>/``，共享资源放在 ``LCD_UI/_shared/v1.0.0/``。
+省略 ``--panels`` 时只发布基准树。``tools/deploy.sh`` 会按 ``MINIHUB_LCD_UI_PANELS``
+为选中的风格执行这一步。需要可上传的 ZIP 产物时运行
+``python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo``
+（全部风格用 ``--all-ui-styles``），生成含基准树和面板树的
+``minihub-ui-<style>-<ver>.zip``，以及 Web 和 Assets 的 ZIP。完整参数见
+:doc:`/products_and_field/pc_tools` 与 ``tools/README.md``。
 
 发布自定义控制台时，另行指定 Web 源目录，见 :doc:`/quick_start/web_console`。
 部署脚本的 ``--fw-version`` 只指定发布目录，不会修改已编译的固件版本。
