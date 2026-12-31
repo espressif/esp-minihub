@@ -365,6 +365,36 @@
           "scene_add_tile.json"
         ]
       }
+    ],
+    "fit_rows": [
+      {
+        "screen": "screens/config.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/map.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/overview.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/rules.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/scenes.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/store.json",
+        "row_id": "sidebar"
+      },
+      {
+        "screen": "screens/system.json",
+        "row_id": "sidebar"
+      }
     ]
   }
 }
