@@ -1665,14 +1665,6 @@ One directory per chip and version; no JSON inside:
 line). ``python3 tools/gen_flash_binaries.py`` adds remaining flash files in the same folder. Chip directory
 names are lowercase.
 
-``flash_command.txt`` carries ``--port <PORT>`` before ``write_flash`` and flash options
-(``--flash-mode`` / ``--flash-freq`` / ``--flash-size``) after it: esptool v5 treats ``--port``
-as a global option (putting it after ``write_flash`` fails with ``No such option``) and rejects
-flash options before the subcommand; without ``--port`` esptool scans every serial port. Pass the
-board port when generating the folder (``--port /dev/cu.usbmodem1101`` on
-``gen_flash_binaries.py``, or ``--flash-port /dev/cu.usbmodem1101`` on ``tools/deploy.sh``),
-otherwise replace ``<PORT>`` before running the command.
-
 ``GET /api/firmware`` returns JSON array of runnable app images for requested ``chip`` (and ``board``); device
 filters again by ``targets`` / ``boards``:
 

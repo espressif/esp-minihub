@@ -6,10 +6,11 @@ Host products
 Each Host product is a separate ESP-IDF project under ``application/``. The
 reference products ship a Web console:
 
-* :doc:`/products_and_field/host_products/minihub` (ESP32-S31-Function-Coreboard-1): Ethernet and Wi-Fi, no display.
+* :doc:`/products_and_field/host_products/minihub`: Ethernet and Wi-Fi, no display.
   When using on-chip Zigbee or Thread, connect the Hub to the LAN over Ethernet.
-* :doc:`/products_and_field/host_products/minihub_lcd` (ESP32-S31-Korvo-1 and ZX7D00CE30S-102460): Wi-Fi,
-  with optional on-screen device management; switch boards with the in-product ``variants/`` recipes.
+* :doc:`/products_and_field/host_products/minihub_lcd`: Wi-Fi,
+  with optional on-screen device management; supported boards switch through the in-product ``variants/``
+  recipes, listed on the product page.
 
 .. toctree::
    :hidden:

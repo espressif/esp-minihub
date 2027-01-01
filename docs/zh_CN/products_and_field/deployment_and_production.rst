@@ -114,6 +114,12 @@ minihub 和 minihub_lcd 均使用 16 MB Flash：
 * ``merge`` 按同一份文件生成 ``application/minihub/build/minihub_merged.bin``。
   从地址 ``0x0`` 烧录合并镜像会覆盖原有 NVS 数据。合并镜像不能用于 OTA。
 
+烧录已下载的部署目录时，``Firmwares/<chip>/<version>/flash_command.txt`` 里是可直接执行的
+esptool 命令：``--port`` 写在 ``write_flash`` 之前（esptool v5 全局选项；不指定时 esptool 会扫描
+所有串口），``--flash-mode`` / ``--flash-freq`` / ``--flash-size`` 写在 ``write_flash`` 之后。
+生成该目录时传入板子串口（``gen_flash_binaries.py --port``，或 ``tools/deploy.sh --flash-port``），
+否则运行前先把 ``<PORT>`` 换成实际串口。
+
 开发时可单独烧录分区。以下命令各自独立：
 
 .. code-block:: bash

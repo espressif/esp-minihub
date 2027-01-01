@@ -124,6 +124,13 @@ From the repository root, pick one flow and replace ``PORT`` with the target ser
   Flashing the merged image from address ``0x0`` overwrites existing NVS. The merged image
   cannot be used for OTA.
 
+When flashing a downloaded deploy folder instead of the local build, ``Firmwares/<chip>/<version>/flash_command.txt``
+holds a ready-to-run esptool command: ``--port`` stays before ``write_flash`` (esptool v5 global
+option; without it esptool scans every serial port) and ``--flash-mode`` / ``--flash-freq`` /
+``--flash-size`` follow ``write_flash``. Pass the board port when generating the folder
+(``gen_flash_binaries.py --port``, or ``tools/deploy.sh --flash-port``), otherwise replace ``<PORT>``
+before running the command.
+
 During development you can flash partitions separately. Each command stands alone:
 
 .. code-block:: bash

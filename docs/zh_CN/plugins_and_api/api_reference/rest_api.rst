@@ -1663,13 +1663,6 @@ GET /api/firmware
 （每行一个板型）。``python3 tools/gen_flash_binaries.py`` 将其余烧录文件放入同一目录。
 芯片目录名为小写。
 
-``flash_command.txt`` 在 ``write_flash`` 之前带 ``--port <PORT>``，烧录选项
-（``--flash-mode`` / ``--flash-freq`` / ``--flash-size``）放在 ``write_flash`` 之后：esptool v5 把
-``--port`` 当全局选项（写在 ``write_flash`` 之后会报 ``No such option``），且不接受写在子命令前的
-烧录选项；不指定 ``--port`` 时 esptool 会扫描所有串口。生成该目录时传入板子串口
-（``gen_flash_binaries.py --port /dev/cu.usbmodem1101``，或 ``tools/deploy.sh --flash-port /dev/cu.usbmodem1101``），
-否则运行前先把 ``<PORT>`` 换成实际串口。
-
 ``GET /api/firmware`` 返回 JSON 数组，逐项列出请求的 ``chip`` （及 ``board``）
 可运行的应用镜像（设备会再按 ``targets`` / ``boards`` 过滤一次）：
 

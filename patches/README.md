@@ -12,10 +12,9 @@ upstreamed and the product depends on it:
 - `brookesia_hal_adaptor-lcd-isr-internal-ctx.patch` — allocate Brookesia
   `LcdDisplayPanelImpl` and `I2cDisplayTouchImpl` in internal RAM. MiniHub sets
   `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0`, so `std::make_shared` lands in PSRAM.
-  The 1024x600 board (zx7d00ce30s_102460) enables `CONFIG_LCD_RGB_ISR_IRAM_SAFE`,
-  and IDF then rejects a PSRAM RGB
-  event `user_ctx` (`user context not in internal RAM`). Touch uses the same
-  `this` pointer from a GPIO ISR.
+  Any product that enables `CONFIG_LCD_RGB_ISR_IRAM_SAFE` then hits IDF's PSRAM
+  RGB event `user_ctx` rejection (`user context not in internal RAM`). Touch
+  uses the same `this` pointer from a GPIO ISR.
 - `esp-matter-ota-provider-class-memaccess.patch` — replace `memset` on
   `EspOtaRequestorEntry` with value-init (`Apply-Root: ../esp-matter`). Needed
   because GCC `-Werror=class-memaccess` rejects clearing a type that embeds

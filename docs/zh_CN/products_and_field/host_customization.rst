@@ -26,7 +26,7 @@ Host 二次开发
 
    编辑 ``application/myhub/manifest.yml``，保留 ``extends: _host_base``，并在同一处
    维护 ``board``、``features``、组件依赖、``partition_table`` 和 ``store_preinstall``：
-   该文件是构建配方的唯一真源。``board`` 指定 ``esp_board_manager`` 使用的板型。保留
+   该文件是构建配置的唯一真源。``board`` 指定 ``esp_board_manager`` 使用的板型。保留
    ``features`` 中的 ``board``。在 ``configs/sdkconfig/board_ids.yml`` 中将板名映射到
    商店 / OTA 的板级 ID；构建时据此生成 ``cmake/generated/minihub_board.defaults``
    中的 ``CONFIG_MINIHUB_BOARD``。商店和升级请求使用此 ID，留空时不发送 ``board`` 参数。
@@ -60,14 +60,14 @@ Host 二次开发
 --------------------
 
 同一产品的多个版本共用代码和组件依赖，但板型或外设配置不同时，可在 ``variants/`` 下
-为每个版本保存一份仅含 ``board`` 与 ``features`` 的覆盖配方。
+为每个版本保存一份仅含 ``board`` 与 ``features`` 的覆盖配置。
 如果只维护一个版本，直接编辑 ``manifest.yml`` 中的 ``board`` 与 ``features`` 即可。
 与板绑定的 capability 片段按 ``<feature>_<board>.defaults`` 命名。``features`` 只写
 ``<feature>`` ，构建时会根据 ``board`` 自动加载对应片段，因此共用同一份 ``features``
 时只需修改 ``board`` 。
 
 例如，产品 ``myhub`` 支持 ``myhub_board_a``、``myhub_board_b`` 和 ``myhub_board_c``
-三块板。每份覆盖配方按板名命名，只包含 ``board`` 和 ``features``。
+三块板。每份覆盖配置按板名命名，只包含 ``board`` 和 ``features``。
 
 .. code-block:: text
 
@@ -94,12 +94,12 @@ Host 二次开发
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh myhub_board_b && \
        ./tools/build_firmware.py -app myhub build
 
-``myhub`` 是产品目录名，``myhub_board_b`` 是覆盖配方文件名，不带 ``.yml`` 后缀，
-与 ``boards/`` 下的板名一致；``--list`` 可查看每个配方对应的板名与硬件参数。
+``myhub`` 是产品目录名，``myhub_board_b`` 是覆盖配置文件名，不带 ``.yml`` 后缀，
+与 ``boards/`` 下的板名一致；``--list`` 可查看每个预设对应的板名与硬件参数。
 
-**恢复默认配方（可选）**
+**恢复默认预设（可选）**
 
-直接切换配方无需先执行 ``--restore``。``--restore`` 会应用产品的出厂默认板，
+直接切换预设无需先执行 ``--restore``。``--restore`` 会应用产品的出厂默认板，
 该默认板在 ``tools/apply_sdkconfig_variant.sh`` 的 ``DEFAULT_VARIANT`` 中配置
 （自定义产品需为 ``myhub`` 增加一项），也可直接传入默认板名：
 
@@ -120,7 +120,7 @@ Host 二次开发
 
 以太网与参考板的 RGB LCD 共用引脚。启用 ``CONFIG_MINIHUB_LCD_UI`` 前须关闭
 ``CONFIG_MINIHUB_NET_ETH``。带屏产品需要额外的显示和触控组件，请以 :doc:`/products_and_field/host_products/minihub_lcd`
-为模板创建独立产品，仅切换 ``minihub`` 的构建配方无法引入这些依赖。
+为模板创建独立产品，仅切换 ``minihub`` 的构建配置无法引入这些依赖。
 
 自定义 Web 和 LCD 界面
 -----------------------
