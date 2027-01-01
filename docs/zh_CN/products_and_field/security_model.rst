@@ -77,7 +77,7 @@ Flash 加密保护存储内容。
 关闭该选项不会禁用随 Web UI 注册的 ``/api/dev/web/*``、``/api/dev/assets/*``
 和 ``/api/dev/catalog/*``。启用登录时，这些文件接口都需要鉴权。
 
-参考产品的预设默认不启用安全启动、Flash 加密或 NVS 加密。量产前请按
+参考产品默认不启用安全启动、Flash 加密或 NVS 加密。量产前请按
 `ESP-IDF 安全指南 <https://docs.espressif.com/projects/esp-idf/zh_CN/latest/|idf_target|/security/index.html>`_
 验证签名、密钥管理及 USB 串口和 JTAG 访问策略，再烧写 eFuse。
 产品还需自行制定审计、漏洞响应和射频合规方案。见 :doc:`/products_and_field/deployment_and_production`。

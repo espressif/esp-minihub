@@ -87,6 +87,6 @@ devices:
     type: ledc_ctrl
     version: default
     config:
-      default_percent: 100
+      default_percent: 0
     peripherals:
       - name: ledc_backlight

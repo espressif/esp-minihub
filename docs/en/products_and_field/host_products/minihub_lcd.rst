@@ -20,8 +20,8 @@ Both board definitions live under :file:`application/minihub_lcd/boards/`. The
 build script runs ``esp_board_manager`` for the ``board`` named in the active
 ``manifest.yml`` and generates ``components/gen_bmgr_codes/``. Delete the old
 ``sdkconfig`` automatically when switching recipes so the previous board's
-config is not reused; ``--list`` shows the board and hardware parameters of
-each recipe. To select a board for a single build without editing
+config is not reused; ``--list`` lists the variants of every product under
+``application/`` with their board and hardware parameters. To select a board for a single build without editing
 ``manifest.yml``, set ``MINIHUB_BOARD=<board>``; the build also removes a saved
 ``sdkconfig`` that belongs to another board.
 
@@ -103,7 +103,7 @@ automatically — then build; restore the default recipe afterwards):
 
 .. code-block:: bash
 
-   MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --list
+   ./tools/apply_sdkconfig_variant.sh --list
    MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
    ./tools/build_firmware.py -app minihub_lcd -p /dev/ttyUSB0 build flash monitor
    MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --restore

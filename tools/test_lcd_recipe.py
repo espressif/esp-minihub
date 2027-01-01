@@ -881,27 +881,26 @@ class LcdCiWiringTest(unittest.TestCase):
         self.assertIn("build_firmware.py", script)
         self.assertIn("build", script)
         self.assertEqual(job["stage"], "build")
+        self.assertIn(".lcd_board_matrix", job.get("extends") or [])
 
-    def test_ci_builds_the_zx7_lcd_variant(self):
+    def test_ci_builds_both_lcd_boards_via_matrix(self):
         ci = yaml.safe_load(CI_FILE.read_text(encoding="utf-8"))
-        job = ci.get("build:app_lcd_zx7")
-        self.assertIsInstance(job, dict, "no build:app_lcd_zx7 job")
-        script = "\n".join(job["script"])
-        vars_yaml = yaml.safe_dump(job.get("variables") or {})
-        self.assertIn("MINIHUB_APP: minihub_lcd", vars_yaml)
-        self.assertIn("MINIHUB_BOARD: zx7d00ce30s_102460", vars_yaml)
-        self.assertNotIn("apply_sdkconfig_variant.sh", script)
-        self.assertIn("build_firmware.py", script)
-        self.assertIn("build", script)
-        self.assertEqual(job["stage"], "build")
-        release = ci.get("release:app_lcd_zx7_release")
-        self.assertIsInstance(release, dict, "no release:app_lcd_zx7_release job")
-        rel_script = "\n".join(release["script"])
-        rel_vars = yaml.safe_dump(release.get("variables") or {})
-        self.assertIn("MINIHUB_APP: minihub_lcd", rel_vars)
-        self.assertIn("MINIHUB_BOARD: zx7d00ce30s_102460", rel_vars)
-        self.assertNotIn("apply_sdkconfig_variant.sh", rel_script)
-        self.assertIn("build_firmware.py", rel_script)
+        matrix = (ci.get(".lcd_board_matrix") or {}).get("parallel", {}).get("matrix") or []
+        boards = [b for row in matrix for b in (row.get("MINIHUB_BOARD") or [])]
+        self.assertEqual(boards, ["esp32_s31_korvo1", "zx7d00ce30s_102460"])
+        self.assertNotIn("build:app_lcd_zx7", ci)
+        self.assertNotIn("release:app_lcd_zx7_release", ci)
+        for name in ("build:app_lcd", "release:app_lcd_release"):
+            job = ci.get(name)
+            self.assertIsInstance(job, dict, f"no {name} job")
+            self.assertIn(".lcd_board_matrix", job.get("extends") or [])
+            self.assertNotIn("MINIHUB_BOARD", job.get("variables") or {})
+            script = "\n".join(job["script"])
+            self.assertIn("build_firmware.py", script)
+            self.assertNotIn("apply_sdkconfig_variant.sh", script)
+        release = ci["release:app_lcd_release"]
+        self.assertEqual(release["stage"], "release")
+        self.assertIn("--release", "\n".join(release["script"]))
 
     def test_ci_runs_the_lcd_contract_checks(self):
         ci = yaml.safe_load(CI_FILE.read_text(encoding="utf-8"))
@@ -910,6 +909,8 @@ class LcdCiWiringTest(unittest.TestCase):
         script = "\n".join(job["script"])
         self.assertIn("tools/test_lcd_recipe.py", script)
         self.assertIn("tools/test_lcd_ui_contract.py", script)
+        self.assertIn("tools/test_lcd_performance.py", script)
+        self.assertIn("tools/check_lcd_ui_capabilities.py --all", script)
         self.assertEqual(job["stage"], "pre_check")
 
 
@@ -1132,13 +1133,24 @@ class VariantSwitchScriptTest(unittest.TestCase):
 
     SCRIPT = ROOT / "tools" / "apply_sdkconfig_variant.sh"
 
-    def _list(self) -> str:
-        env = dict(os.environ, MINIHUB_APP=APP_LCD)
+    def _list(self, *, all_products: bool = False) -> str:
+        env = dict(os.environ)
+        if all_products:
+            env.pop("MINIHUB_APP", None)
+        else:
+            env["MINIHUB_APP"] = APP_LCD
         out = subprocess.run(
             [str(self.SCRIPT), "--list"], env=env,
             check=True, capture_output=True, text=True,
         )
         return out.stdout
+
+    def test_list_walks_every_product_by_default(self):
+        out = self._list(all_products=True)
+        self.assertIn("Product: minihub (MINIHUB_APP)", out)
+        self.assertIn("Product: minihub_lcd (MINIHUB_APP)", out)
+        self.assertIn("* esp32_s31_function_coreboard_1", out)
+        self.assertIn("* zx7d00ce30s_102460", out)
 
     def test_list_shows_board_facts_from_recipes(self):
         out = self._list()
@@ -1151,6 +1163,31 @@ class VariantSwitchScriptTest(unittest.TestCase):
         self.assertIn("gt911", out)
         self.assertIn("LEDC GPIO6", out)
         self.assertIn("obsidian (1024x600)", out)
+
+    def test_list_ignores_minihub_app_for_all_products(self):
+        out = self._list()
+        self.assertIn("Product: minihub (MINIHUB_APP)", out)
+        self.assertIn("Product: minihub_lcd (MINIHUB_APP)", out)
+
+    def test_list_colors_product_orange_and_board_purple(self):
+        env = dict(os.environ, FORCE_COLOR="1")
+        env.pop("MINIHUB_APP", None)
+        out = subprocess.run(
+            [str(self.SCRIPT), "--list"], env=env,
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertIn("\033[38;5;208mminihub\033[0m", out)
+        self.assertIn("\033[38;5;135mesp32_s31_korvo1\033[0m", out)
+        self.assertIn("\033[38;5;33m*\033[0m", out)
+        self.assertNotIn("active variant:", out)
+        plain = self._list(all_products=True)
+        self.assertNotIn("\033[", plain)
+        env["NO_COLOR"] = "1"
+        out = subprocess.run(
+            [str(self.SCRIPT), "--list"], env=env,
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertNotIn("\033[", out)
 
     def test_switch_clears_stale_sdkconfig(self):
         script = self.SCRIPT.read_text(encoding="utf-8")
@@ -1209,6 +1246,8 @@ class VariantSwitchScriptTest(unittest.TestCase):
         self.assertEqual(2, out.returncode)
         self.assertIn("unknown variant 'no_such_board'", out.stderr)
         self.assertIn("zx7d00ce30s_102460", out.stderr)
+        self.assertIn("Product: minihub_lcd (MINIHUB_APP)", out.stderr)
+        self.assertNotIn("Product: minihub (MINIHUB_APP)", out.stderr)
 
 
 if __name__ == "__main__":

@@ -66,12 +66,12 @@ Stacks (optional): `ble_mesh`, `zigbee`, `matter`, `thread`. `thread` and `zigbe
 
 ### `apply_sdkconfig_variant.sh`
 
-Update only `board:` and `features:` in `application/<app>/manifest.yml` from `configs/sdkconfig/variants/<name>.yml` and remove the saved `sdkconfig` so Kconfig does not keep the previous board's choices. `--list` (or no argument) prints the available variants with their board, panel, touch, backlight and default style.
+Update only `board:` and `features:` in `application/<app>/manifest.yml` from `configs/sdkconfig/variants/<name>.yml` and remove the saved `sdkconfig` so Kconfig does not keep the previous board's choices. `--list` (or no argument) walks every product under `application/` and prints each product's variants with their board, panel, touch, backlight and default style.
 
 To build another board for a single invocation without editing `manifest.yml`, set `MINIHUB_BOARD=<board>` on the build command (e.g. `MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build`). The board-suffixed feature fragments, `esp_board_manager` codes and `CONFIG_MINIHUB_BOARD` follow the override, and a saved `sdkconfig` from a different board is removed automatically.
 
 ```bash
-MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --list
+./tools/apply_sdkconfig_variant.sh --list
 MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
 ./tools/apply_sdkconfig_variant.sh --restore    # factory default board
 # LCD is -app minihub_lcd, not a minihub variant.

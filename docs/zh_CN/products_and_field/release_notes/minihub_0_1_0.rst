@@ -11,7 +11,7 @@ MiniHub Host 首次公开发布，基于 ESP-IDF 6.2，目标芯片为预览支�
 * :doc:`/products_and_field/host_products/minihub`：``esp32_s31_function_coreboard_1``，支持以太网和
   Wi-Fi STA，不带 LCD，可选配 Thread。
 * :doc:`/products_and_field/host_products/minihub_lcd`：``esp32_s31_korvo1``，使用 Wi-Fi STA 和触摸屏，
-  默认预设不启用以太网和 Thread。支持本地配置和独立更新 LCD 界面。
+  默认配置不启用以太网和 Thread。支持本地配置和独立更新 LCD 界面。
 
 主要功能
 --------

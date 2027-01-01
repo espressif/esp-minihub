@@ -108,8 +108,9 @@ From the repository root:
        ./tools/build_firmware.py -app myhub build
 
 ``myhub`` is the product folder name; ``myhub_board_b`` is the variant name without
-``.yml`` (equal to the ``board`` name under ``boards/``). ``--list`` prints the board
-and hardware parameters of every variant.
+``.yml`` (equal to the ``board`` name under ``boards/``). ``--list`` lists the
+variants of every product under ``application/`` with their board and hardware
+parameters.
 
 **Restore default recipe (optional)**
 

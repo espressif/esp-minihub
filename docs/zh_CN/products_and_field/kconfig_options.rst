@@ -155,8 +155,8 @@ Thread 和 Zigbee 可同时编入固件。射频模式在构建时选择，适�
 * **配网与登录**：保留 ``MINIHUB_WIFI_SSID`` 的默认值 ``YOUR_SSID``，避免将
   Wi-Fi 凭据编入应用程序镜像。``MINIHUB_WEB_LOGIN_AUTH_TOKEN`` 默认非空，
   出货前请按 :doc:`/products_and_field/security_model` 配置鉴权。
-* **恢复出厂**：``MINIHUB_FACTORY_RESET_BUTTON`` 默认关闭，``minihub`` 预设在
-  GPIO61 上启用此功能。清除范围见 :ref:`minihub-factory-reset`。
+* **恢复出厂**：``MINIHUB_FACTORY_RESET_BUTTON`` 默认关闭，``minihub`` 产品在
+  GPIO61 上默认启用此功能。清除范围见 :ref:`minihub-factory-reset`。
 * **部署地址**：``MINIHUB_STORE_URL`` 默认为 ``https://minihub.espressif.com``。
   在 **商店** 中设置自定义地址时，填写服务器根地址，不要附加 ``/api/catalog``。
   插件目录合并见 :ref:`rest-store`，升级索引见 :ref:`rest-deploy-index`。

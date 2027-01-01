@@ -31,8 +31,8 @@ stages:
   - pre_check
   - build
   - pack
-  - deploy
   - release
+  - deploy
 
 variables:
   IDF_CI_IMAGE: "espressif/idf:release-v6.2"
@@ -132,6 +132,9 @@ check:lcd_contract:
   script:
     - python3 tools/test_lcd_recipe.py
     - python3 tools/test_lcd_ui_contract.py
+    - python3 tools/test_lcd_performance.py
+    - python3 tools/test_lcd_font_stream.py
+    - python3 tools/check_lcd_ui_capabilities.py --all
 
 pack:store_resources:
   # Portal-ready Web (plain + gzip ZIPs), LCD UI, and Assets — no IDF needed.
@@ -231,9 +234,18 @@ release:app_release:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
 
+.lcd_board_matrix:
+  parallel:
+    matrix:
+      - MINIHUB_BOARD:
+          - esp32_s31_korvo1
+          - zx7d00ce30s_102460
+
 build:app_lcd:
-  # Standalone product application/minihub_lcd. Do not apply an LCD variant
-  # onto application/minihub.
+  # Standalone product application/minihub_lcd across its two boards:
+  # esp32_s31_korvo1 (800x480) and zx7d00ce30s_102460 (1024x600). MINIHUB_BOARD
+  # selects the board for the whole build (panel/colour/backlight/board_manager)
+  # without rewriting manifest.yml. Do not apply an LCD variant onto minihub.
   # Cap ninja -j: Brookesia/Boost C++ units OOM the runner when unbounded
   # (cc1plus Killed). build_firmware.py forwards -j to idf.py.
   # Same as build:app: `build merge` so artifacts include <app>_merged.bin
@@ -241,10 +253,10 @@ build:app_lcd:
   extends:
     - .idf_env
     - .clone_plugins
+    - .lcd_board_matrix
   stage: build
   variables:
     MINIHUB_APP: minihub_lcd
-    MINIHUB_BOARD: esp32_s31_korvo1
     MINIHUB_SKIP_MHUB: "1"
     MINIHUB_BUILD_MATTER: "0"
   script:
@@ -254,45 +266,7 @@ build:app_lcd:
   artifacts:
     when: on_success
     expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-$CI_COMMIT_SHORT_SHA"
-    paths:
-      - application/$MINIHUB_APP/build/*.bin
-      - application/$MINIHUB_APP/build/*.elf
-      - application/$MINIHUB_APP/build/bootloader/bootloader.bin
-      - application/$MINIHUB_APP/build/bootloader/bootloader.elf
-      - application/$MINIHUB_APP/build/partition_table/*.bin
-      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
-      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
-      - application/$MINIHUB_APP/build/flasher_args.json
-      - application/$MINIHUB_APP/dependencies.lock
-      - application/$MINIHUB_APP/sdkconfig
-      - application/$MINIHUB_APP/components/gen_bmgr_codes/board_manager.defaults
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
-
-build:app_lcd_zx7:
-  # 1024x600 recipe (board zx7d00ce30s_102460) of the shared
-  # application/minihub_lcd product. Same Brookesia
-  # -j 4 cap as build:app_lcd; MINIHUB_BOARD selects the board for the whole
-  # build (panel/colour/backlight/board_manager) without rewriting manifest.yml.
-  extends:
-    - .idf_env
-    - .clone_plugins
-  stage: build
-  variables:
-    MINIHUB_APP: minihub_lcd
-    MINIHUB_BOARD: zx7d00ce30s_102460
-    MINIHUB_SKIP_MHUB: "1"
-    MINIHUB_BUILD_MATTER: "0"
-  script:
-    - git submodule update --init --depth 1
-    - export MINIHUB_PLUGIN_DIRS=$MINIHUB_PLUGIN_DIRS:$CI_PROJECT_DIR/examples/plugins
-    - ./tools/build_firmware.py --app "$MINIHUB_APP" -j 4 build merge
-  artifacts:
-    when: on_success
-    expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-zx7-$CI_COMMIT_SHORT_SHA"
+    name: "$MINIHUB_APP-$MINIHUB_BOARD-$CI_COMMIT_SHORT_SHA"
     paths:
       - application/$MINIHUB_APP/build/*.bin
       - application/$MINIHUB_APP/build/*.elf
@@ -310,15 +284,16 @@ build:app_lcd_zx7:
     - if: $CI_COMMIT_BRANCH
 
 release:app_lcd_release:
-  # minihub_lcd with --release. Same -j 4 cap as build:app_lcd (Brookesia OOM).
+  # minihub_lcd across both boards with --release. Same -j 4 cap as
+  # build:app_lcd (Brookesia/Boost OOM).
   extends:
     - .idf_env
     - .clone_plugins
+    - .lcd_board_matrix
   stage: release
   needs: []
   variables:
     MINIHUB_APP: minihub_lcd
-    MINIHUB_BOARD: esp32_s31_korvo1
     MINIHUB_SKIP_MHUB: "1"
     MINIHUB_BUILD_MATTER: "0"
   script:
@@ -335,51 +310,7 @@ release:app_lcd_release:
   artifacts:
     when: on_success
     expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-release-$CI_COMMIT_SHORT_SHA"
-    paths:
-      - application/$MINIHUB_APP/build/*.bin
-      - application/$MINIHUB_APP/build/*.elf
-      - application/$MINIHUB_APP/build/bootloader/bootloader.bin
-      - application/$MINIHUB_APP/build/bootloader/bootloader.elf
-      - application/$MINIHUB_APP/build/partition_table/*.bin
-      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.bin
-      - application/$MINIHUB_APP/build/vibe_mode/vibe_mode.elf
-      - application/$MINIHUB_APP/build/flasher_args.json
-      - application/$MINIHUB_APP/dependencies.lock
-      - application/$MINIHUB_APP/sdkconfig
-      - application/$MINIHUB_APP/components/gen_bmgr_codes/board_manager.defaults
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
-
-release:app_lcd_zx7_release:
-  # 1024x600 recipe of application/minihub_lcd with --release. Same -j 4 cap as
-  # build:app_lcd_zx7; MINIHUB_BOARD selects the board for the whole build.
-  extends:
-    - .idf_env
-    - .clone_plugins
-  stage: release
-  needs: []
-  variables:
-    MINIHUB_APP: minihub_lcd
-    MINIHUB_BOARD: zx7d00ce30s_102460
-    MINIHUB_SKIP_MHUB: "1"
-    MINIHUB_BUILD_MATTER: "0"
-  script:
-    - git submodule update --init --depth 1
-    - export MINIHUB_PLUGIN_DIRS=$MINIHUB_PLUGIN_DIRS:$CI_PROJECT_DIR/examples/plugins
-    - ./tools/build_firmware.py --app "$MINIHUB_APP" --release -j 4 build merge
-    - |
-      set -euo pipefail
-      cfg="application/${MINIHUB_APP}/sdkconfig"
-      grep -q '^CONFIG_MINIHUB_RELEASE=y$' "$cfg"
-      grep -q '^CONFIG_LOG_DEFAULT_LEVEL_WARN=y$' "$cfg"
-      grep -q '^# CONFIG_LOG_DEFAULT_LEVEL_INFO is not set$' "$cfg"
-      echo "release sdkconfig ok: MINIHUB_RELEASE + LOG_DEFAULT_LEVEL_WARN"
-  artifacts:
-    when: on_success
-    expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-zx7-release-$CI_COMMIT_SHORT_SHA"
+    name: "$MINIHUB_APP-$MINIHUB_BOARD-release-$CI_COMMIT_SHORT_SHA"
     paths:
       - application/$MINIHUB_APP/build/*.bin
       - application/$MINIHUB_APP/build/*.elf

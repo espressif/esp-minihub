@@ -22,7 +22,7 @@ Host 二次开发
    ``project(myhub)``。保留 ``minihub_import.cmake`` 和 ``minihub_register_kconfig()``。
    产品发布后请保持项目名不变。使用外部暂存时，Host 会拒绝项目名不同的 OTA 镜像。
 
-2. **在产品清单中统一选择板型、构建特性和组件**
+2. **修改板型、构建特性和组件**
 
    编辑 ``application/myhub/manifest.yml``，保留 ``extends: _host_base``，并在同一处
    维护 ``board``、``features``、组件依赖、``partition_table`` 和 ``store_preinstall``：
@@ -82,8 +82,9 @@ Host 二次开发
 
 .. note::
 
-   切换与恢复只就地更新 ``manifest.yml`` 中的 ``board`` 和 ``features``，组件依赖、
-   注释和排版均保留；脚本还会删除旧的 ``sdkconfig``，避免 Kconfig 沿用上一块板的配置。
+   切换或恢复板型时，脚本只修改 ``manifest.yml`` 中的 ``board`` 和 ``features``，
+   组件依赖、注释和排版保持不变；同时删除已保存的 ``sdkconfig`` 文件，
+   以免 Kconfig 沿用上一块板的选项。
 
 产品目录和仓库根目录下的 ``configs/sdkconfig/local.overrides`` 仍会生效。
 请检查这两个文件，注释掉不再需要的覆盖项。配置优先级见 :doc:`/products_and_field/kconfig_options`。
@@ -96,11 +97,11 @@ Host 二次开发
        ./tools/build_firmware.py -app myhub build
 
 ``myhub`` 是产品目录名，``myhub_board_b`` 是覆盖配置文件名，不带 ``.yml`` 后缀，
-与 ``boards/`` 下的板名一致；``--list`` 可查看每个预设对应的板名与硬件参数。
+与 ``boards/`` 下的板名一致；``--list`` 会列出 ``application/`` 下所有产品的配置及其板名与硬件参数。
 
-**恢复默认预设（可选）**
+**恢复默认配置（可选）**
 
-直接切换预设无需先执行 ``--restore``。``--restore`` 会应用产品的出厂默认板，
+直接切换配置无需先执行 ``--restore``。``--restore`` 会应用产品的出厂默认板，
 该默认板在 ``tools/apply_sdkconfig_variant.sh`` 的 ``DEFAULT_VARIANT`` 中配置
 （自定义产品需为 ``myhub`` 增加一项），也可直接传入默认板名：
 

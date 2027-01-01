@@ -11,11 +11,11 @@
 Switching boards updates `board:` and `features:` in `../../manifest.yml` and removes the stale
 `sdkconfig` so Kconfig picks up the new board's defaults. Because the board-specific LCD
 defaults are auto-selected from `board:`, editing that one key is enough when features stay
-the same (`- lcd` expands to `lcd_<board>`). `--list` shows the
-board, panel, touch, backlight and default style of every variant:
+the same (`- lcd` expands to `lcd_<board>`). `--list` lists the variants of every
+product under `application/` with their board, panel, touch, backlight and default style:
 
 ```bash
-MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --list
+./tools/apply_sdkconfig_variant.sh --list
 MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
 ./tools/build_firmware.py -app minihub_lcd build
 MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh --restore

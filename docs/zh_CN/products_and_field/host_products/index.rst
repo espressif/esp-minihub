@@ -8,7 +8,7 @@ Host 产品
 * :doc:`/products_and_field/host_products/minihub`：支持以太网和 Wi-Fi，不带屏幕。
   使用片上 Zigbee 或 Thread 时，请通过以太网接入局域网。
 * :doc:`/products_and_field/host_products/minihub_lcd`：通过 Wi-Fi 联网，也可直接在触摸屏上管理设备；
-  支持的板型通过产品内 ``variants/`` 预设配置切换，具体板型见对应产品页。
+  支持的板型通过产品内 ``variants/`` 配置切换，具体板型见对应产品页。
 
 .. toctree::
    :hidden:
