@@ -3,8 +3,7 @@ minihub
 
 :link_to_translation:`en:[English]`
 
-``application/minihub/`` 是默认 Host 产品，适用于 ESP32-S31-Function-Coreboard-1
-（``esp32_s31_function_coreboard_1``），不带 LCD。带屏产品见 :doc:`/products_and_field/host_products/minihub_lcd`。
+``application/minihub/`` 是默认 Host 产品，适用于板型 ``esp32_s31_function_coreboard_1``，不带 LCD。带屏产品见 :doc:`/products_and_field/host_products/minihub_lcd`。
 
 .. _minihub-default-features:
 

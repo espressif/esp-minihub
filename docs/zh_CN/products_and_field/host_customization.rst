@@ -27,9 +27,10 @@ Host 二次开发
    编辑 ``application/myhub/manifest.yml``，保留 ``extends: _host_base``，并在同一处
    维护 ``board``、``features``、组件依赖、``partition_table`` 和 ``store_preinstall``：
    该文件是构建配置的唯一真源。``board`` 指定 ``esp_board_manager`` 使用的板型。保留
-   ``features`` 中的 ``board``。在 ``configs/sdkconfig/board_ids.yml`` 中将板名映射到
-   商店 / OTA 的板级 ID；构建时据此生成 ``cmake/generated/minihub_board.defaults``
-   中的 ``CONFIG_MINIHUB_BOARD``。商店和升级请求使用此 ID，留空时不发送 ``board`` 参数。
+   ``features`` 中的 ``board``。构建时会将板名直接写入
+   ``cmake/generated/minihub_board.defaults`` 中的 ``CONFIG_MINIHUB_BOARD``，即商店和
+   升级请求携带的板级 ID 就是 ``board`` 指定的板名本身。商店和升级请求使用此 ID，
+   留空时不发送 ``board`` 参数。
 
    按硬件选择网络、分区和外设特性。协议栈和射频模式见 :doc:`/products_and_field/kconfig_options`、:doc:`/device_connectivity/radios_and_access_overview`。
    修改分区布局后，核对生成的 ``sdkconfig`` 中的分区表文件名及 OTA 选项。默认

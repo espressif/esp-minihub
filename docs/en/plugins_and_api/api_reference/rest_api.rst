@@ -1579,7 +1579,7 @@ Device requests to ``/api/catalog``, ``/api/firmware``, ``/api/assets``, ``/api/
 
 * ``mac`` — lowercase colon-separated MAC. Server may attach device-specific plugin versions. Optional.
 * ``chip`` — lowercase ``CONFIG_IDF_TARGET``. Filters plugins and firmware; omitted: no chip filter.
-* ``board`` — product ``CONFIG_MINIHUB_BOARD``, e.g. ``ESP32-S31-Function-Coreboard-1``. When set, only
+* ``board`` — product ``CONFIG_MINIHUB_BOARD``, e.g. ``esp32_s31_function_coreboard_1``. When set, only
   firmware versions whose ``boards.txt`` includes this board, ``*``, or ``ALL``. Omitted: all versions
   including those without ``boards.txt``.
 * ``cur_version`` — running firmware version on device.
@@ -1606,7 +1606,7 @@ Query local server and save for ``jq``:
 .. code-block:: bash
 
    STORE=http://127.0.0.1:8080
-   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0") &&
+   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0") &&
      jq . <<< "$catalog"
 
 HTTP 200. Example with matching plugins and highest firmware:
@@ -1670,7 +1670,7 @@ filters again by ``targets`` / ``boards``:
 
 .. code-block:: bash
 
-   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0"
+   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0"
 
 .. code-block:: json
 
@@ -1681,7 +1681,7 @@ filters again by ``targets`` / ``boards``:
        "version": "0.1.0",
        "chip": "esp32s31",
        "targets": ["esp32s31"],
-       "boards": ["ESP32-S31-Function-Coreboard-1"],
+       "boards": ["esp32_s31_function_coreboard_1"],
        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
        "size": 1234,
        "release_note": "first cut",

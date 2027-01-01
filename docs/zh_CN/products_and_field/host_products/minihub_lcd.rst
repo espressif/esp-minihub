@@ -6,9 +6,9 @@ minihub_lcd
 ``application/minihub_lcd/`` 是带屏 Host 产品，一个产品内可放置多块板定义，通过
 ``configs/sdkconfig/variants/`` 中的预设配置切换构建目标：
 
-* 默认预设（``variants/esp32_s31_korvo1.yml``）：ESP32-S31-Korvo-1（``esp32_s31_korvo1``），
+* 默认预设（``variants/esp32_s31_korvo1.yml``）：板型 ``esp32_s31_korvo1``，
   配备 800 × 480 RGB 屏、GT1151 触摸控制器，默认使用 ``halo`` 界面风格。
-* ``zx7`` 预设（``variants/zx7d00ce30s_102460.yml``）：ZX7D00CE30S-102460（``zx7d00ce30s_102460``），
+* ``zx7`` 预设（``variants/zx7d00ce30s_102460.yml``）：板型 ``zx7d00ce30s_102460``，
   配备 1024 × 600 RGB888 屏、GT911 触摸控制器和 LEDC 背光。全部界面风格
   （``aurora`` / ``cobalt`` / ``halo`` / ``obsidian``）均按设计分辨率
   800 × 480 编写，构建时自动展开到目标面板。

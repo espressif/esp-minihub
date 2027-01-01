@@ -1044,7 +1044,7 @@ def sdkconfig_defaults(stacks: list[str], *, release: bool = False) -> str:
         features.append("release")
     features.append("stacks.gen")
     paths = append_local_overrides(ROOT, APP_NAME, expand_features(ROOT, APP_NAME, features))
-    # CONFIG_MINIHUB_BOARD is derived from manifest.yml `board:` via board_ids.yml.
+    # CONFIG_MINIHUB_BOARD is derived from manifest.yml `board:` (the board name itself).
     paths.append(write_minihub_board_defaults(ROOT, board))
     return ";".join(_sdkconfig_path_for_app(p) for p in paths)
 

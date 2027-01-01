@@ -60,7 +60,7 @@ def _test_version_cmp() -> None:
         fw = deploy / "Firmwares" / "esp32s31" / "0.1.0"
         fw.mkdir(parents=True)
         (fw / "minihub.bin").write_bytes(b"fw")
-        (fw / "boards.txt").write_text("ESP32-S31-Function-Coreboard-1\n", encoding="utf-8")
+        (fw / "boards.txt").write_text("esp32_s31_function_coreboard_1\n", encoding="utf-8")
         up = store_server.build_firmware_upgrade(deploy, "esp32s31", "0.1.0-dev")
         assert up["newer"] is True
         assert up["version"] == "0.1.0"
@@ -68,12 +68,12 @@ def _test_version_cmp() -> None:
         assert up2["newer"] is False
         # board= with matching boards.txt
         up3 = store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.1.0-dev", board="ESP32-S31-Function-Coreboard-1"
+            deploy, "esp32s31", "0.1.0-dev", board="esp32_s31_function_coreboard_1"
         )
         assert up3["newer"] is True
         # Korvo-1 must not see a Function-Coreboard-only package
         up4 = store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.1.0-dev", board="ESP32-S31-Korvo-1"
+            deploy, "esp32s31", "0.1.0-dev", board="esp32_s31_korvo1"
         )
         assert up4["available"] is False
         assert up4["newer"] is False
@@ -82,7 +82,7 @@ def _test_version_cmp() -> None:
         legacy.mkdir(parents=True)
         (legacy / "minihub.bin").write_bytes(b"old")
         assert store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.0.8", board="ESP32-S31-Korvo-1"
+            deploy, "esp32s31", "0.0.8", board="esp32_s31_korvo1"
         )["available"] is False
         # Without board=, legacy 0.0.9 is visible but 0.1.0 still wins
         up5 = store_server.build_firmware_upgrade(deploy, "esp32s31", "0.0.8")

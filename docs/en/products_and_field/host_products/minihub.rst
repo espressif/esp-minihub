@@ -3,8 +3,8 @@ minihub
 
 :link_to_translation:`zh_CN:[中文]`
 
-``application/minihub/`` is the default Host product for ESP32-S31-Function-Coreboard-1
-(``esp32_s31_function_coreboard_1``), without an LCD. For the display product, see
+``application/minihub/`` is the default Host product for board ``esp32_s31_function_coreboard_1``,
+without an LCD. For the display product, see
 :doc:`/products_and_field/host_products/minihub_lcd`.
 
 .. _minihub-default-features:

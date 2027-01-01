@@ -93,7 +93,7 @@ LCD 界面的 OTA 内容是 ``GET /api/ui`` 列出的部署树，不需要先编
    ``boards.txt``。同一芯片的不同产品若不兼容，请勿将镜像放在同一版本目录。
 
    两款参考产品的请求都带有 ``board`` 参数。版本目录中须有 ``boards.txt``，
-   每行一个 ``CONFIG_MINIHUB_BOARD``，例如 ``minihub`` 使用 ``ESP32-S31-Function-Coreboard-1``。
+   每行一个 ``CONFIG_MINIHUB_BOARD``，例如 ``minihub`` 使用 ``esp32_s31_function_coreboard_1``。
    仅在镜像适用于该芯片的所有板型时才使用 ``*``。
    ``tools/deploy.sh`` 不会生成此文件，须手动添加或使用 ``tools/publish_firmware.py``
    的 ``--board`` 参数发布。未带 ``board`` 的请求不按板型过滤。

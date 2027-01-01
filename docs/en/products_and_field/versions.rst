@@ -112,7 +112,7 @@ version.
 
    Both reference products send a ``board`` parameter. Each version folder needs
    ``boards.txt`` with one ``CONFIG_MINIHUB_BOARD`` per line; ``minihub`` uses
-   ``ESP32-S31-Function-Coreboard-1``. Use ``*`` only when the image applies to every board
+   ``esp32_s31_function_coreboard_1``. Use ``*`` only when the image applies to every board
    on that chip. ``tools/deploy.sh`` does not create this file; add it manually or publish
    with ``--board`` on ``tools/publish_firmware.py``. Requests without ``board`` skip board
    filtering.

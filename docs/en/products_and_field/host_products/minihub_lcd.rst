@@ -7,12 +7,12 @@ minihub_lcd
 board definitions and switches the build target with the recipes under
 ``configs/sdkconfig/variants/``:
 
-* Default recipe (``variants/esp32_s31_korvo1.yml``): ESP32-S31-Korvo-1
-  (``esp32_s31_korvo1``), with an 800 × 480 RGB panel, a GT1151 touch controller,
+* Default recipe (``variants/esp32_s31_korvo1.yml``): board ``esp32_s31_korvo1``,
+  with an 800 × 480 RGB panel, a GT1151 touch controller,
   and the ``halo`` UI style by default.
-* ``zx7`` recipe (``variants/zx7d00ce30s_102460.yml``): ZX7D00CE30S-102460
-  (``zx7d00ce30s_102460``), with a 1024 × 600 RGB888 panel, a GT911 touch
-  controller, and LEDC backlight. Every UI style (``aurora`` / ``cobalt`` /
+* ``zx7`` recipe (``variants/zx7d00ce30s_102460.yml``): board ``zx7d00ce30s_102460``,
+  with a 1024 × 600 RGB888 panel, a GT911 touch controller, and LEDC backlight.
+  Every UI style (``aurora`` / ``cobalt`` /
   ``halo`` / ``obsidian``) is authored at its 800 × 480 design resolution and
   the build expands it to the target panel.
 

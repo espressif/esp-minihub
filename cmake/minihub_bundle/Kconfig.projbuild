@@ -14,18 +14,17 @@ menu "MiniHub"
             string; that is reported separately as the commit line.
 
     # Invisible (no prompt): never offered in menuconfig. Derived by the build
-    # from manifest.yml `board:` via configs/sdkconfig/board_ids.yml into
-    # cmake/generated/minihub_board.defaults.
+    # from manifest.yml `board:` into cmake/generated/minihub_board.defaults.
     config MINIHUB_BOARD
         string
         default ""
         help
             Product board string sent on Store and OTA requests as ?board=.
-            Independent of esp_board_manager's CONFIG_ESP_BOARD_NAME (hardware
-            pinmux id). Derived at build time from manifest.yml `board:` via
-            configs/sdkconfig/board_ids.yml into cmake/generated/minihub_board.defaults
-            — e.g. ESP32-S31-Function-Coreboard-1 (minihub) or
-            ESP32-S31-Korvo-1 (minihub_lcd). Empty means the query is omitted.
+            Equals manifest.yml `board:` (the esp_board_manager board name),
+            e.g. esp32_s31_function_coreboard_1 (minihub) or
+            esp32_s31_korvo1 (minihub_lcd). Derived at build time from
+            manifest.yml `board:` into cmake/generated/minihub_board.defaults.
+            Empty means the query is omitted.
 
     config MINIHUB_RELEASE
         bool "Release build (Warning log level)"

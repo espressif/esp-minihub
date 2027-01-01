@@ -1576,7 +1576,7 @@ GET 返回已安装 JSON 配置包列表。POST 接收含字符串 ``id`` 的 JS
 * ``mac`` —— 小写、冒号分隔的设备 MAC 地址。服务端可按设备追加特定版本的插件。
   省略时仍可查询。
 * ``chip`` —— 小写的 ``CONFIG_IDF_TARGET``。服务端据此过滤插件和固件，省略时不按芯片过滤。
-* ``board`` —— 产品的 ``CONFIG_MINIHUB_BOARD``，例如 ``ESP32-S31-Function-Coreboard-1``。
+* ``board`` —— 产品的 ``CONFIG_MINIHUB_BOARD``，例如 ``esp32_s31_function_coreboard_1``。
   指定时，仅返回 ``boards.txt`` 包含该板型、``*`` 或 ``ALL`` 的固件版本。
   省略时不按板型过滤，也能获取没有 ``boards.txt`` 的版本。
 * ``cur_version`` —— 设备当前运行的固件版本。
@@ -1604,7 +1604,7 @@ Hub 会再次按 ``targets`` 筛选，并在安装前检查所需能力。禁用
 .. code-block:: bash
 
    STORE=http://127.0.0.1:8080
-   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0") &&
+   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0") &&
      jq . <<< "$catalog"
 
 HTTP 200。匹配的插件与已发布的最高固件版本：
@@ -1668,7 +1668,7 @@ GET /api/firmware
 
 .. code-block:: bash
 
-   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0"
+   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0"
 
 .. code-block:: JSON
 
@@ -1679,7 +1679,7 @@ GET /api/firmware
        "version": "0.1.0",
        "chip": "esp32s31",
        "targets": ["esp32s31"],
-       "boards": ["ESP32-S31-Function-Coreboard-1"],
+       "boards": ["esp32_s31_function_coreboard_1"],
        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
        "size": 1234,
        "release_note": "first cut",

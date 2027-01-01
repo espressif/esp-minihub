@@ -445,7 +445,7 @@ class Zx7RecipeTest(unittest.TestCase):
                       effective_features(ROOT, APP_LCD, shared, "esp32_s31_korvo1"))
         self.assertEqual(
             composed("lcd_zx7d00ce30s_102460").get("CONFIG_MINIHUB_BOARD"),
-            '"ZX7D00CE30S-102460"',
+            '"zx7d00ce30s_102460"',
         )
 
     def test_geometry_color_and_style(self):
@@ -487,7 +487,7 @@ class Zx7RecipeTest(unittest.TestCase):
         )
         self.assertEqual(
             composed("esp32_s31_korvo1").get("CONFIG_MINIHUB_BOARD"),
-            '"ESP32-S31-Korvo-1"',
+            '"esp32_s31_korvo1"',
         )
 
     def test_touch_drivers_come_from_each_board_definition(self):
@@ -1082,14 +1082,14 @@ class BoardOverrideTest(unittest.TestCase):
             app_dir = Path(td)
             sdkconfig = app_dir / "sdkconfig"
             sdkconfig.write_text(
-                'CONFIG_MINIHUB_BOARD="ZX7D00CE30S-102460"\n', encoding="utf-8")
+                'CONFIG_MINIHUB_BOARD="zx7d00ce30s_102460"\n', encoding="utf-8")
             with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}), \
                     patch.multiple(firmware, APP_NAME=APP_LCD, APP_DIR=app_dir):
                 firmware.drop_stale_board_sdkconfig()
             self.assertFalse(sdkconfig.exists())
 
             sdkconfig.write_text(
-                'CONFIG_MINIHUB_BOARD="ESP32-S31-Korvo-1"\n', encoding="utf-8")
+                'CONFIG_MINIHUB_BOARD="esp32_s31_korvo1"\n', encoding="utf-8")
             with patch.dict(os.environ, {"MINIHUB_BOARD": "esp32_s31_korvo1"}), \
                     patch.multiple(firmware, APP_NAME=APP_LCD, APP_DIR=app_dir):
                 firmware.drop_stale_board_sdkconfig()
@@ -1097,31 +1097,29 @@ class BoardOverrideTest(unittest.TestCase):
 
 
 class BoardIdTest(unittest.TestCase):
-    """CONFIG_MINIHUB_BOARD is derived from manifest.yml `board:` via board_ids.yml."""
+    """CONFIG_MINIHUB_BOARD is the manifest.yml `board:` name itself (no mapping table)."""
 
-    def test_board_ids_are_centralized(self):
+    def test_board_id_is_the_board_name(self):
         self.assertEqual(
-            minihub_board_id(ROOT, "esp32_s31_korvo1"), "ESP32-S31-Korvo-1")
+            minihub_board_id(ROOT, "esp32_s31_korvo1"), "esp32_s31_korvo1")
         self.assertEqual(
-            minihub_board_id(ROOT, "zx7d00ce30s_102460"), "ZX7D00CE30S-102460")
+            minihub_board_id(ROOT, "zx7d00ce30s_102460"), "zx7d00ce30s_102460")
         self.assertEqual(
             minihub_board_id(ROOT, "esp32_s31_function_coreboard_1"),
-            "ESP32-S31-Function-Coreboard-1")
+            "esp32_s31_function_coreboard_1")
+        self.assertFalse((ROOT / "configs/sdkconfig/board_ids.yml").exists())
         for frag in (ROOT / "application").glob("*/configs/sdkconfig/**/*.defaults"):
             self.assertNotIn(
                 "CONFIG_MINIHUB_BOARD=", frag.read_text(encoding="utf-8"),
                 f"{frag} must not hardcode CONFIG_MINIHUB_BOARD")
 
-    def test_generated_board_defaults_written_from_map(self):
+    def test_generated_board_defaults_written_from_board(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "configs/sdkconfig").mkdir(parents=True)
-            (root / "configs/sdkconfig/board_ids.yml").write_text(
-                "zx7d00ce30s_102460: ZX7D00CE30S-102460\n", encoding="utf-8")
             rel = write_minihub_board_defaults(root, "zx7d00ce30s_102460")
             self.assertEqual(rel, "cmake/generated/minihub_board.defaults")
             self.assertIn(
-                'CONFIG_MINIHUB_BOARD="ZX7D00CE30S-102460"',
+                'CONFIG_MINIHUB_BOARD="zx7d00ce30s_102460"',
                 (root / rel).read_text(encoding="utf-8"))
         src = (ROOT / "tools" / "build_firmware.py").read_text(encoding="utf-8")
         self.assertIn("paths.append(write_minihub_board_defaults(ROOT, board))", src)

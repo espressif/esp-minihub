@@ -1,3 +1,3 @@
 # Reserved "board" feature slot so the shared feature list stays uniform.
 # Store / OTA ?board= (CONFIG_MINIHUB_BOARD) is derived from manifest.yml `board:`
-# via configs/sdkconfig/board_ids.yml → cmake/generated/minihub_board.defaults.
+# (the board name itself) → cmake/generated/minihub_board.defaults.

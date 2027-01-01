@@ -32,10 +32,10 @@ Step by step: create ``myhub``
    ``board``, ``features``, component dependencies, ``partition_table``, and
    ``store_preinstall`` there: this file is the single source of truth for the build
    recipe. ``board`` is passed to ``esp_board_manager``. Keep the ``board`` entry under
-   ``features``. Map the board name to its Store / OTA product ID in
-   ``configs/sdkconfig/board_ids.yml``; the build generates ``CONFIG_MINIHUB_BOARD``
-   into ``cmake/generated/minihub_board.defaults`` from that map. The Store and
-   upgrade requests send this ID; when empty, no ``board`` query parameter is sent.
+   ``features``. The board name is written directly into ``CONFIG_MINIHUB_BOARD`` in
+   ``cmake/generated/minihub_board.defaults``; the Store / OTA board ID is that
+   ``board`` name itself. The Store and upgrade requests send this ID; when empty,
+   no ``board`` query parameter is sent.
 
    Pick network, partition, and peripheral features for your hardware. Stacks and
    radio modes are in :doc:`/products_and_field/kconfig_options` and :doc:`/device_connectivity/radios_and_access_overview`. After changing partitions,

@@ -1,7 +1,0 @@
-# Board ID mapping: esp_board_manager hardware board name (manifest.yml `board:`)
-# → MiniHub Store / OTA `?board=` product id (CONFIG_MINIHUB_BOARD).
-# tools/compose_sdkconfig.py generates cmake/generated/minihub_board.defaults from
-# this table on every build, so board identity is defined in one place.
-esp32_s31_function_coreboard_1: ESP32-S31-Function-Coreboard-1
-esp32_s31_korvo1: ESP32-S31-Korvo-1
-zx7d00ce30s_102460: ZX7D00CE30S-102460
