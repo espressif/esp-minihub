@@ -8,27 +8,37 @@
       "flexFlow": "row",
       "mainAlign": "spaceBetween",
       "crossAlign": "center",
-      "gap": "12dp"
+      "gap": "12w"
     },
     "placement": {
-      "width": "700dp",
+      "width": "700w",
       "height": "wrap"
     },
     "style": {
       "bgColor": "#1a2238",
       "borderWidth": "1dp",
       "borderColor": "#243049",
-      "padding": "12dp",
-      "radius": "12dp"
+      "padding": "12h",
+      "radius": "12u"
     },
     "children": [
       {
         "type": "label",
         "id": "label",
-        "labelProps": {"text": ""},
-        "bindings": {"labelProps.text": "param.label"},
-        "placement": {"width": "140dp", "height": "wrap"},
-        "style": {"textColor": "#94a3b8", "fontSize": "15sp"}
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "param.label"
+        },
+        "placement": {
+          "width": "140w",
+          "height": "wrap"
+        },
+        "style": {
+          "textColor": "#94a3b8",
+          "fontSize": "15sp"
+        }
       },
       {
         "type": "button",
@@ -44,20 +54,35 @@
         },
         "style": {
           "bgColor": "#334155",
-          "radius": "18dp",
+          "radius": "18u",
           "borderWidth": "1dp",
           "borderColor": "#64748b"
         },
-        "placement": {"width": "64dp", "height": "36dp"},
-        "commonProps": {"hidden": true},
+        "placement": {
+          "width": "64w",
+          "height": "36h"
+        },
+        "commonProps": {
+          "hidden": true
+        },
         "children": [
           {
             "type": "label",
             "id": "sw_lbl",
-            "labelProps": {"text": ""},
-            "bindings": {"labelProps.text": "param.sw_text"},
-            "placement": {"mode": "relative", "align": "center"},
-            "style": {"textColor": "#eef2ff", "fontSize": "15sp"}
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.sw_text"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#eef2ff",
+              "fontSize": "15sp"
+            }
           }
         ]
       },
@@ -69,15 +94,26 @@
           "flexFlow": "row",
           "mainAlign": "end",
           "crossAlign": "center",
-          "gap": "10dp"
+          "gap": "10w"
         },
-        "placement": {"width": "wrap", "flexGrow": 1, "height": "wrap"},
-        "commonProps": {"hidden": true},
+        "placement": {
+          "width": "wrap",
+          "flexGrow": 1,
+          "height": "wrap"
+        },
+        "commonProps": {
+          "hidden": true
+        },
         "children": [
           {
             "type": "slider",
             "id": "sl",
-            "rangeProps": {"value": 0, "min": 0, "max": 100, "step": 1},
+            "rangeProps": {
+              "value": 0,
+              "min": 0,
+              "max": 100,
+              "step": 1
+            },
             "bindings": {
               "rangeProps.value": "param.sl_value",
               "rangeProps.min": "param.sl_min",
@@ -96,19 +132,31 @@
               "knob": {
                 "style": {
                   "bgColor": "#ffffff",
-                  "radius": "10dp"
+                  "radius": "10u"
                 }
               }
             },
-            "placement": {"width": "380dp", "height": "14dp"}
+            "placement": {
+              "width": "380w",
+              "height": "14h"
+            }
           },
           {
             "type": "label",
             "id": "sl_val",
-            "labelProps": {"text": ""},
-            "bindings": {"labelProps.text": "param.sl_text"},
-            "placement": {"width": "72dp"},
-            "style": {"textColor": "#eef2ff", "fontSize": "15sp"}
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.sl_text"
+            },
+            "placement": {
+              "width": "72w"
+            },
+            "style": {
+              "textColor": "#eef2ff",
+              "fontSize": "15sp"
+            }
           }
         ]
       },
@@ -129,13 +177,18 @@
             "action": "device_param_dropdown"
           }
         ],
-        "placement": {"width": "280dp", "height": "36dp"},
-        "commonProps": {"hidden": true},
+        "placement": {
+          "width": "280w",
+          "height": "36h"
+        },
+        "commonProps": {
+          "hidden": true
+        },
         "style": {
           "bgColor": "#111827",
           "borderWidth": "1dp",
           "borderColor": "#243049",
-          "radius": "8dp",
+          "radius": "8u",
           "textColor": "#eef2ff",
           "fontSize": "14sp"
         }
@@ -149,33 +202,60 @@
             "action": "device_param_button"
           }
         ],
-        "placement": {"width": "148dp", "height": "36dp"},
-        "commonProps": {"hidden": true},
+        "placement": {
+          "width": "148w",
+          "height": "36h"
+        },
+        "commonProps": {
+          "hidden": true
+        },
         "style": {
           "bgColor": "#1d4ed8",
           "borderWidth": "1dp",
           "borderColor": "#243049",
-          "radius": "18dp"
+          "radius": "18u"
         },
         "children": [
           {
             "type": "label",
             "id": "btn_lbl",
-            "labelProps": {"text": ""},
-            "bindings": {"labelProps.text": "param.btn_text"},
-            "placement": {"mode": "relative", "align": "center"},
-            "style": {"textColor": "#eef2ff", "fontSize": "15sp"}
+            "labelProps": {
+              "text": ""
+            },
+            "bindings": {
+              "labelProps.text": "param.btn_text"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center"
+            },
+            "style": {
+              "textColor": "#eef2ff",
+              "fontSize": "15sp"
+            }
           }
         ]
       },
       {
         "type": "label",
         "id": "ro",
-        "labelProps": {"text": ""},
-        "bindings": {"labelProps.text": "param.ro_text"},
-        "placement": {"width": "wrap", "flexGrow": 1},
-        "commonProps": {"hidden": true},
-        "style": {"textColor": "#8b9bb4", "fontSize": "15sp"}
+        "labelProps": {
+          "text": ""
+        },
+        "bindings": {
+          "labelProps.text": "param.ro_text"
+        },
+        "placement": {
+          "width": "wrap",
+          "flexGrow": 1
+        },
+        "commonProps": {
+          "hidden": true
+        },
+        "style": {
+          "textColor": "#8b9bb4",
+          "fontSize": "15sp"
+        }
       }
     ]
   }

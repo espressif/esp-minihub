@@ -8,9 +8,9 @@ First public MiniHub Host release on ESP-IDF 6.2, targeting ESP32-S31 in preview
 Reference products
 ------------------
 
-* :doc:`/products_and_field/host_products/minihub`: ``ESP32-S31-Function-Coreboard-1``, Ethernet and Wi-Fi STA,
+* :doc:`/products_and_field/host_products/minihub`: ``esp32_s31_function_coreboard_1``, Ethernet and Wi-Fi STA,
   no LCD, optional Thread.
-* :doc:`/products_and_field/host_products/minihub_lcd`: ``ESP32-S31-Korvo-1``, Wi-Fi STA and touch UI; default
+* :doc:`/products_and_field/host_products/minihub_lcd`: ``esp32_s31_korvo1``, Wi-Fi STA and touch UI; default
   recipe disables Ethernet and Thread. Local configuration and separate LCD UI updates.
 
 Main features

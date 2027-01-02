@@ -15,32 +15,32 @@
       "h": 0
     },
     "main": {
-      "x": 16,
-      "y": 4,
-      "w": 768,
-      "h": 472
+      "x": "16w",
+      "y": "4h",
+      "w": "768w",
+      "h": "472h"
     },
     "device_grid": {
       "cols": 2,
       "rows": 2,
-      "tile_h": 148,
-      "gap": 10,
-      "row_gap": 12
+      "tile_h": "148h",
+      "gap": "10w",
+      "row_gap": "12h"
     },
     "channel_bar": {
-      "h": 52,
-      "left_pad": 8,
-      "right_pad": 10,
-      "nav_button_w": 78,
-      "nav_font_px": 18,
-      "dev_font_px": 16,
-      "chip_y": 6,
-      "chip_inset_v": 12,
-      "chip_gap": 8,
-      "wifi_chip_w": 48,
-      "eth_chip_w": 40,
-      "dev_chip_w": 104,
-      "wifi_icon_slot": 32,
+      "h": "52h",
+      "left_pad": "8w",
+      "right_pad": "10w",
+      "nav_button_w": "78w",
+      "nav_font_px": "18u",
+      "dev_font_px": "16u",
+      "chip_y": "6h",
+      "chip_inset_v": "12h",
+      "chip_gap": "8w",
+      "wifi_chip_w": "48w",
+      "eth_chip_w": "40w",
+      "dev_chip_w": "104w",
+      "wifi_icon_slot": "32u",
       "nav": [
         {
           "screen": "overview",
@@ -72,69 +72,69 @@
         }
       ],
       "eth_draw": {
-        "size": 24,
-        "radius": 6,
-        "border": 2,
+        "size": "24u",
+        "radius": "6u",
+        "border": "2u",
         "body": {
-          "w": 14,
-          "h": 8,
-          "x": 5,
-          "y": 4,
-          "r": 1
+          "w": "14w",
+          "h": "8h",
+          "x": "5w",
+          "y": "4h",
+          "r": "1u"
         },
         "step": {
-          "w": 10,
-          "h": 5,
-          "x": 7,
-          "y": 11,
-          "r": 1
+          "w": "10w",
+          "h": "5h",
+          "x": "7w",
+          "y": "11h",
+          "r": "1u"
         },
         "pin": {
-          "w": 1,
-          "h": 3,
-          "y": 1,
+          "w": "1w",
+          "h": "3h",
+          "y": "1h",
           "count": 8,
-          "pitch": 1
+          "pitch": "1w"
         }
       }
     },
     "overview_metrics": {
-      "name_font_px": 28,
-      "sub_font_px": 18,
-      "label_max_w": 110,
-      "min_row_h": 72,
+      "name_font_px": "28u",
+      "sub_font_px": "18u",
+      "label_max_w": "110w",
+      "min_row_h": "72h",
       "slot_scene": 2,
       "slot_rule": 3
     },
     "web_qr": {
-      "size": 80,
+      "size": "80u",
       "hint_pad": 6,
-      "border": 2,
-      "radius": 4,
-      "min_slot_w": 80,
-      "min_slot_h": 70
+      "border": "2u",
+      "radius": "4u",
+      "min_slot_w": "80w",
+      "min_slot_h": "70h"
     },
     "map_canvas": {
-      "w": 664,
-      "h": 316
+      "w": "664w",
+      "h": "316h"
     },
     "floating_keyboard": {
-      "margin_h": 120,
-      "height": 300,
-      "bottom_inset": 4,
-      "top_bar_h": 30,
-      "inner_pad": 4,
+      "margin_h": "120w",
+      "height": "300h",
+      "bottom_inset": "4h",
+      "top_bar_h": "30h",
+      "inner_pad": "4h",
       "key_gap": 2,
-      "drag_keep_px": 48,
+      "drag_keep_px": "48u",
       "panel_radius": 8,
-      "handle_h": 24,
-      "btn_h": 24,
-      "del_w": 86,
-      "close_w": 88
+      "handle_h": "24h",
+      "btn_h": "24h",
+      "del_w": "86w",
+      "close_w": "88w"
     },
     "overview_badges": {
-      "size": 32,
-      "radius": 10,
+      "size": "32u",
+      "radius": "10u",
       "glyphs": {
         "home": "归",
         "away": "离",
@@ -144,134 +144,134 @@
       "icons": {
         "time": {
           "face": {
-            "size": 18,
-            "border": 2
+            "size": "18u",
+            "border": "2u"
           },
           "parts": [
             {
-              "w": 2,
-              "h": 6,
-              "x": 15,
-              "y": 10,
-              "r": 1
+              "w": "2w",
+              "h": "6h",
+              "x": "15w",
+              "y": "10h",
+              "r": "1u"
             },
             {
-              "w": 2,
-              "h": 7,
-              "x": 15,
-              "y": 8,
-              "r": 1
+              "w": "2w",
+              "h": "7h",
+              "x": "15w",
+              "y": "8h",
+              "r": "1u"
             },
             {
-              "w": 5,
-              "h": 2,
-              "x": 15,
-              "y": 15,
-              "r": 1
+              "w": "5w",
+              "h": "2h",
+              "x": "15w",
+              "y": "15h",
+              "r": "1u"
             }
           ]
         },
         "weather": {
           "parts": [
             {
-              "w": 5,
-              "h": 12,
-              "x": 14,
-              "y": 6,
-              "r": 2
+              "w": "5w",
+              "h": "12h",
+              "x": "14w",
+              "y": "6h",
+              "r": "2u"
             },
             {
-              "w": 2,
-              "h": 8,
-              "x": 16,
-              "y": 8,
-              "r": 1
+              "w": "2w",
+              "h": "8h",
+              "x": "16w",
+              "y": "8h",
+              "r": "1u"
             },
             {
-              "w": 10,
-              "h": 10,
-              "x": 11,
-              "y": 17,
-              "r": -1
+              "w": "10w",
+              "h": "10h",
+              "x": "11w",
+              "y": "17h",
+              "r": "-1u"
             }
           ]
         },
         "scene": {
           "parts": [
             {
-              "w": 12,
-              "h": 9,
-              "x": 8,
-              "y": 12,
-              "r": 2
+              "w": "12w",
+              "h": "9h",
+              "x": "8w",
+              "y": "12h",
+              "r": "2u"
             },
             {
-              "w": 12,
-              "h": 9,
-              "x": 11,
-              "y": 9,
-              "r": 2,
+              "w": "12w",
+              "h": "9h",
+              "x": "11w",
+              "y": "9h",
+              "r": "2u",
               "front": true
             },
             {
-              "w": 3,
-              "h": 6,
-              "x": 21,
-              "y": 11,
-              "r": 1
+              "w": "3w",
+              "h": "6h",
+              "x": "21w",
+              "y": "11h",
+              "r": "1u"
             },
             {
-              "w": 3,
-              "h": 5,
-              "x": 23,
-              "y": 12,
-              "r": 1
+              "w": "3w",
+              "h": "5h",
+              "x": "23w",
+              "y": "12h",
+              "r": "1u"
             },
             {
-              "w": 3,
-              "h": 3,
-              "x": 26,
-              "y": 13,
-              "r": 1
+              "w": "3w",
+              "h": "3h",
+              "x": "26w",
+              "y": "13h",
+              "r": "1u"
             }
           ]
         },
         "rule": {
           "parts": [
             {
-              "w": 2,
-              "h": 16,
-              "x": 10,
-              "y": 8,
-              "r": 1
+              "w": "2w",
+              "h": "16h",
+              "x": "10w",
+              "y": "8h",
+              "r": "1u"
             },
             {
-              "w": 11,
-              "h": 2,
-              "x": 10,
-              "y": 10,
-              "r": 1
+              "w": "11w",
+              "h": "2h",
+              "x": "10w",
+              "y": "10h",
+              "r": "1u"
             },
             {
-              "w": 11,
-              "h": 2,
-              "x": 10,
-              "y": 20,
-              "r": 1
+              "w": "11w",
+              "h": "2h",
+              "x": "10w",
+              "y": "20h",
+              "r": "1u"
             },
             {
-              "w": 3,
-              "h": 3,
-              "x": 20,
-              "y": 9,
-              "r": -1
+              "w": "3w",
+              "h": "3h",
+              "x": "20w",
+              "y": "9h",
+              "r": "-1u"
             },
             {
-              "w": 3,
-              "h": 3,
-              "x": 20,
-              "y": 19,
-              "r": -1
+              "w": "3w",
+              "h": "3h",
+              "x": "20w",
+              "y": "19h",
+              "r": "-1u"
             }
           ]
         }
@@ -319,23 +319,23 @@
     },
     "status_strip": {
       "h": 0,
-      "pill_h": 30,
-      "left_gap": 8,
-      "right_gap": 6,
-      "pad_h": 8,
-      "pad_v": 4,
-      "col_gap": 5,
-      "font_primary_px": 15,
-      "font_sub_px": 10,
-      "font_devs_px": 10,
-      "weather_dot": 16,
-      "wifi_w": 24,
-      "wifi_h": 20,
-      "eth_size": 18
+      "pill_h": "30h",
+      "left_gap": "8w",
+      "right_gap": "6w",
+      "pad_h": "8w",
+      "pad_v": "4h",
+      "col_gap": "5w",
+      "font_primary_px": "15u",
+      "font_sub_px": "10u",
+      "font_devs_px": "10u",
+      "weather_dot": "16u",
+      "wifi_w": "24w",
+      "wifi_h": "20h",
+      "eth_size": "18u"
     },
     "wifi_icon_src": {
-      "w": 48,
-      "h": 40
+      "w": "48w",
+      "h": "40h"
     }
   },
   "standby": {
@@ -344,8 +344,34 @@
     "panel": {
       "x": 0,
       "y": 0,
-      "w": 800,
-      "h": 480
+      "w": "800w",
+      "h": "480h"
     }
+  },
+  "design": {
+    "w": 800,
+    "h": 480
+  },
+  "expand": {
+    "content_grids": [
+      {
+        "screen": "screens/rules.json",
+        "list_id": "rules_list",
+        "cols": 2,
+        "templates": [
+          "rule_row.json",
+          "rule_add_tile.json"
+        ]
+      },
+      {
+        "screen": "screens/scenes.json",
+        "list_id": "scenes_list",
+        "cols": 4,
+        "templates": [
+          "scene_row.json",
+          "scene_add_tile.json"
+        ]
+      }
+    ]
   }
 }

@@ -26,25 +26,22 @@ Step by step: create ``myhub``
    ``minihub_register_kconfig()``. Keep the project name stable after release.
    With external staging, the Host rejects OTA images whose project name differs.
 
-2. **Choose board and build features**
+2. **Choose board, features, and components in one manifest**
 
-   Edit ``application/myhub/configs/sdkconfig/app.yml``. ``board`` is passed to
-   ``esp_board_manager``. Keep the ``board`` entry under ``features``, and set
-   ``CONFIG_MINIHUB_BOARD`` in ``configs/sdkconfig/feature/board.defaults`` to the
-   product board ID. The Store and upgrade requests send this ID; when empty, no
-   ``board`` query parameter is sent.
+   Edit ``application/myhub/manifest.yml``. Keep ``extends: _host_base`` and adjust
+   ``board``, ``features``, component dependencies, ``partition_table``, and
+   ``store_preinstall`` there: this file is the single source of truth for the build
+   recipe. ``board`` is passed to ``esp_board_manager``. Keep the ``board`` entry under
+   ``features``. The board name is written directly into ``CONFIG_MINIHUB_BOARD`` in
+   ``cmake/generated/minihub_board.defaults``; the Store / OTA board ID is that
+   ``board`` name itself. The Store and upgrade requests send this ID; when empty,
+   no ``board`` query parameter is sent.
 
    Pick network, partition, and peripheral features for your hardware. Stacks and
    radio modes are in :doc:`/products_and_field/kconfig_options` and :doc:`/device_connectivity/radios_and_access_overview`. After changing partitions,
-   check the generated ``sdkconfig`` partition table file and OTA options.
-
-3. **Adjust the product manifest**
-
-   Keep ``extends: _host_base`` in ``application/myhub/manifest.yml`` and adjust
-   component dependencies, board metadata, and partition table metadata as needed.
-   Changing only ``board`` or ``partition_table`` in the manifest does not switch the
-   build recipe. Default ``store_preinstall: []`` installs no plugins; preinstall
-   steps are in :doc:`/products_and_field/deployment_and_production`.
+   check the generated ``sdkconfig`` partition table file and OTA options. Default
+   ``store_preinstall: []`` installs no plugins; preinstall steps are in
+   :doc:`/products_and_field/deployment_and_production`.
 
 4. **Set factory configuration**
 
@@ -71,68 +68,66 @@ Step by step: create ``myhub``
 Switching build recipes (optional)
 ----------------------------------
 
-When one product shares code and manifest but ships different boards or peripherals,
-save one build recipe per SKU. If you only maintain one SKU, edit ``app.yml`` directly.
+When one product shares code and component dependencies but ships different boards or
+peripherals, save one board/features overlay per SKU under ``variants/``. If you only
+maintain one SKU, edit ``board`` and ``features`` in ``manifest.yml`` directly.
+Board-specific capability fragments are named ``<feature>_<board>.defaults``; list only
+``<feature>`` in ``features`` and the build auto-loads the fragment for the current
+``board``, so a shared feature list needs only the ``board`` value changed.
 
-Example: product ``myhub`` has three recipes ``app1``, ``app2``, and ``app3``. Copy
-``app.yml`` three times into ``variants/`` and adjust ``board`` and ``features`` in each.
+Example: product ``myhub`` supports three boards ``myhub_board_a``, ``myhub_board_b``,
+and ``myhub_board_c``. Name each overlay after its board; each contains only ``board``
+and ``features``.
 
 .. code-block:: text
 
-   application/myhub/configs/sdkconfig/
-   ├── app.yml             # recipe read at build time
-   └── variants/
-       ├── app1.yml
-       ├── app2.yml
-       ├── app3.yml
-       └── default.yml     # optional, for --restore
+   application/myhub/
+   ├── manifest.yml        # board + features + components (single source of truth)
+   └── configs/sdkconfig/
+       └── variants/
+           ├── myhub_board_a.yml   # factory default board
+           ├── myhub_board_b.yml
+           └── myhub_board_c.yml
 
-.. warning::
+.. note::
 
-   Restore and variant switch overwrite the whole ``app.yml`` with no automatic backup.
-   If you edited ``app.yml``, save those edits into the matching file under ``variants/``
-   first.
+   Switching or restoring updates only ``board`` and ``features`` in ``manifest.yml``;
+   component dependencies, comments, and formatting are preserved. The script also
+   removes the saved ``sdkconfig`` so Kconfig cannot inherit the previous board's
+   choices.
 
-**Full switch and rebuild (recommended)**
-
-When moving from ``app1`` to ``app2``, back up or move the old ``sdkconfig`` so the
-next build does not inherit stale options. ``configs/sdkconfig/local.overrides`` under the
-product folder and repo root still apply. Review both files and comment out overrides
-you no longer need. Precedence is in :doc:`/products_and_field/kconfig_options`.
+``configs/sdkconfig/local.overrides`` under the product folder and repo root still apply.
+Review both files and comment out overrides you no longer need. Precedence is in
+:doc:`/products_and_field/kconfig_options`.
 
 From the repository root:
 
 .. code-block:: bash
 
-   # skip on first build
-   if [ -f application/myhub/sdkconfig ]; then
-       mv application/myhub/sdkconfig "application/myhub/sdkconfig.$(date +%Y%m%d_%H%M%S).bak"
-   fi &&
-   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh app2 && \
+   MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh myhub_board_b && \
        ./tools/build_firmware.py -app myhub build
 
-``myhub`` is the product folder name; ``app2`` is the variant name without ``.yml``.
-The script copies ``variants/app2.yml`` over ``app.yml``. Use ``app1`` or ``app3``
-instead of ``app2`` for other variants.
+``myhub`` is the product folder name; ``myhub_board_b`` is the variant name without
+``.yml`` (equal to the ``board`` name under ``boards/``). ``--list`` lists the
+variants of every product under ``application/`` with their board and hardware
+parameters.
 
 **Restore default recipe (optional)**
 
-You do not need ``--restore`` before switching variants. To rebuild from the default
-recipe, replace ``app2`` with ``--restore`` in the command above. To restore only
-``app.yml``:
+You do not need ``--restore`` before switching variants. ``--restore`` applies the
+product's factory default board, which is configured by ``DEFAULT_VARIANT`` in
+``tools/apply_sdkconfig_variant.sh`` (add a ``myhub`` entry for a custom product), or
+pass the default board name directly:
 
 .. code-block:: bash
 
    MINIHUB_APP=myhub ./tools/apply_sdkconfig_variant.sh --restore
 
-``--restore`` copies ``variants/default.yml`` to ``app.yml``. It does not reset
-``sdkconfig`` or remember the last variant in use.
-
 Board configuration
 -------------------
 
 Custom boards can live under ``application/myhub/boards/``. The build script calls
-``esp_board_manager`` from ``board`` in ``app.yml`` and generates
+``esp_board_manager`` from ``board`` in ``manifest.yml`` and generates
 ``components/gen_bmgr_codes/``. Do not edit generated files. To generate manually from
 the product folder:
 

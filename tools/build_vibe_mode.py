@@ -84,8 +84,37 @@ def run_idf(src_dir: Path, build_dir: Path, args: list[str],
     return subprocess.run(["bash", "-c", script], cwd=str(ROOT)).returncode
 
 
+def scrub_stale_partitions_sdkconfig(src_dir: Path, partitions: Path) -> None:
+    """Drop a persisted subproject sdkconfig pointing at another product's CSV.
+
+    sdkconfig lives in the shared subproject dir, so a build for one Host
+    product leaves its partition table path behind for the next product (or
+    for a product that no longer exists). SDKCONFIG_DEFAULTS cannot override a
+    saved symbol, so the file must go before reconfigure.
+    """
+    sdkconfig = src_dir / "sdkconfig"
+    if not sdkconfig.is_file():
+        return
+    want = partitions.resolve()
+    for line in sdkconfig.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="):
+            current = line.split("=", 1)[1].strip().strip('"')
+            if current and Path(current).resolve() != want:
+                print(
+                    f"Removing stale {sdkconfig}: partition table was {current}, "
+                    f"want {want}",
+                    flush=True,
+                )
+                sdkconfig.unlink()
+                old = src_dir / "sdkconfig.old"
+                if old.is_file():
+                    old.unlink()
+            return
+
+
 def build(src_dir: Path, build_dir: Path, partitions: Path) -> int:
     frag = write_partitions_fragment(partitions)
+    scrub_stale_partitions_sdkconfig(src_dir, partitions)
     defaults = f"{src_dir / 'sdkconfig.defaults'};{frag}"
     sdkconfig = build_dir / "sdkconfig"
     # Fresh tree: set-target. Existing tree: plain build (set-target fullclean
@@ -153,6 +182,8 @@ def parse_argv(argv: list[str]) -> argparse.Namespace:
                     help="Host partitions.csv (default: application/<app>/partitions.csv)")
     ap.add_argument("--flash", action="store_true",
                     help="write the factory partition over UART after build")
+    ap.add_argument("--port", default=os.environ.get("MINIHUB_FLASH_PORT", ""),
+                    help="serial port for --flash (esptool --port, before write_flash)")
     ns = ap.parse_args(rest)
     ns.app = app
     if ns.partitions is None:
@@ -170,12 +201,22 @@ def factory_offset(partitions: Path) -> str:
     raise SystemExit(f"ERROR: no vibe_mode factory row in {partitions}")
 
 
-def flash_bin(partitions: Path, bin_path: Path) -> int:
+def flash_bin(partitions: Path, bin_path: Path, port: str = "") -> int:
     idf = idf_path()
     export_sh = idf / "export.sh"
     prefix = f'source "{export_sh}" >/dev/null 2>&1 && ' if export_sh.is_file() else ""
     off = factory_offset(partitions)
-    script = prefix + f'esptool.py --chip esp32s31 write_flash {off} "{bin_path}"'
+    port_arg = f"--port {shlex.quote(port)} " if port else ""
+    if not port:
+        print(
+            "WARNING: no --port given; esptool v5 scans every serial port. "
+            "Pass --port <dev> or set MINIHUB_FLASH_PORT.",
+            file=sys.stderr,
+        )
+    script = (
+        prefix
+        + f"esptool.py --chip esp32s31 {port_arg}write_flash {off} {shlex.quote(str(bin_path))}"
+    )
     return subprocess.run(["bash", "-c", script], cwd=str(ROOT)).returncode
 
 
@@ -198,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     if rc != 0:
         return rc
     if args.flash:
-        return flash_bin(args.partitions.resolve(), args.build_dir.resolve() / VIBE_BIN)
+        return flash_bin(
+            args.partitions.resolve(), args.build_dir.resolve() / VIBE_BIN, (args.port or "").strip()
+        )
     return 0
 
 

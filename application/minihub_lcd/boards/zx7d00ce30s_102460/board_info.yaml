@@ -1,0 +1,5 @@
+board: zx7d00ce30s_102460
+chip: esp32s31
+version: 1.0.0
+description: "ZX7D00CE30S-102460 ESP32-S31 1024x600 RGB888 LCD with GT911 touch"
+manufacturer: "Qiming Zhixian"

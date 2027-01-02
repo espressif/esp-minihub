@@ -85,13 +85,11 @@ if(CONFIG_MINIHUB_LCD_UI)
     list(REMOVE_DUPLICATES _LCD_UNION_STYLES)
     string(REPLACE ";" "," _LCD_UNION_STYLES_CSV "${_LCD_UNION_STYLES}")
 
-    set(_LCD_STYLE_DIR "${CMAKE_CURRENT_LIST_DIR}/ui_styles/${_LCD_STYLE_ID}")
+    # Relative/variant style packs are expanded to absolute dp/sp by
+    # tools/lcd_ui_style.py; depend on the whole style source tree + expander.
     set(_LCD_SHARED_DIR "${CMAKE_CURRENT_LIST_DIR}/ui_styles/_shared")
-    set(_LCD_UNION_CONTRACT_DEPS "")
-    foreach(_sid IN LISTS _LCD_UNION_STYLES)
-        list(APPEND _LCD_UNION_CONTRACT_DEPS
-             "${CMAKE_CURRENT_LIST_DIR}/ui_styles/${_sid}/ui_contract.json")
-    endforeach()
+    file(GLOB_RECURSE _LCD_STYLE_SOURCES CONFIGURE_DEPENDS
+         "${CMAKE_CURRENT_LIST_DIR}/ui_styles/*")
 
     set(LCD_CONTRACT_GEN ${CMAKE_CURRENT_BINARY_DIR}/include/ui_contract.gen.h)
     add_custom_command(
@@ -99,9 +97,10 @@ if(CONFIG_MINIHUB_LCD_UI)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_lcd_ui_contract.py
                 --styles ${_LCD_UNION_STYLES_CSV}
                 --out ${LCD_CONTRACT_GEN}
-        DEPENDS ${_LCD_UNION_CONTRACT_DEPS}
+        DEPENDS ${_LCD_STYLE_SOURCES}
                 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_lcd_ui_contract.py
                 ${CMAKE_CURRENT_LIST_DIR}/../../tools/lcd_ui_style.py
+                ${CMAKE_CURRENT_LIST_DIR}/../../tools/expand_lcd_ui_style.py
         COMMENT "Generating LCD UI union contract header (${_LCD_UNION_STYLES_CSV})"
     )
     add_custom_target(minihub_lcd_contract DEPENDS ${LCD_CONTRACT_GEN})
@@ -131,13 +130,13 @@ if(CONFIG_MINIHUB_LCD_UI)
         OUTPUT ${LCD_SHELL_LAYOUT_GEN}
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_lcd_shell_layout.py
                 --style ${_LCD_STYLE_ID}
-                --manifest ${_LCD_STYLE_DIR}/manifest.json
-                --theme ${_LCD_STYLE_DIR}/constants/theme.json
+                --panel-w ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES}
+                --panel-h ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES}
                 --out ${LCD_SHELL_LAYOUT_GEN}
-        DEPENDS ${_LCD_STYLE_DIR}/manifest.json
-                ${_LCD_STYLE_DIR}/constants/theme.json
+        DEPENDS ${_LCD_STYLE_SOURCES}
                 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_lcd_shell_layout.py
                 ${CMAKE_CURRENT_LIST_DIR}/../../tools/lcd_ui_style.py
+                ${CMAKE_CURRENT_LIST_DIR}/../../tools/expand_lcd_ui_style.py
         COMMENT "Generating LCD shell layout header"
     )
     add_custom_target(minihub_lcd_shell_layout DEPENDS ${LCD_SHELL_LAYOUT_GEN})

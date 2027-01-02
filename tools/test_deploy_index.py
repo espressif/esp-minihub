@@ -18,6 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import gen_deploy_index
+import gen_flash_binaries
 import minify_lcd_ui_assets
 import minify_web_assets
 import publish_firmware
@@ -59,7 +60,7 @@ def _test_version_cmp() -> None:
         fw = deploy / "Firmwares" / "esp32s31" / "0.1.0"
         fw.mkdir(parents=True)
         (fw / "minihub.bin").write_bytes(b"fw")
-        (fw / "boards.txt").write_text("ESP32-S31-Function-Coreboard-1\n", encoding="utf-8")
+        (fw / "boards.txt").write_text("esp32_s31_function_coreboard_1\n", encoding="utf-8")
         up = store_server.build_firmware_upgrade(deploy, "esp32s31", "0.1.0-dev")
         assert up["newer"] is True
         assert up["version"] == "0.1.0"
@@ -67,12 +68,12 @@ def _test_version_cmp() -> None:
         assert up2["newer"] is False
         # board= with matching boards.txt
         up3 = store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.1.0-dev", board="ESP32-S31-Function-Coreboard-1"
+            deploy, "esp32s31", "0.1.0-dev", board="esp32_s31_function_coreboard_1"
         )
         assert up3["newer"] is True
         # Korvo-1 must not see a Function-Coreboard-only package
         up4 = store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.1.0-dev", board="ESP32-S31-Korvo-1"
+            deploy, "esp32s31", "0.1.0-dev", board="esp32_s31_korvo1"
         )
         assert up4["available"] is False
         assert up4["newer"] is False
@@ -81,15 +82,46 @@ def _test_version_cmp() -> None:
         legacy.mkdir(parents=True)
         (legacy / "minihub.bin").write_bytes(b"old")
         assert store_server.build_firmware_upgrade(
-            deploy, "esp32s31", "0.0.8", board="ESP32-S31-Korvo-1"
+            deploy, "esp32s31", "0.0.8", board="esp32_s31_korvo1"
         )["available"] is False
         # Without board=, legacy 0.0.9 is visible but 0.1.0 still wins
         up5 = store_server.build_firmware_upgrade(deploy, "esp32s31", "0.0.8")
         assert up5["version"] == "0.1.0"
 
 
+def _test_flash_command() -> None:
+    """--port must precede the esptool v5 subcommand (write_flash)."""
+    with TemporaryDirectory() as tmp:
+        build = Path(tmp)
+        (build / "flash_args").write_text(
+            "--flash-mode dio --flash-freq 80m --flash-size 16MB\n"
+            "0x2000 bootloader/bootloader.bin\n"
+            "0x20000 minihub.bin\n",
+            encoding="utf-8",
+        )
+        plain = gen_flash_binaries._flash_command(build, "esp32s31", "minihub")
+        cmd_lines = [ln for ln in plain.splitlines() if ln.startswith(("esptool.py", "  "))]
+        head, rest = cmd_lines[0].split("write_flash", 1)
+        assert "--chip esp32s31 --port <PORT>" in head, head
+        assert "--port" not in rest, rest
+        assert "--flash-mode" not in head, "flash options must follow write_flash"
+        assert cmd_lines[1].strip().startswith("--flash-mode dio"), cmd_lines[1]
+        assert "esptool.py --chip esp32s31 --port <PORT> write_flash 0x0 merged.bin" in plain
+
+        port = "/dev/cu.usbmodem1101"
+        baked = gen_flash_binaries._flash_command(build, "esp32s31", "minihub", port=port)
+        assert "<PORT>" not in baked
+        baked_lines = [ln for ln in baked.splitlines() if ln.startswith(("esptool.py", "  "))]
+        bhead, brest = baked_lines[0].split("write_flash", 1)
+        assert f"--chip esp32s31 --port {port}" in bhead, bhead
+        assert "--flash-mode" not in bhead, bhead
+        assert baked_lines[1].strip().startswith("--flash-mode dio"), baked_lines[1]
+        assert f"esptool.py --chip esp32s31 --port {port} write_flash 0x0 merged.bin" in baked
+
+
 def main() -> int:
     _test_version_cmp()
+    _test_flash_command()
     with TemporaryDirectory() as tmp:
         deploy = Path(tmp)
         assert store_paths.store_buckets(["esp32s31"]) == ["esp32s31"]
@@ -451,16 +483,19 @@ def main() -> int:
                 str(ui_root),
                 "--ui-version",
                 "v0.2.0",
+                "--style",
+                "halo",
                 "--notes",
                 str(ui_src / "release_notes.txt"),
                 "-q",
             ]
         )
         assert rc == 0
-        assert (ui_root / "LCD_UI" / "v0.2.0" / "version.txt").read_text(encoding="utf-8") == "0.2.0\n"
-        assert (ui_root / "LCD_UI" / "v0.2.0" / "root.json").is_file()
-        assert (ui_root / "LCD_UI" / "v0.2.0" / "images" / "devices" / "light.png").is_file()
-        assert (ui_root / "LCD_UI" / "v0.2.0" / "release_notes.txt").read_text(
+        ui_style_root = ui_root / "LCD_UI" / "halo" / "v0.2.0"
+        assert (ui_style_root / "version.txt").read_text(encoding="utf-8") == "0.2.0\n"
+        assert (ui_style_root / "root.json").is_file()
+        assert (ui_style_root / "images" / "devices" / "light.png").is_file()
+        assert (ui_style_root / "release_notes.txt").read_text(
             encoding="utf-8"
         ) == "lcd ui notes\n"
         # Host littlefs path stamps the same canonical string without a LCD_UI/ folder.
@@ -472,6 +507,8 @@ def main() -> int:
                 str(deploy / "ui_storage_image"),
                 "--ui-version",
                 "0.2.0",
+                "--style",
+                "halo",
                 "-q",
             ]
         )
@@ -479,14 +516,19 @@ def main() -> int:
         assert (
             deploy / "ui_storage_image" / "version.txt"
         ).read_text(encoding="utf-8") == "0.2.0\n"
+        assert (deploy / "ui_storage_image" / "styles" / "halo" / "root.json").is_file()
         ui_idx = gen_deploy_index.build_ui_index(ui_root)
         assert ui_idx["schema"] == "minihub.deploy.index/1"
         assert ui_idx["kind"] == "ui"
         assert ui_idx["base_url"] == "/files/LCD_UI"
         ui_by_url = {item["url"]: item for item in ui_idx["items"]}
-        assert "v0.2.0/root.json" in ui_by_url
-        assert ui_by_url["v0.2.0/root.json"]["type"] == "ui"
-        assert ui_by_url["v0.2.0/release_notes.txt"]["release_note"] == "lcd ui notes\n"
+        assert "halo/v0.2.0/root.json" in ui_by_url
+        assert ui_by_url["halo/v0.2.0/root.json"]["type"] == "ui"
+        assert ui_by_url["halo/v0.2.0/release_notes.txt"]["release_note"] == "lcd ui notes\n"
+        # style= filter (device sends its active style).
+        halo_urls = {it["url"] for it in gen_deploy_index.build_ui_index(ui_root, style="halo")["items"]}
+        assert halo_urls == set(ui_by_url)
+        assert gen_deploy_index.build_ui_index(ui_root, style="cobalt")["items"] == []
 
         fw_api = store_server.load_firmware_catalog(deploy)
         assert len(fw_api) == 1
@@ -535,6 +577,14 @@ def main() -> int:
             assert store_server.request_mac("/api/catalog?mac=" + mac) == mac
             assert store_server.request_mac("/api/catalog") == ""
             assert store_server.request_mac("/api/firmware?x=1&mac=" + mac) == mac
+            assert store_server.request_panel("/api/ui?panel=1024x600") == "1024x600"
+            assert store_server.request_panel("/api/ui?panel=1024X600") == "1024x600"
+            assert store_server.request_panel("/api/ui?panel=../x") == ""
+            assert store_server.request_panel("/api/ui?mac=" + mac) == ""
+            assert store_server.request_style("/api/ui?style=halo") == "halo"
+            assert store_server.request_style("/api/ui?style=Halo") == "halo"
+            assert store_server.request_style("/api/ui?style=../x") == ""
+            assert store_server.request_style("/api/ui") == ""
 
             from abi_contract_lib import (
                 build_host_symbols,

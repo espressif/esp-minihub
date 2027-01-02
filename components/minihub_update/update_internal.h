@@ -76,6 +76,8 @@ bool mh_update_rel_ok(const char *rel);
 
 /** Map a GET /api/ui item onto a path relative to /data/ui. */
 esp_err_t mh_update_ui_device_rel(const mh_update_item_t *item, char *out, size_t n);
+/** Active UI style from /data/ui/active.json; empty string when unknown. */
+void mh_update_ui_active_style(char *out, size_t n);
 bool mh_update_ui_item_wanted(const mh_update_index_t *idx, const mh_update_item_t *item,
                               const char *chip);
 /** True for font assets (shared/fonts path or .otf/.ttf/.woff extension), phase 2. */

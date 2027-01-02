@@ -8,18 +8,18 @@
       "flexFlow": "row",
       "mainAlign": "spaceBetween",
       "crossAlign": "center",
-      "gap": "8dp"
+      "gap": "8w"
     },
     "placement": {
-      "width": "320dp",
-      "height": "56dp"
+      "width": "320w",
+      "height": "56h"
     },
     "style": {
       "bgColor": "#131a2b",
       "borderWidth": "1dp",
       "borderColor": "#243049",
-      "padding": "10dp",
-      "radius": "8dp"
+      "padding": "10h",
+      "radius": "8u"
     },
     "children": [
       {
@@ -67,11 +67,11 @@
           "bgColor": "#1a2238",
           "borderWidth": "1dp",
           "borderColor": "#ef4444",
-          "radius": "8dp"
+          "radius": "8u"
         },
         "placement": {
-          "width": "72dp",
-          "height": "30dp"
+          "width": "72w",
+          "height": "30h"
         },
         "children": [
           {

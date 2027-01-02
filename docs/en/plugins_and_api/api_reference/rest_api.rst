@@ -1579,7 +1579,7 @@ Device requests to ``/api/catalog``, ``/api/firmware``, ``/api/assets``, ``/api/
 
 * ``mac`` — lowercase colon-separated MAC. Server may attach device-specific plugin versions. Optional.
 * ``chip`` — lowercase ``CONFIG_IDF_TARGET``. Filters plugins and firmware; omitted: no chip filter.
-* ``board`` — product ``CONFIG_MINIHUB_BOARD``, e.g. ``ESP32-S31-Function-Coreboard-1``. When set, only
+* ``board`` — product ``CONFIG_MINIHUB_BOARD``, e.g. ``esp32_s31_function_coreboard_1``. When set, only
   firmware versions whose ``boards.txt`` includes this board, ``*``, or ``ALL``. Omitted: all versions
   including those without ``boards.txt``.
 * ``cur_version`` — running firmware version on device.
@@ -1606,7 +1606,7 @@ Query local server and save for ``jq``:
 .. code-block:: bash
 
    STORE=http://127.0.0.1:8080
-   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0") &&
+   catalog=$(curl -fsS "$STORE/api/catalog?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0") &&
      jq . <<< "$catalog"
 
 HTTP 200. Example with matching plugins and highest firmware:
@@ -1670,7 +1670,7 @@ filters again by ``targets`` / ``boards``:
 
 .. code-block:: bash
 
-   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=ESP32-S31-Function-Coreboard-1&cur_version=0.1.0"
+   curl -fsS "http://127.0.0.1:8080/api/firmware?chip=esp32s31&board=esp32_s31_function_coreboard_1&cur_version=0.1.0"
 
 .. code-block:: json
 
@@ -1681,7 +1681,7 @@ filters again by ``targets`` / ``boards``:
        "version": "0.1.0",
        "chip": "esp32s31",
        "targets": ["esp32s31"],
-       "boards": ["ESP32-S31-Function-Coreboard-1"],
+       "boards": ["esp32_s31_function_coreboard_1"],
        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
        "size": 1234,
        "release_note": "first cut",
@@ -1731,7 +1731,16 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    ROOT/Assets/images/devices/*.svg
    ROOT/Webs/.../   (manifest at GET /api/web; one directory per published version)
    ROOT/LCD_UI/_shared/<version>/...
-   ROOT/LCD_UI/<ui style>/<version>/...    (manifest at GET /api/ui)
+   ROOT/LCD_UI/<ui style>/<version>/...              (baseline design panel)
+   ROOT/LCD_UI/<ui style>/<version>/<W>x<H>/...      (other panel variants; manifest at GET /api/ui)
+
+``GET /api/ui`` selects the LCD UI tree by the optional ``style=<id>`` and ``panel=<W>x<H>``
+query parameters. A Hub sends its active UI style (from ``/data/ui/active.json``) and its
+display panel size (for example ``?style=halo&panel=1024x600``); ``style`` narrows the index
+to that style, and a style without an explicit ``<W>x<H>/`` tree falls back to its baseline.
+``_shared`` files are always included. Requests without ``panel`` receive only the baseline tree
+at ``<version>/``, which keeps older firmware working. Files under ``<W>x<H>/`` map onto the same
+on-device ``/data/ui/styles/<style>/`` paths.
 
 .. code-block:: bash
 
@@ -1739,7 +1748,7 @@ Console loads styles via :ref:`rest-widgets` and ``/web/css/device_widgets.css``
    curl -fsS "$STORE/api/assets"
    curl -fsS "$STORE/api/assets/device/light"
    curl -fsS "$STORE/api/web"
-   curl -fsS "$STORE/api/ui"
+   curl -fsS "$STORE/api/ui?style=halo&panel=1024x600"
 
 Per-type asset fetch:
 

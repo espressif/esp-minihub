@@ -22,7 +22,10 @@ except ImportError:
     sys.exit(1)
 
 # Keys that belong on the app manifest root but are not part of the resolved profile body.
-_APP_META_KEYS = frozenset({"hand_maintained", "variants", "store_preinstall"})
+# board/features are the build recipe read by compose_sdkconfig, not component-profile keys.
+_APP_META_KEYS = frozenset({
+    "hand_maintained", "variants", "store_preinstall", "board", "features",
+})
 
 
 def deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
@@ -38,9 +41,6 @@ def deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
                 out[key] = out[key] + [x for x in val if x not in seen]
             elif key == "adapters":
                 # Child profile fully replaces adapter registration list
-                out[key] = list(val)
-            elif key == "sdkconfig_features":
-                # Child fully replaces feature list (avoid concat duplicates)
                 out[key] = list(val)
             else:
                 out[key] = out[key] + val
@@ -215,12 +215,13 @@ def sync(project_root: Path, app_name: str) -> None:
         app_feature_list,
         app_has_feature,
         expand_features,
+        write_minihub_board_defaults,
     )
 
     app_manifest_path = project_root / "application" / app_name / "manifest.yml"
     hand_maintained = merge_app_manifest(manifest, app_name, app_manifest_path)
 
-    # Component set: product name, or LCD overlay when app.yml includes lcd feature
+    # Component set: product name, or LCD overlay when manifest.yml includes lcd feature
     lcd_profile = f"_{app_name}_lcd"
     if app_has_feature(project_root, app_name, "lcd") and lcd_profile in (
         manifest.get("profiles") or {}
@@ -292,17 +293,12 @@ def sync(project_root: Path, app_name: str) -> None:
     partition = prof.get("partition_table", "partitions.csv")
     (gen_dir / "partition_table.txt").write_text(partition + "\n", encoding="utf-8")
 
-    # Prefer product app.yml features over manifest sdkconfig_features
-    try:
-        sdk_features, _board = app_feature_list(project_root, app_name)
-    except FileNotFoundError:
-        sdk_features = list(prof.get("sdkconfig_features") or [])
-    if sdk_features:
-        sdk_extra = append_local_overrides(
-            project_root, app_name, expand_features(project_root, app_name, list(sdk_features))
-        )
-    else:
-        sdk_extra = list(prof.get("sdkconfig_extra") or [])
+    # manifest.yml (with its active variant overlay) is the single source of board + features.
+    sdk_features, board = app_feature_list(project_root, app_name)
+    sdk_extra = append_local_overrides(
+        project_root, app_name, expand_features(project_root, app_name, sdk_features)
+    )
+    sdk_extra.append(write_minihub_board_defaults(project_root, board))
     (gen_dir / "sdkconfig_extra.txt").write_text(
         "\n".join(sdk_extra) + ("\n" if sdk_extra else ""), encoding="utf-8"
     )

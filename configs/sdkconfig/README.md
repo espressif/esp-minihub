@@ -14,4 +14,5 @@ L3 Store modules: `memory.defaults` sets `CONFIG_SPIRAM_XIP_FROM_PSRAM` (selects
 
 Build-time stack disable list is written to `cmake/generated/sdkconfig_stacks.gen` (gitignored), not under this tree.
 
-App-specific recipe: `application/<app>/configs/sdkconfig/app.yml`.
+App-specific board + features recipe: `application/<app>/manifest.yml` (`board:` / `features:`);
+feature overlays live under `application/<app>/configs/sdkconfig/variants/`.

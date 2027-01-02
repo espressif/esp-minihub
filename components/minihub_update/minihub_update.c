@@ -403,6 +403,44 @@ static esp_err_t index_url(minihub_update_kind_t kind, const char *base, char *o
     return mh_update_join_url(out, n, base, NULL, suffix);
 }
 
+#if defined(CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES) && \
+    defined(CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES)
+/* Panel spec ("<W>x<H>") the built-in LCD UI was expanded for. Sent as
+ * panel= on GET /api/ui so the store publishes the matching style tree. */
+static const char *ui_panel_spec(void)
+{
+    static char spec[24];
+    if (spec[0] == '\0') {
+        snprintf(spec, sizeof(spec), "%dx%d",
+                 (int)CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES,
+                 (int)CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES);
+    }
+    return spec;
+}
+#else
+static const char *ui_panel_spec(void)
+{
+    return NULL;
+}
+#endif
+
+static char *url_append_query(char *url, const char *key, const char *value)
+{
+    if (!url || !key || !key[0] || !value || !value[0]) {
+        return url;
+    }
+    const char *sep = strchr(url, '?') ? "&" : "?";
+    size_t need = strlen(url) + strlen(key) + strlen(value) + 5;
+    char *next = malloc(need);
+    if (!next) {
+        free(url);
+        return NULL;
+    }
+    snprintf(next, need, "%s%s%s=%s", url, sep, key, value);
+    free(url);
+    return next;
+}
+
 static esp_err_t fetch_index(minihub_update_kind_t kind, const char *base, mh_update_index_t *idx)
 {
     char url[MH_UPDATE_URL_MAX];
@@ -415,6 +453,25 @@ static esp_err_t fetch_index(minihub_update_kind_t kind, const char *base, mh_up
     char *full = minihub_net_url_with_device_queries(url, running_version());
     if (!full) {
         return ESP_ERR_NO_MEM;
+    }
+    if (kind == MINIHUB_UPDATE_UI) {
+        /* Tell the store which style and panel this Hub runs so it can serve
+         * the matching expanded tree, e.g. ?style=halo&panel=1024x600. */
+        char style[32];
+        mh_update_ui_active_style(style, sizeof(style));
+        if (style[0]) {
+            full = url_append_query(full, "style", style);
+            if (!full) {
+                return ESP_ERR_NO_MEM;
+            }
+        }
+        const char *panel = ui_panel_spec();
+        if (panel) {
+            full = url_append_query(full, "panel", panel);
+            if (!full) {
+                return ESP_ERR_NO_MEM;
+            }
+        }
     }
     char *body = NULL;
     size_t len = 0;

@@ -13,7 +13,7 @@ Kconfig 选项
 ``tools/build_firmware.py`` 按以下顺序生成 ``SDKCONFIG_DEFAULTS``。同一选项在多个
 片段中出现时，后面的默认值覆盖前面的默认值。
 
-1. 按 ``application/APP/configs/sdkconfig/app.yml`` 的 ``features`` 展开配置片段。
+1. 按 ``application/APP/manifest.yml`` 的 ``features`` 展开配置片段。
    同名片段先加载仓库 ``configs/sdkconfig/`` 下的文件，再加载产品目录下的文件。
 2. 按需追加协议栈、射频模式、内存和发布等配置，再加载
    ``cmake/generated/sdkconfig_stacks.gen``。
@@ -149,14 +149,14 @@ Thread 和 Zigbee 可同时编入固件。射频模式在构建时选择，适�
 ------------
 
 * **版本与板型**：固件、Web 和 LCD UI 的版本见 :doc:`/products_and_field/versions`。
-  ``MINIHUB_BOARD`` 是商店和升级请求中的板级 ID，不是硬件配方中的 ``board``。
+  ``MINIHUB_BOARD`` 是商店和升级请求中的板级 ID，不是硬件配置中的 ``board``。
 * **网络与射频**：``MINIHUB_LCD_UI`` 要求关闭 ``MINIHUB_NET_ETH``。
   片上 Zigbee 或 Thread 与 Wi-Fi 的运行限制见 :doc:`/device_connectivity/radios_and_access_overview`。
 * **配网与登录**：保留 ``MINIHUB_WIFI_SSID`` 的默认值 ``YOUR_SSID``，避免将
   Wi-Fi 凭据编入应用程序镜像。``MINIHUB_WEB_LOGIN_AUTH_TOKEN`` 默认非空，
   出货前请按 :doc:`/products_and_field/security_model` 配置鉴权。
-* **恢复出厂**：``MINIHUB_FACTORY_RESET_BUTTON`` 默认关闭，``minihub`` 配方在
-  GPIO61 上启用此功能。清除范围见 :ref:`minihub-factory-reset`。
+* **恢复出厂**：``MINIHUB_FACTORY_RESET_BUTTON`` 默认关闭，``minihub`` 产品在
+  GPIO61 上默认启用此功能。清除范围见 :ref:`minihub-factory-reset`。
 * **部署地址**：``MINIHUB_STORE_URL`` 默认为 ``https://minihub.espressif.com``。
   在 **商店** 中设置自定义地址时，填写服务器根地址，不要附加 ``/api/catalog``。
   插件目录合并见 :ref:`rest-store`，升级索引见 :ref:`rest-deploy-index`。

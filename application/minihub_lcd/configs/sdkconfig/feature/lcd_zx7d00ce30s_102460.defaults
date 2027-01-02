@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 MiniHub Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Per-board LCD defaults: zx7d00ce30s_102460 (1024x600 RGB888, GT911 touch,
+# LEDC backlight on GPIO6). Auto-selected by manifest.yml `board:` through the
+# lcd_<board>.defaults naming convention; loaded after feature/lcd.defaults.
+
+CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES=1024
+CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES=600
+CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LEDC_BACKLIGHT_IMPL=y
+# Obsidian is design-relative and expands to the board's 1024x600 panel;
+# the 800x480 packs do not fit this panel.
+# CONFIG_MINIHUB_LCD_UI_PACK_HALO is not set
+CONFIG_MINIHUB_LCD_UI_PACK_OBSIDIAN=y
+CONFIG_MINIHUB_LCD_UI_DEFAULT_OBSIDIAN=y
+# CONFIG_LV_COLOR_DEPTH_16 is not set
+CONFIG_LV_COLOR_DEPTH_24=y

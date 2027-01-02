@@ -2,7 +2,7 @@
 # Product profiles live in application/<name>/manifest.yml and are merged at sync time:
 #   MINIHUB_APP=<name> python tools/sync_host_manifest.py
 #
-# Sdkconfig recipe = application/<app>/configs/sdkconfig/app.yml
+# Board + features recipe = application/<app>/manifest.yml
 # Shared fragments: configs/sdkconfig/README.md
 
 version: '1.0'

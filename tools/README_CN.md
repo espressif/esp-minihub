@@ -67,16 +67,24 @@ python3 tools/dev_sync.py --port 9000
 
 ### `apply_sdkconfig_variant.sh`
 
-把 `application/<app>/configs/sdkconfig/variants/<name>.yml` 覆盖到 `app.yml`。
+按 `application/<app>/configs/sdkconfig/variants/<name>.yml` 就地更新 `application/<app>/manifest.yml` 中的 `board:` 和 `features:`，并删除旧的 `sdkconfig`，避免 Kconfig 沿用上一块板的配置。`--list`（或不带参数）遍历 `application/` 下所有产品，列出各产品 variant 对应的板名、分辨率、触摸、背光和默认风格。
+
+如果只想为单次构建切换板型而不改动 `manifest.yml`，可在构建命令前设置环境变量 `MINIHUB_BOARD=<board>`（例如 `MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build`）。板级 feature 片段、`esp_board_manager` 生成代码和 `CONFIG_MINIHUB_BOARD` 都会跟随该覆盖值，构建脚本也会自动删除属于其它板的旧 `sdkconfig`。
 
 ```bash
-./tools/apply_sdkconfig_variant.sh --restore    # variants/default.yml
+./tools/apply_sdkconfig_variant.sh --list
+MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+./tools/apply_sdkconfig_variant.sh --restore    # 出厂默认板
 # 带屏产品用 -app minihub_lcd，不是 minihub 的 variant。
 ```
 
+### `apply_variant_overlay.py`
+
+`apply_sdkconfig_variant.sh` 调用的底层辅助脚本：按 `variants/*.yml` 只替换 `application/<app>/manifest.yml` 中的 `board:` 和 `features:`，保留其余键与注释。
+
 ### `compose_sdkconfig.py`
 
-固件构建用的库：把 `app.yml` + feature 片段展开为 `SDKCONFIG_DEFAULTS`。不是日常 CLI。
+固件构建用的库：把 `manifest.yml` 的 `features` + feature 片段展开为 `SDKCONFIG_DEFAULTS`。不是日常 CLI。
 
 ### `sync_host_manifest.py`
 
@@ -231,6 +239,33 @@ python3 tools/gen_host_export_symbols.py \
 ```bash
 bash tools/ci/install_git_hooks.sh
 ./tools/build_firmware.py --app minihub build merge
+```
+
+---
+
+## LCD 界面 OTA 内容（`minify_lcd_ui_assets.py`、`pack_store_resources.py`）
+
+LCD 界面的 OTA 内容是 `GET /api/ui` 列出的部署树，不需要先编译固件。生成单个风格的基准树、面板变体和共享资源：
+
+```bash
+python3 tools/minify_lcd_ui_assets.py \
+  --src components/minihub_lcd/ui_styles/halo \
+  --shared components/minihub_lcd/ui_styles/_shared \
+  --deploy-root "$HOME/workspace/minihub_store" \
+  --style halo --ui-version v1.0.0 \
+  --panels 800x480,1024x600 \
+  --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+```
+
+输出 `LCD_UI/halo/v1.0.0/`（基准树）、`LCD_UI/halo/v1.0.0/<W>x<H>/`（其它面板）
+与 `LCD_UI/_shared/v1.0.0/`。省略 `--panels` 只发布基准树。
+`tools/deploy.sh` 会按 `MINIHUB_LCD_UI_PANELS` 为选中的风格执行这一步。
+
+可上传的 ZIP 产物（`minihub-ui-<style>-<ver>.zip` 以及 Web/Assets ZIP）：
+
+```bash
+python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo
+python3 tools/pack_store_resources.py --out-dir ci_deploy --all-ui-styles
 ```
 
 ---

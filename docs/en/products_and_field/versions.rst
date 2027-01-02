@@ -69,7 +69,36 @@ a device to this guide:
   ``Webs/v0.1.0/``. Written to ``/data/web/version.txt`` and ``window.mhWebVersion`` at build.
 * ``CONFIG_MINIHUB_LCD_UI_VERSION``: LCD UI version override; when unset, each style uses
   the version in its ``manifest.json``. Deploy paths are ``LCD_UI/STYLE/v0.1.0/`` and
-  ``LCD_UI/_shared/v0.1.0/``. The Host build writes ``/data/ui/styles/STYLE/version.txt``.
+  ``LCD_UI/_shared/v0.1.0/``. The baseline tree uses the style's design panel (800x480);
+  extra panels are published under ``LCD_UI/STYLE/v0.1.0/<W>x<H>/`` (``tools/deploy.sh``
+  publishes 800x480 and 1024x600 by default, override with ``MINIHUB_LCD_UI_PANELS``) and
+  selected by the Hub through ``GET /api/ui?style=<id>&panel=<W>x<H>``. The Host build writes
+  ``/data/ui/styles/STYLE/version.txt``.
+
+Publish LCD UI without rebuilding firmware
+------------------------------------------
+
+The LCD UI OTA content is the deploy tree listed by ``GET /api/ui``; it needs no firmware
+build. Publish one style, its panel variants, and the shared assets with:
+
+.. code-block:: bash
+
+   python3 tools/minify_lcd_ui_assets.py \
+     --src components/minihub_lcd/ui_styles/halo \
+     --shared components/minihub_lcd/ui_styles/_shared \
+     --deploy-root "$HOME/workspace/minihub_store" \
+     --style halo --ui-version v1.0.0 \
+     --panels 800x480,1024x600 \
+     --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+
+The baseline tree uses the style's design panel at ``LCD_UI/halo/v1.0.0/``; other panels go
+under ``LCD_UI/halo/v1.0.0/<W>x<H>/`` and shared assets under ``LCD_UI/_shared/v1.0.0/``.
+Omit ``--panels`` to publish only the baseline. ``tools/deploy.sh`` runs this step for the
+selected style with ``MINIHUB_LCD_UI_PANELS``. For portal-ready ZIP artifacts, run
+``python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo`` (or
+``--all-ui-styles``): it writes ``minihub-ui-<style>-<ver>.zip`` with the baseline and panel
+trees, alongside the Web and Assets ZIPs. See :doc:`/products_and_field/pc_tools` and
+``tools/README.md`` for all flags.
 
 For a custom console, point Web sources elsewhere; see :doc:`/quick_start/web_console`. ``--fw-version``
 on the deploy script only names the publish folder; it does not change the compiled firmware
@@ -83,7 +112,7 @@ version.
 
    Both reference products send a ``board`` parameter. Each version folder needs
    ``boards.txt`` with one ``CONFIG_MINIHUB_BOARD`` per line; ``minihub`` uses
-   ``ESP32-S31-Function-Coreboard-1``. Use ``*`` only when the image applies to every board
+   ``esp32_s31_function_coreboard_1``. Use ``*`` only when the image applies to every board
    on that chip. ``tools/deploy.sh`` does not create this file; add it manually or publish
    with ``--board`` on ``tools/publish_firmware.py``. Requests without ``board`` skip board
    filtering.

@@ -17,11 +17,11 @@
       "bgColor": "#1c2531",
       "borderWidth": "1dp",
       "borderColor": "#2c3848",
-      "radius": "20dp"
+      "radius": "20u"
     },
     "placement": {
       "width": "wrap",
-      "height": "32dp"
+      "height": "32h"
     },
     "children": [
       {
@@ -40,7 +40,7 @@
         "style": {
           "textColor": "#e4ebf5",
           "fontSize": "11sp",
-          "padding": "8dp"
+          "padding": "8h"
         }
       }
     ]

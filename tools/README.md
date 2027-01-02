@@ -66,16 +66,24 @@ Stacks (optional): `ble_mesh`, `zigbee`, `matter`, `thread`. `thread` and `zigbe
 
 ### `apply_sdkconfig_variant.sh`
 
-Copy `application/<app>/configs/sdkconfig/variants/<name>.yml` over `app.yml`.
+Update only `board:` and `features:` in `application/<app>/manifest.yml` from `configs/sdkconfig/variants/<name>.yml` and remove the saved `sdkconfig` so Kconfig does not keep the previous board's choices. `--list` (or no argument) walks every product under `application/` and prints each product's variants with their board, panel, touch, backlight and default style.
+
+To build another board for a single invocation without editing `manifest.yml`, set `MINIHUB_BOARD=<board>` on the build command (e.g. `MINIHUB_BOARD=zx7d00ce30s_102460 ./tools/build_firmware.py -app minihub_lcd build`). The board-suffixed feature fragments, `esp_board_manager` codes and `CONFIG_MINIHUB_BOARD` follow the override, and a saved `sdkconfig` from a different board is removed automatically.
 
 ```bash
-./tools/apply_sdkconfig_variant.sh --restore    # variants/default.yml
+./tools/apply_sdkconfig_variant.sh --list
+MINIHUB_APP=minihub_lcd ./tools/apply_sdkconfig_variant.sh zx7d00ce30s_102460
+./tools/apply_sdkconfig_variant.sh --restore    # factory default board
 # LCD is -app minihub_lcd, not a minihub variant.
 ```
 
+### `apply_variant_overlay.py`
+
+Helper called by `apply_sdkconfig_variant.sh`: replaces only `board:` and `features:` in `application/<app>/manifest.yml` from a `variants/*.yml` overlay, preserving all other keys and comments.
+
 ### `compose_sdkconfig.py`
 
-Library used by the firmware build: expand `app.yml` + feature fragments into `SDKCONFIG_DEFAULTS`. Not a daily CLI.
+Library used by the firmware build: expand `manifest.yml` `features` + feature fragments into `SDKCONFIG_DEFAULTS`. Not a daily CLI.
 
 ### `sync_host_manifest.py`
 
@@ -249,6 +257,34 @@ Firmware / pack / docs CI jobs call `./tools/build_firmware.py` and `./tools/bui
 ```bash
 bash tools/ci/install_git_hooks.sh
 ./tools/build_firmware.py --app minihub build merge
+```
+
+---
+
+## LCD UI OTA content (`minify_lcd_ui_assets.py`, `pack_store_resources.py`)
+
+The LCD UI OTA content is a deploy tree served by `GET /api/ui`; building firmware is not
+required. One style with its design-panel baseline, extra panel variants, and shared assets:
+
+```bash
+python3 tools/minify_lcd_ui_assets.py \
+  --src components/minihub_lcd/ui_styles/halo \
+  --shared components/minihub_lcd/ui_styles/_shared \
+  --deploy-root "$HOME/workspace/minihub_store" \
+  --style halo --ui-version v1.0.0 \
+  --panels 800x480,1024x600 \
+  --notes components/minihub_lcd/ui_styles/halo/release_notes.txt
+```
+
+Writes `LCD_UI/halo/v1.0.0/` (baseline), `LCD_UI/halo/v1.0.0/<W>x<H>/` (other panels)
+and `LCD_UI/_shared/v1.0.0/`. Omit `--panels` to publish only the baseline.
+`tools/deploy.sh` runs this step for the selected style with `MINIHUB_LCD_UI_PANELS`.
+
+Portal-ready ZIP artifacts (`minihub-ui-<style>-<ver>.zip`, plus Web/Assets ZIPs):
+
+```bash
+python3 tools/pack_store_resources.py --out-dir ci_deploy --ui-style halo
+python3 tools/pack_store_resources.py --out-dir ci_deploy --all-ui-styles
 ```
 
 ---

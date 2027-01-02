@@ -6,7 +6,6 @@ dependencies:
   espressif/esp_flash_dispatcher: ^1.0.2
   espressif/esp_board_manager: ~0.5.15
   espressif/esp_websocket_client: ^1.4.0
-  espressif/esp_lcd_touch_gt1151: '*'
   espressif/brookesia_lib_utils: 0.8.*
   espressif/brookesia_gui_lvgl: 0.8.10
   espressif/brookesia_hal_adaptor: 0.8.*

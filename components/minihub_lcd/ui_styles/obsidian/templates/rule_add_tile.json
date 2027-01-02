@@ -8,17 +8,17 @@
       "flexFlow": "column",
       "mainAlign": "center",
       "crossAlign": "center",
-      "gap": "4dp"
+      "gap": "4w"
     },
     "placement": {
-      "width": "379dp",
-      "height": "156dp"
+      "width": "379w",
+      "height": "156h"
     },
     "style": {
       "bgColor": "#1c2531",
       "borderWidth": "1dp",
       "borderColor": "#22c55e",
-      "radius": "18dp"
+      "radius": "18u"
     },
     "children": [
       {

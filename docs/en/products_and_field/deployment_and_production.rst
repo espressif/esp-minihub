@@ -14,7 +14,7 @@ Release configuration
 ``./tools/build_firmware.py -app minihub --release build`` loads
 ``configs/sdkconfig/feature/release.defaults`` and rewrites the saved ``sdkconfig``,
 setting the app default log level, maximum log level, and bootloader log level to
-Warning. You can also add ``release`` to ``features`` in the product ``app.yml``. This
+Warning. You can also add ``release`` to ``features`` in the product ``manifest.yml``. This
 does not enable secure boot or encryption.
 
 Before production, review ``local.overrides`` in the product and repo, and the final
@@ -31,7 +31,7 @@ Both ``minihub`` and ``minihub_lcd`` target 16 MB flash:
 * **Internal dual-slot:** ``application/minihub/partitions_int.csv`` allocates 6 MiB each
   to ``ota_0`` and ``ota_1``, shrinks ``storage`` and ``modstore``, and keeps the
   ``vibe_mode`` factory partition. To use it, replace ``partitions_16m`` with
-  ``partitions_16m_int`` in ``minihub`` ``app.yml`` and disable
+  ``partitions_16m_int`` in ``minihub`` ``manifest.yml`` and disable
   ``CONFIG_MINIHUB_OTA_EXTERNAL_STORAGE``. ``partitions_16m_int`` only switches the partition
   table. If the product already has ``sdkconfig``, after rebuild confirm the partition file
   is ``partitions_int.csv`` and external staging is off. The new layout applies after a
@@ -123,6 +123,13 @@ From the repository root, pick one flow and replace ``PORT`` with the target ser
 * ``merge`` produces ``application/minihub/build/minihub_merged.bin`` from the same args.
   Flashing the merged image from address ``0x0`` overwrites existing NVS. The merged image
   cannot be used for OTA.
+
+When flashing a downloaded deploy folder instead of the local build, ``Firmwares/<chip>/<version>/flash_command.txt``
+holds a ready-to-run esptool command: ``--port`` stays before ``write_flash`` (esptool v5 global
+option; without it esptool scans every serial port) and ``--flash-mode`` / ``--flash-freq`` /
+``--flash-size`` follow ``write_flash``. Pass the board port when generating the folder
+(``gen_flash_binaries.py --port``, or ``tools/deploy.sh --flash-port``), otherwise replace ``<PORT>``
+before running the command.
 
 During development you can flash partitions separately. Each command stands alone:
 

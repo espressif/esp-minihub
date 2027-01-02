@@ -392,8 +392,12 @@ def features(app: str) -> list[dict]:
             rows.append({"name": name, "path": rel,
                          "sets": [f"{k.split('CONFIG_MINIHUB_')[1]}={v}" for k, v in sets],
                          "generated": False})
-    rows.append({"name": "board", "path": f"application/{app}/configs/sdkconfig/app.yml",
+    rows.append({"name": "board", "path": f"application/{app}/manifest.yml",
                  "sets": [f"board={board}"], "generated": False})
+    board_rel = compose.write_minihub_board_defaults(ROOT, board)
+    rows.append({"name": "board id", "path": board_rel,
+                 "sets": [f"MINIHUB_BOARD={compose.minihub_board_id(ROOT, board)}"],
+                 "generated": True})
     return rows
 
 
@@ -426,7 +430,7 @@ class KconfigFeatures(Directive):
         env = self.state.document.settings.env
         app_name = self.arguments[0].strip()
         note_inputs(env, [ROOT / "tools" / "compose_sdkconfig.py",
-                          _compose().app_sdk_dir(ROOT, app_name) / "app.yml"])
+                          ROOT / "application" / app_name / "manifest.yml"])
         note_inventory(env, "kconfig-features", _feature_inputs())
         node = nodes.Element()
         self.state.nested_parse(StringList(

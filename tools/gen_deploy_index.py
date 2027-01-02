@@ -30,6 +30,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -171,34 +172,49 @@ def _ui_version_name(folder: str) -> str | None:
 def scan_ui(ui_root: Path) -> list[dict]:
     """Walk LCD_UI packs.
 
-    Current deploy layout is ``LCD_UI/<style>/v<ver>/`` and
-    ``LCD_UI/_shared/v<ver>/``. A legacy ``LCD_UI/v<ver>/`` tree is still
-    indexed. ``url`` stays the path under ``LCD_UI/`` so ``GET /files/LCD_UI/…``
-    can fetch the file; ``version`` is the numeric pack version, not the style id.
+    Current deploy layout is ``LCD_UI/<style>/v<ver>/`` (design-panel baseline)
+    plus optional panel variants ``LCD_UI/<style>/v<ver>/<W>x<H>/`` and
+    ``LCD_UI/_shared/v<ver>/`` (panel-independent). A legacy
+    ``LCD_UI/v<ver>/`` tree is still indexed. ``url`` stays the path under
+    ``LCD_UI/`` so ``GET /files/LCD_UI/…`` can fetch the file; ``version`` is
+    the numeric pack version, not the style id. Panel variants are selected
+    per request by :func:`build_ui_index`.
     """
     if not ui_root.is_dir():
         return []
     items: list[dict] = []
 
-    def add_tree(ver_dir: Path, version: str, url_prefix: str) -> None:
-        note_path = ver_dir / "release_notes.txt"
+    def add_file(path: Path, base: Path, version: str, url_prefix: str, note: str) -> None:
+        rel = path.relative_to(base).as_posix()
+        url = f"{url_prefix}/{rel}"
+        item = _item(
+            item_id=url.replace("/", "_"),
+            name=path.name,
+            version=version,
+            url=url,
+            path=path,
+            kind_type="ui",
+        )
+        if note and path.name == "release_notes.txt":
+            item["release_note"] = note
+        items.append(item)
+
+    def add_tree(base: Path, version: str, url_prefix: str, *, split_panels: bool = False) -> None:
+        note_path = base / "release_notes.txt"
         note = note_path.read_text(encoding="utf-8", errors="replace") if note_path.is_file() else ""
-        for path in sorted(p for p in ver_dir.rglob("*") if p.is_file()):
+        if split_panels:
+            for child in sorted(p for p in base.iterdir() if not p.name.startswith(".")):
+                if child.is_dir() and _is_panel_dir(child.name):
+                    add_tree(child, version, f"{url_prefix}/{child.name}")
+                elif child.is_dir():
+                    add_tree(child, version, f"{url_prefix}/{child.name}")
+                elif child.is_file():
+                    add_file(child, base, version, url_prefix, note)
+            return
+        for path in sorted(p for p in base.rglob("*") if p.is_file()):
             if path.name.startswith("."):
                 continue
-            rel = path.relative_to(ver_dir).as_posix()
-            url = f"{url_prefix}/{rel}"
-            item = _item(
-                item_id=url.replace("/", "_"),
-                name=path.name,
-                version=version,
-                url=url,
-                path=path,
-                kind_type="ui",
-            )
-            if note and path.name == "release_notes.txt":
-                item["release_note"] = note
-            items.append(item)
+            add_file(path, base, version, url_prefix, note)
 
     for top in sorted(p for p in ui_root.iterdir() if p.is_dir() and not p.name.startswith(".")):
         legacy = _ui_version_name(top.name)
@@ -209,13 +225,93 @@ def scan_ui(ui_root: Path) -> list[dict]:
             version = _ui_version_name(ver_dir.name)
             if not version:
                 continue
-            add_tree(ver_dir, version, f"{top.name}/{ver_dir.name}")
+            add_tree(ver_dir, version, f"{top.name}/{ver_dir.name}", split_panels=True)
     return items
 
 
-def build_ui_index(deploy: Path) -> dict:
+_PANEL_RE = re.compile(r"^\d+x\d+$")
+
+
+def _is_panel_dir(name: str) -> bool:
+    return bool(_PANEL_RE.match(name))
+
+
+def _ui_url_parts(url: str) -> tuple[str, str | None]:
+    """Return (top-level dir, panel token or None) for a UI item url."""
+    parts = url.split("/")
+    top = parts[0]
+    if top == "_shared" or _ui_version_name(top) is not None:
+        return top, None
+    if len(parts) >= 4 and _ui_version_name(parts[1]) is not None and _is_panel_dir(parts[2]):
+        return top, parts[2]
+    return top, None
+
+
+def _ui_panel_scope(url: str) -> tuple[str, str, str | None]:
+    """Return (top-level dir, version key, panel token or None) for a UI item."""
+    parts = url.split("/")
+    top = parts[0]
+    if top == "_shared" or _ui_version_name(top) is not None:
+        return top, "", None
+    version_key = parts[1] if len(parts) > 1 else ""
+    tag = parts[2] if len(parts) >= 4 and _is_panel_dir(parts[2]) else None
+    return top, version_key, tag
+
+
+def normalize_panel(panel: str | None) -> str | None:
+    tok = (panel or "").strip().lower()
+    return tok if _is_panel_dir(tok) else None
+
+
+def normalize_style(style: str | None) -> str | None:
+    tok = (style or "").strip().lower()
+    if not tok or len(tok) > 32 or not re.fullmatch(r"[a-z0-9_]+", tok):
+        return None
+    return tok
+
+
+def filter_ui_items(items: list[dict], panel: str | None = None,
+                    style: str | None = None) -> list[dict]:
+    """Pick the items for the requested style and panel.
+
+    ``style=<id>`` narrows style trees to that style; ``_shared`` and legacy
+    flat packs (no style directory) are always kept. Without/invalid ``style``
+    every published style is considered.
+
+    No/invalid ``panel`` (older firmware): baseline + shared only, so a device
+    never downloads panel-variant paths it cannot map. With ``panel=<W>x<H>``:
+    shared items plus, per style, the explicit panel tree when published, else
+    that style's baseline tree.
+    """
+    want_style = normalize_style(style)
+    scoped = items
+    if want_style is not None:
+        scoped = []
+        for it in items:
+            top, _tag = _ui_url_parts(it["url"])
+            if top == "_shared" or top == want_style or _ui_version_name(top) is not None:
+                scoped.append(it)
+    want = normalize_panel(panel)
+    if want is None:
+        return [it for it in scoped if _ui_panel_scope(it["url"])[2] is None]
+    scoped_info = [(it, _ui_panel_scope(it["url"])) for it in scoped]
+    explicit_keys = {
+        (top, ver)
+        for _it, (top, ver, tag) in scoped_info
+        if tag == want
+    }
+    out: list[dict] = []
+    for it, (top, ver, tag) in scoped_info:
+        if tag == want or (tag is None and (top, ver) not in explicit_keys):
+            out.append(it)
+    return out
+
+
+def build_ui_index(deploy: Path, panel: str | None = None,
+                   style: str | None = None) -> dict:
     """LCD UI manifest served dynamically by store_server.py as GET /api/ui."""
-    return _document("ui", "/files/LCD_UI", scan_ui(deploy / "LCD_UI"))
+    items = scan_ui(deploy / "LCD_UI")
+    return _document("ui", "/files/LCD_UI", filter_ui_items(items, panel, style))
 
 
 def build_asset_index(deploy: Path) -> dict:

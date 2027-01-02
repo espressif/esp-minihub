@@ -31,8 +31,8 @@ stages:
   - pre_check
   - build
   - pack
-  - deploy
   - release
+  - deploy
 
 variables:
   IDF_CI_IMAGE: "espressif/idf:release-v6.2"
@@ -132,6 +132,9 @@ check:lcd_contract:
   script:
     - python3 tools/test_lcd_recipe.py
     - python3 tools/test_lcd_ui_contract.py
+    - python3 tools/test_lcd_performance.py
+    - python3 tools/test_lcd_font_stream.py
+    - python3 tools/check_lcd_ui_capabilities.py --all
 
 pack:store_resources:
   # Portal-ready Web (plain + gzip ZIPs), LCD UI, and Assets — no IDF needed.
@@ -231,9 +234,18 @@ release:app_release:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
 
+.lcd_board_matrix:
+  parallel:
+    matrix:
+      - MINIHUB_BOARD:
+          - esp32_s31_korvo1
+          - zx7d00ce30s_102460
+
 build:app_lcd:
-  # Standalone product application/minihub_lcd. Do not apply an LCD variant
-  # onto application/minihub.
+  # Standalone product application/minihub_lcd across its two boards:
+  # esp32_s31_korvo1 (800x480) and zx7d00ce30s_102460 (1024x600). MINIHUB_BOARD
+  # selects the board for the whole build (panel/colour/backlight/board_manager)
+  # without rewriting manifest.yml. Do not apply an LCD variant onto minihub.
   # Cap ninja -j: Brookesia/Boost C++ units OOM the runner when unbounded
   # (cc1plus Killed). build_firmware.py forwards -j to idf.py.
   # Same as build:app: `build merge` so artifacts include <app>_merged.bin
@@ -241,6 +253,7 @@ build:app_lcd:
   extends:
     - .idf_env
     - .clone_plugins
+    - .lcd_board_matrix
   stage: build
   variables:
     MINIHUB_APP: minihub_lcd
@@ -253,7 +266,7 @@ build:app_lcd:
   artifacts:
     when: on_success
     expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-$CI_COMMIT_SHORT_SHA"
+    name: "$MINIHUB_APP-$MINIHUB_BOARD-$CI_COMMIT_SHORT_SHA"
     paths:
       - application/$MINIHUB_APP/build/*.bin
       - application/$MINIHUB_APP/build/*.elf
@@ -271,10 +284,12 @@ build:app_lcd:
     - if: $CI_COMMIT_BRANCH
 
 release:app_lcd_release:
-  # minihub_lcd with --release. Same -j 4 cap as build:app_lcd (Brookesia OOM).
+  # minihub_lcd across both boards with --release. Same -j 4 cap as
+  # build:app_lcd (Brookesia/Boost OOM).
   extends:
     - .idf_env
     - .clone_plugins
+    - .lcd_board_matrix
   stage: release
   needs: []
   variables:
@@ -295,7 +310,7 @@ release:app_lcd_release:
   artifacts:
     when: on_success
     expire_in: 14 days
-    name: "$MINIHUB_APP-lcd-release-$CI_COMMIT_SHORT_SHA"
+    name: "$MINIHUB_APP-$MINIHUB_BOARD-release-$CI_COMMIT_SHORT_SHA"
     paths:
       - application/$MINIHUB_APP/build/*.bin
       - application/$MINIHUB_APP/build/*.elf

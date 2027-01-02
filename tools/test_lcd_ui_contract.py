@@ -410,8 +410,7 @@ class DeviceTemplateTest(unittest.TestCase):
 
     def test_device_card_icon_opens_detail(self):
         for style in ("cobalt", "aurora", "halo", "obsidian"):
-            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
-                "templates" / "device_card.json"
+            p = resolve(style)[0] / "templates" / "device_card.json"
             data = json.loads(p.read_text(encoding="utf-8"))
             found = {}
             containers = {}
@@ -452,8 +451,7 @@ class DeviceTemplateTest(unittest.TestCase):
         # swallow taps and leave only the bare tile background able to open the
         # sheet. The map screen now builds scrollable device cards dynamically.
         for style in ("aurora", "halo", "obsidian"):
-            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
-                "screens" / "overview.json"
+            p = resolve(style)[0] / "screens" / "overview.json"
             if not p.exists():
                 continue
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -476,8 +474,7 @@ class DeviceTemplateTest(unittest.TestCase):
                     f"{style}/overview.json/{nid}: must pass clicks to the tile button")
 
         for style in ("aurora", "halo", "obsidian"):
-            p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
-                "screens" / "map.json"
+            p = resolve(style)[0] / "screens" / "map.json"
             data = json.loads(p.read_text(encoding="utf-8"))
             nodes = {}
 
@@ -505,8 +502,7 @@ class DeviceTemplateTest(unittest.TestCase):
         self.assertIn("device_detail_title", title)
         for style in ("cobalt", "aurora", "halo", "obsidian"):
             for screen in ("overview", "map"):
-                p = ROOT / "components" / "minihub_lcd" / "ui_styles" / style / \
-                    "screens" / f"{screen}.json"
+                p = resolve(style)[0] / "screens" / f"{screen}.json"
                 if not p.exists():
                     continue
                 data = json.loads(p.read_text(encoding="utf-8"))
@@ -576,7 +572,9 @@ class DeviceTemplateTest(unittest.TestCase):
 
     def test_device_card_is_wide_enough_for_two_per_row(self):
         text = (UI / "templates" / "device_card.json").read_text(encoding="utf-8")
-        self.assertIn('"width": "320dp"', text)
+        want = ("410dp" if STYLE_MANIFEST["standby"]["panel"]["w"] == 1024
+                else "320dp")
+        self.assertIn(f'"width": "{want}"', text)
 
     def test_device_param_row_template_and_detail_modal(self):
         c = load_contract()
@@ -1118,6 +1116,69 @@ class ShellLayoutTest(unittest.TestCase):
         self.assertNotIn("LCD_COUNT_OVERVIEW_TILES < 8", src,
                          "do not hard-require eight overview tiles in C")
 
+    def test_panel_geometry_comes_from_config_not_code_literals(self):
+        """Resolution comes from Kconfig/runtime, not 800x480 or 1024x600 C++ bounds."""
+        src = LCD_APP_CPP.read_text(encoding="utf-8")
+        self.assertIn("LCD_PANEL_W", src)
+        self.assertIn("LCD_PANEL_H", src)
+        self.assertIn("static lv_coord_t panel_height()", src)
+        self.assertNotIn("return from_shell > 0 ? from_shell : 800;", src)
+        self.assertNotIn("return from_shell > 0 ? from_shell : 480;", src)
+        # Manifest bounds scale with the live panel, not fixed panel sizes.
+        self.assertIn('read_dim("tile_h", 60, panel_height(), &tile_h)', src)
+        self.assertIn('read_chrome_int(mc, "w", 64, panel_width(),', src)
+        self.assertIn('read_chrome_int(mc, "h", 64, panel_height(),', src)
+        self.assertIn('read_chrome_dim(fkj, "height", 120, panel_height(),', src)
+        for literal in ('read_chrome_int(mc, "w", 64, 1024',
+                        'read_chrome_int(mc, "h", 64, 600',
+                        'read_dim("tile_h", 60, 600'):
+            self.assertNotIn(literal, src)
+
+        script = ROOT / "tools" / "gen_lcd_shell_layout.py"
+        cmake = (LCD / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("--panel-w ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES}", cmake)
+        self.assertIn("--panel-h ${CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES}", cmake)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "layout.h"
+            subprocess.run([sys.executable, str(script), "--style", STYLE_ID,
+                            "--out", str(out)], check=True, capture_output=True)
+            h = out.read_text(encoding="utf-8")
+            panel = (STYLE_MANIFEST.get("standby") or {}).get("panel") or {}
+            self.assertIn(f"#define LCD_PANEL_W              {panel['w']}", h)
+            self.assertIn(f"#define LCD_PANEL_H              {panel['h']}", h)
+            gen1024 = subprocess.run(
+                [sys.executable, str(script), "--style", "obsidian",
+                 "--panel-w", "1024", "--panel-h", "600", "--out", str(out)],
+                capture_output=True, text=True)
+            self.assertEqual(0, gen1024.returncode, gen1024.stderr)
+            hz = out.read_text(encoding="utf-8")
+            self.assertIn("#define LCD_PANEL_W              1024", hz)
+            self.assertIn("#define LCD_PANEL_H              600", hz)
+            # Every style is design-relative: the same source builds for both
+            # the 800x480 and the 1024x600 panel.
+            for sid in available_styles():
+                for pw, ph in ((800, 480), (1024, 600)):
+                    gen = subprocess.run(
+                        [sys.executable, str(script), "--style", sid,
+                         "--panel-w", str(pw), "--panel-h", str(ph),
+                         "--out", str(out)],
+                        capture_output=True, text=True)
+                    self.assertEqual(0, gen.returncode,
+                                     f"{sid}@{pw}x{ph}: {gen.stderr}")
+            # A pack already expanded for one panel must not be reused for
+            # another: --manifest pins standby.panel to its build panel.
+            pack_dir, _, _ = resolve("cobalt", panel_w=800, panel_h=480)
+            bad = subprocess.run(
+                [sys.executable, str(script), "--manifest",
+                 str(pack_dir / "manifest.json"), "--theme",
+                 str(pack_dir / "constants" / "theme.json"),
+                 "--style", "cobalt",
+                 "--panel-w", "1024", "--panel-h", "600",
+                 "--out", str(out)],
+                capture_output=True, text=True)
+            self.assertNotEqual(0, bad.returncode,
+                                "a style pack built for another panel size must be rejected")
+
     def test_qr_slot_lookup_is_path_based(self):
         src = LCD_APP_CPP.read_text(encoding="utf-8")
         self.assertIn("LCD_VIEW_PATTERN_WEB_QR_SLOT", src)
@@ -1248,8 +1309,9 @@ class ShellLayoutTest(unittest.TestCase):
                          "ui_styles/index.json drifted from the standby expectation table")
         script = ROOT / "tools" / "gen_lcd_shell_layout.py"
         for style_id, enabled in expected.items():
+            sdir = resolve(style_id)[0]
             manifest = json.loads(
-                (styles / style_id / "manifest.json").read_text(encoding="utf-8"))
+                (sdir / "manifest.json").read_text(encoding="utf-8"))
             standby = manifest.get("standby") or {}
             self.assertEqual(enabled, bool(standby.get("enabled")),
                              f"{style_id}: standby.enabled")
@@ -1287,13 +1349,14 @@ class ShellLayoutTest(unittest.TestCase):
         self.assertIn("s_shell.standby_w", src)
         self.assertIn('cJSON_GetObjectItem(standby, "panel")', src)
         for style_id in expected:
+            sdir = resolve(style_id)[0]
             standby = json.loads(
-                (styles / style_id / "screens" / "standby.json").read_text(
+                (sdir / "screens" / "standby.json").read_text(
                     encoding="utf-8"))
             self.assertEqual(standby.get("id"), "standby")
             place = standby.get("placement") or {}
             panel = (json.loads(
-                (styles / style_id / "manifest.json").read_text(encoding="utf-8")
+                (sdir / "manifest.json").read_text(encoding="utf-8")
             ).get("standby") or {}).get("panel") or {}
             self.assertEqual(place.get("x"), f"{panel['x']}dp",
                              f"{style_id}: standby.json placement.x vs manifest panel")
@@ -1318,20 +1381,99 @@ class ShellLayoutTest(unittest.TestCase):
             _aligned_must_be_relative(standby, "standby")
             self.assertNotIn(
                 "standby",
-                json.loads((styles / style_id / "flows" / "main.json").read_text(
+                json.loads((sdir / "flows" / "main.json").read_text(
                     encoding="utf-8")).get("screens") or [],
                 f"{style_id}: standby must stay out of main flow screens")
             root_assets = json.loads(
-                (styles / style_id / "root.json").read_text(encoding="utf-8")
+                (sdir / "root.json").read_text(encoding="utf-8")
             ).get("assets") or []
             self.assertIn("screens/standby.json", root_assets)
             contract = json.loads(
-                (styles / style_id / "ui_contract.json").read_text(encoding="utf-8"))
+                (sdir / "ui_contract.json").read_text(encoding="utf-8"))
             for key in ("STANDBY", "STANDBY_TIME", "STANDBY_DATE", "STANDBY_ENV",
                         "STANDBY_STATUS", "STANDBY_HINT", "STANDBY_WIFI",
                         "STANDBY_ETH", "STANDBY_WIFI_CAP", "STANDBY_ETH_CAP"):
                 self.assertIn(key, contract["views"], f"{style_id} missing view {key}")
             self.assertEqual(contract["actions"].get("STANDBY_WAKE"), "standby_wake")
+
+
+class RelativeUiStyleSourceTest(unittest.TestCase):
+    """obsidian is a design-relative source expanded to the target panel."""
+
+    def test_source_declares_design_units(self):
+        source = LCD / "ui_styles" / "obsidian"
+        manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual({"w": 800, "h": 480}, manifest.get("design"))
+        rule = json.loads(
+            (source / "templates" / "rule_row.json").read_text(encoding="utf-8")
+        )
+        self.assertRegex(rule["node"]["placement"]["width"], r"^\d+w$")
+
+    def test_expanded_styles_are_absolute_dp_sp_for_their_panel(self):
+        unit_re = re.compile(r"^-?\d+(?:\.\d+)?[whu]$")
+
+        def walk(node, where, style_id):
+            if isinstance(node, dict):
+                for key, val in node.items():
+                    walk(val, f"{where}/{key}", style_id)
+            elif isinstance(node, list):
+                for i, val in enumerate(node):
+                    walk(val, f"{where}[{i}]", style_id)
+            elif isinstance(node, str):
+                self.assertNotRegex(
+                    node, unit_re,
+                    f"{style_id}: unexpanded relative unit at {where}: {node}",
+                )
+
+        expectations = [
+            ((800, 480), "320dp", "379dp", "0dp"),
+            ((1024, 600), "410dp", "484dp", "20dp"),
+        ]
+        for dims, card_w, rule_w, inset in expectations:
+            style_id = f"obsidian-{dims[0]}x{dims[1]}"
+            sdir, _, manifest = resolve("obsidian", panel_w=dims[0], panel_h=dims[1])
+            self.assertEqual("obsidian", manifest["id"])
+            self.assertNotIn("design", manifest)
+            self.assertNotIn("expand", manifest)
+            self.assertEqual(
+                {"x": 0, "y": 0, "w": dims[0], "h": dims[1]},
+                manifest["standby"]["panel"],
+            )
+            for path in sorted(sdir.rglob("*.json")):
+                rel = path.relative_to(sdir).as_posix()
+                if rel in ("ui_contract.json", "manifest.json"):
+                    continue
+                data = json.loads(path.read_text(encoding="utf-8"))
+                walk(data, rel, style_id)
+            card = json.loads(
+                (sdir / "templates" / "device_card.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(card["node"]["placement"]["width"], card_w)
+            rule = json.loads(
+                (sdir / "templates" / "rule_row.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(rule["node"]["placement"]["width"], rule_w)
+            overview = json.loads(
+                (sdir / "screens" / "overview.json").read_text(encoding="utf-8")
+            )
+
+            def find(node, want):
+                if isinstance(node, dict):
+                    if node.get("id") == want:
+                        return node
+                    for child in node.get("children") or []:
+                        hit = find(child, want)
+                        if hit is not None:
+                            return hit
+                elif isinstance(node, list):
+                    for child in node:
+                        hit = find(child, want)
+                        if hit is not None:
+                            return hit
+                return None
+
+            main = find(overview, "overview_main")
+            self.assertEqual(main["style"]["paddingLeft"], inset)
 
 
 class CommonPropsSchemaTest(unittest.TestCase):
@@ -1479,7 +1621,7 @@ class ActionUniquenessTest(unittest.TestCase):
 
         offenders = []
         for style in ("cobalt", "aurora", "halo", "obsidian"):
-            base = ROOT / "components" / "minihub_lcd" / "ui_styles" / style
+            base = resolve(style)[0]
             owners: dict[str, set[str]] = {}
 
             def walk(node, prefix: str, sink: dict[str, set[str]]) -> None:

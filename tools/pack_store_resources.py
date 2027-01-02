@@ -32,6 +32,8 @@ import minify_web_assets  # noqa: E402
 
 _CFG_WEB = re.compile(r'^CONFIG_MINIHUB_WEB_VERSION="([^"]*)"', re.M)
 _CFG_UI = re.compile(r'^CONFIG_MINIHUB_LCD_UI_VERSION="([^"]*)"', re.M)
+_CFG_PANEL_W = re.compile(r"^CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_H_RES=(\d+)", re.M)
+_CFG_PANEL_H = re.compile(r"^CONFIG_BROOKESIA_HAL_ADAPTOR_DISPLAY_LCD_PANEL_V_RES=(\d+)", re.M)
 
 
 def _skip_path(rel: Path) -> bool:
@@ -96,6 +98,20 @@ def folder_version(ver: str) -> str:
     return "v" + v
 
 
+def ui_panels(sdkconfig: Path | None) -> str:
+    """Panels published with every style zip (design baseline + store panels)."""
+    panels = ["800x480", "1024x600"]
+    if sdkconfig and sdkconfig.is_file():
+        text = sdkconfig.read_text(encoding="utf-8", errors="replace")
+        mw = _CFG_PANEL_W.search(text)
+        mh = _CFG_PANEL_H.search(text)
+        if mw and mh:
+            tok = f"{mw.group(1)}x{mh.group(1)}"
+            if tok not in panels:
+                panels.append(tok)
+    return ",".join(panels)
+
+
 def pack(
     *,
     out_dir: Path,
@@ -118,8 +134,10 @@ def pack(
         style_ids = [read_ui_default(sdkconfig) or "cobalt"]
 
     first_dir, shared_dir, first_manifest = lcd_ui_style.resolve(style_ids[0])
+    ui_overridden = False
     if ui_src is not None and (ui_src / "root.json").is_file() and len(style_ids) == 1:
         # Legacy single override path (tests / one-off packs).
+        ui_overridden = True
         style_ids = [first_manifest["id"]]
         style_sources = [(ui_src, first_manifest["id"], first_manifest["version"])]
     else:
@@ -190,11 +208,13 @@ def pack(
                 style_id,
                 "-q",
             ]
+            if not ui_overridden:
+                ui_argv.extend(["--panels", ui_panels(sdkconfig)])
             ui_notes = sdir / "release_notes.txt"
             if ui_notes.is_file():
                 ui_argv.extend(["--notes", str(ui_notes)])
             minify_lcd_ui_assets.main(ui_argv)
-            # Deploy layout is LCD_UI/<style>/v<ver>/ (+ _shared once).
+            # Deploy layout is LCD_UI/<style>/v<ver>/ (+ <panel>/ variants, + _shared once).
             style_root = deploy / "LCD_UI" / style_id / folder_version(ui_ver)
             if not style_root.is_dir():
                 # Older minify wrote LCD_UI/v<ver>/ — accept either.
